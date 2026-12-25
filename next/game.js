@@ -96,7 +96,7 @@ function place(up,away){
   const c=clamp((Math.cos(away*RAD)-Math.sin(e)*Math.sin(u))/Math.max(.02,Math.cos(e)*Math.cos(u)),-1,1),h=az+Math.acos(c)*(Math.random()<.5?-1:1);
   return[Math.cos(u)*Math.cos(h),Math.cos(u)*Math.sin(h),Math.sin(u)];
 }
-function project(d){const k=.785*Math.max(video.videoWidth,video.videoHeight)*screenK(),x=dot(d,pose.x),y=dot(d,pose.y),z=dot(d,pose.f),b=z>.05?View.bend(k*x/z,-k*y/z):{x:x*9999,y:-y*9999};return{...b,ahead:z>.05,ang:Math.atan2(-y,x)}}
+function project(d){const k=.785*Math.max(video.videoWidth,video.videoHeight)*screenK(),x=dot(d,pose.x),y=dot(d,pose.y),z=dot(d,pose.f),b=z>.05?bent(k*x/z,-k*y/z):{x:x*9999,y:-y*9999};return{...b,ahead:z>.05,ang:Math.atan2(-y,x)}}
 const screenK=()=>Math.max(innerWidth/video.videoWidth,innerHeight/video.videoHeight);
 
 // ---- the picture
@@ -110,6 +110,7 @@ function look(t){
   if(lastPic){const g=Math.round(t-lastPic),w=lastPic-torchAt<250?'wink':'other';if(g<2000&&g>gaps[w])gaps[w]=g}lastPic=t;
   fresh=true;cx.drawImage(video,0,0,cw,ch);turned(cw,ch,shotAt);
   tracker.frame(cx.getImageData(0,0,cw,ch).data,cw,ch,t,mode==='practice'?[]:rivals());seenLights=tracker.tracks.length;
+  if(mode!=='practice')remember(t);
   frames++;if(!fpsAt)fpsAt=t;
   if(t-fpsAt>10000){const f=frames*1000/(t-fpsAt);fps.push(+f.toFixed(1));frames=0;fpsAt=t;if(f<20&&phase==='play'&&!st.dead&&st.per===FAST){noFast=st.nf=1;slower()}if(f<25){if(short>270)short=270;else View.lighter()}}
   return true;
@@ -128,10 +129,30 @@ function turned(cw,ch,at){
   }
   if(pose)posed=pose;
 }
+// Where in the room each opponent was last seen, and which lights turned out to be lamps. When you turn back, the circle is there at once.
+const FLAT={x:[1,0,0],y:[0,1,0],f:[0,0,1]};let mem={},lamps=[];
+const toRoom=k=>{const f=.785*Math.max(cv.width,cv.height),p=posed||FLAT,a=(k.x-cv.width/2)/f,b=-(k.y-cv.height/2)/f,l=Math.hypot(1,a,b);return[0,1,2].map(i=>(p.f[i]+p.x[i]*a+p.y[i]*b)/l)};
+const apart=(a,b)=>Math.acos(clamp(dot(a,b),-1,1))/RAD;
+const isLamp=k=>!!k.dir&&lamps.some(l=>apart(l.d,k.dir)<3);
+function remember(t){
+  const R=rivals(),T=tracker.tracks;lamps=lamps.filter(l=>t-l.t<(posed?20000:700));
+  for(const k of T)if(!k.gone){k.dir=toRoom(k);
+    if(k.ok&&!k.soft){mem[k.who]={d:k.dir,t,size:k.size};lamps=lamps.filter(l=>apart(l.d,k.dir)>4)}
+    else if(!k.who&&R.length&&!k.mixed&&R.every(o=>k.not?.has(o.id))&&!k.dips.length){const l=lamps.find(l=>apart(l.d,k.dir)<3);if(l){l.d=k.dir;l.t=t}else if(lamps.length<12)lamps.push({d:k.dir,t})}}
+  for(const k of T)if(k.fooled){delete mem[k.fooled];k.fooled=null}      // that was a lamp, so they are not where they were: don't try the next light
+  if(t-tracker.flicker<30000)return;                                     // something here blinks: only trust proven lights
+  const lost=R.filter(o=>{const m=mem[o.id];return m&&t-m.t<(posed?5000:900)&&!T.some(k=>k.who===o.id&&k.ok&&!(k.gone&&t-k.last>300))}),room=m=>Math.min(20,6+12*(t-m.t)/1000);
+  for(const o of lost){
+    const m=mem[o.id],near=T.filter(k=>!k.gone&&!k.who&&!k.mixed&&!k.not?.has(o.id)&&!isLamp(k)&&!k.dark.length&&k.size<m.size*5+4&&k.size>m.size/5-1).map(k=>({k,d:apart(m.d,k.dir)})).filter(q=>q.d<room(m)).sort((a,b)=>a.d-b.d);
+    if(near[0]&&(!near[1]||near[1].d>near[0].d*2+2)&&!lost.some(p=>p!==o&&apart(mem[p.id].d,near[0].k.dir)<room(mem[p.id])))tracker.trust(near[0].k,o,t);
+  }
+}
 const others=()=>W?Object.entries(W.ps).filter(([id,p])=>id!==net.id&&p.st.rd===W.rd).map(([id,p])=>({id,...p})):[];
 const rivals=()=>others().filter(p=>p.st.t0&&!p.st.dead).map(p=>({id:p.id,t0:p.st.t0-net.off,per:SWING[p.st.per]?p.st.per:rhythm(p.slot,p.st.slow),key:p.st.t0,self:st?.t0?{t0:st.t0-net.off,per:st.per}:null}));
 const pxK=()=>screenK()*video.videoWidth/cv.width;
-const place2=k=>{const s=pxK(),q=tracker.now(k,now());return View.bend((q.x-cv.width/2)*s,(q.y-cv.height/2)*s)};
+let sway=[0,0];                             // how far your breathing has shifted the picture on screen: circles shift with it
+const bent=(x,y)=>View.on?View.bend(x-sway[0]*innerHeight/2,y+sway[1]*innerHeight/2):{x,y};
+const place2=k=>{const s=pxK(),q=tracker.now(k,now());return bent((q.x-cv.width/2)*s,(q.y-cv.height/2)*s)};
 const radius=()=>AIM*Math.min(video.videoWidth,video.videoHeight)*screenK()*View.zoom;
 const around=(k,r)=>Math.max(r,Math.min(innerWidth*.36,tracker.r(k.size)*pxK()*View.zoom*1.15));   // a light up close gets a bigger circle
 function targets(t){
@@ -148,14 +169,14 @@ function ring(key,x,y,r,{cls='',part=null,label=''}={}){
   let s=pool[key];
   if(!s){
     s=pool[key]=document.createElementNS(NS,'svg');s.setAttribute('viewBox','-50 -50 100 100');s.dataset.key=key;const scope=ICON[key];s.base='r '+(scope?'scope '+key:'p');
-    s.innerHTML=(scope?'<circle class="rim" r="46"/><circle class="glass" r="40"/><circle class="edge" r="52"/><circle class="a" r="40"/><circle class="bg" r="33" pathLength="100"/><circle class="l" r="33" pathLength="100"/><path class="icon" d="'+ICON[key]+'"/>':'<circle class="a" r="46"/><circle class="bg" r="53" pathLength="100"/><circle class="l" r="53" pathLength="100"/>')+'<g><rect y="0" height="21" rx="3"/><text y="14.6"></text></g>';
-    s.bg=s.querySelector('.bg');s.l=s.querySelector('.l');s.tag=s.querySelector('g');ringBox.append(s);
+    s.innerHTML=(scope?'<circle class="rim" r="46"/><circle class="glass" r="40"/><circle class="edge" r="52"/><circle class="a" r="40"/><circle class="bg" r="33" pathLength="100"/><circle class="l" r="33" pathLength="100"/><path class="icon" d="'+ICON[key]+'"/>':'<circle class="o" r="46"/><circle class="a" r="46"/><circle class="o two" r="56"/><circle class="bg" r="56" pathLength="100"/><circle class="l" r="56" pathLength="100"/>')+'<g><rect y="0" height="21" rx="3"/><text y="14.6"></text></g>';
+    s.bg=s.querySelector('.bg');s.l=s.querySelector('.l');s.two=s.querySelector('.two');s.tag=s.querySelector('g');ringBox.append(s);
   }
-  if(s.style.display!==''||!s.now){s.style.display='';s.now={x,y,r:r*1.35}}      // new circles close in on the light
-  const n=s.now,f=key[0]==='p'&&!calm&&Math.hypot(x-n.x,y-n.y)<30?.5:1;   // smooth small wobbles, jump at once when the phone turns fast
-  n.x+=(x-n.x)*f;n.y+=(y-n.y)*f;n.r+=(r-n.r)*(calm?1:.34);x=n.x;y=n.y;r=n.r;s.setAttribute('class',s.base+' '+cls+(now()-s.struck<130?' struck':''));
+  if(s.style.display!==''||!s.now){s.style.display='';s.now={x,y,r:r*1.25}}      // new circles close in on the light
+  const n=s.now,f=key[0]==='p'&&!calm?Math.min(1,.4+Math.hypot(x-n.x,y-n.y)/6):1;   // only trembles of a pixel or two are smoothed: anything more, and the circle is on the light in the same picture
+  n.x+=(x-n.x)*f;n.y+=(y-n.y)*f;n.r+=(r-n.r)*(calm?1:.45);x=n.x;y=n.y;r=n.r;s.setAttribute('class',s.base+' '+cls+(now()-s.struck<130?' struck':''));
   const k=r/46;s.style.transform=`translate(${(innerWidth/2+x).toFixed(1)}px,${(innerHeight/2+y).toFixed(1)}px) scale(${k.toFixed(3)})`;
-  s.bg.style.display=s.l.style.display=part?'':'none';if(part){s.bg.setAttribute('stroke-dasharray',part.of?dashes(part.of,part.of):'100 0');s.l.setAttribute('stroke-dasharray',part.of?dashes(part.n,part.of):part.n+' 200')}
+  s.bg.style.display=s.l.style.display=part?'':'none';if(s.two)s.two.style.display=part?'':'none';if(part){s.bg.setAttribute('stroke-dasharray',part.of?dashes(part.of,part.of):'100 0');s.l.setAttribute('stroke-dasharray',part.of?dashes(part.n,part.of):part.n+' 200')}
   s.tag.style.display=label?'':'none';if(label){s.tag.setAttribute('transform',`translate(0 58) scale(${(1/k).toFixed(3)})`);if(s.label!==label){s.label=label;s.tag.lastChild.textContent=label;const w=label.length*7.6+14;s.tag.firstChild.setAttribute('x',-w/2);s.tag.firstChild.setAttribute('width',w)}}
   s.used=true;
 }
@@ -164,19 +185,19 @@ function draw(t){
   const r=radius(),fighting=(phase==='play'||mode==='practice')&&!st?.dead;let point=null;
   if(fighting){
     for(const q of targets(t)){const safe=q.o&&q.o.st.prot>net.time();if(q.o)seenAt=t;ring('p'+(q.o?q.o.slot:q.k.n),q.x,q.y,q.r,{cls:(safe?'shield ':'')+(q.d<q.r?'on':''),part:q.o&&!W.rules.range?{n:Math.ceil(q.o.st.life/DAMAGE),of:4}:null,label:q.o&&(others().length>1||q.o.st.name)?nameOf(q.o.id):''})}
-    if(mode!=='practice'){const R=rivals(),near=tracker.tracks.filter(k=>t-k.last<450&&t-k.born>60&&tracker.possible(k,t,R)).map(k=>{const p=place2(k);return{k,d:Math.hypot(p.x,p.y)}}).sort((a,b)=>a.d-b.d)[0];
-      for(const k of tracker.tracks){const n=t-k.last<450?tracker.closing(k,t,R):0;if(n)corners(k,n);else if(near?.k===k&&near.d<innerWidth*.4)corners(k,1)}}        // the light nearest your aim is marked the moment it comes into view
+    if(mode!=='practice'){const R=rivals(),near=tracker.tracks.filter(k=>t-k.last<450&&tracker.possible(k,t,R)&&!isLamp(k)).map(k=>{const p=place2(k);return{k,d:Math.hypot(p.x,p.y)}}).sort((a,b)=>a.d-b.d)[0];
+      for(const k of tracker.tracks){const n=t-k.last<450?tracker.closing(k,t,R):0;if(k.ok)continue;if(n)corners(k,n);else if(near?.k===k&&near.d<innerWidth*.5)corners(k,1)}}        // the light nearest your aim is marked the moment it comes into view
     for(const n of ['life','reload'])if(sky[n]&&pose){const p=project(sky[n]);sky[n].at=p;const on=p.ahead&&Math.hypot(p.x,p.y)<r*1.3;if(p.ahead)ring(n,p.x,p.y,r*1.3,{cls:on?'on':'',part:n==='reload'?{n:0,of:BULLETS}:{n:100*clamp(1-(t-sky.life.born)/LIFE_STAYS,0,1)},label:n==='reload'?'Reload':'+'+LIFE_GAIN+' life'});
       if(!p.ahead||Math.abs(p.x)>innerWidth/2-20||Math.abs(p.y)>innerHeight/2-20)point=p}
   }
   for(const k in pool)if(!pool[k].used){if(k[0]==='c'){pool[k].remove();delete pool[k]}else pool[k].style.display='none'}
   const show=point&&(mode==='practice'||W?.rules.arrow);$('arrow').hidden=!show;if(show)$('arrow').style.transform=`rotate(${point.ang}rad)`;
 }
-// Corners around a light that has started to blink like a player, so you can see the game working before the circle closes.
+// A white circle, the moment a light that may be a player comes into view. It turns red when a blink proves it.
 function corners(k,n){
   const key='c'+k.n;let s=pool[key];
-  if(!s){s=pool[key]=document.createElementNS(NS,'svg');s.setAttribute('viewBox','-50 -50 100 100');s.innerHTML='<path vector-effect="non-scaling-stroke" d="M-44-28V-44H-28M28-44H44V-28M44 28V44H28M-28 44H-44V28"/>';s.dataset.key=key;ringBox.append(s)}
-  const p=place2(k),r=around(k,radius())*(n>1?1.05:1.35),q=s.now?.t>now()-200?s.now:s.now={r:r*1.5};q.r+=(r-q.r)*(calm?1:.2);q.t=now();
+  if(!s){s=pool[key]=document.createElementNS(NS,'svg');s.setAttribute('viewBox','-50 -50 100 100');s.innerHTML='<circle class="o" r="46"/><circle class="w" r="46"/>';s.dataset.key=key;ringBox.append(s)}
+  const p=place2(k),r=around(k,radius()),q=s.now?.t>now()-200?s.now:s.now={r:r*1.25};q.r+=(r-q.r)*(calm?1:.45);q.t=now();
   s.style.display='';s.setAttribute('class','c'+(n>1?' two':''));s.style.transform=`translate(${(innerWidth/2+p.x).toFixed(1)}px,${(innerHeight/2+p.y).toFixed(1)}px) scale(${(q.r/46).toFixed(3)})`;s.used=true;
 }
 function tag(text,kind){const e=document.createElement('span');e.className='tag '+kind;e.textContent=text;$('tags').replaceChildren(e);setTimeout(()=>e.remove(),1700)}
@@ -203,7 +224,7 @@ function paint(id){
   go('expo',1,.28);go('glow',0,.075);go('haze',0,.9);go('red',0,.7);go('beat',0,.13);go('punch',0,.075);go('daze',0,.75);go('crack',st&&!out?1:0,.12);
   if(phase==='play'||mode==='practice'){const rest=st?.life<=25&&!out?.75:(100-(st?.life??100))/220;adr+=(rest-adr)*(1-Math.exp(-dt/(adr>rest?5:1.5)));breathT+=dt*6.283*(.26+.34*adr)}else adr=0;go('dead',out?1:0,out?.35:.5);go('fall',out&&!calm?1:0,out?.22:.3);go('low',st&&st.life<=25&&!out&&phase==='play'?1:0,.6);
   const busy=fx.glow+fx.haze+fx.red+fx.punch>.02||Math.abs(fx.expo-1)>.01||(out?1-fx.dead:fx.dead)>.01;
-  if(fresh||busy){const [a,b]=calm?[0,0]:turnRate();View.draw(video,fresh,{expo:fx.expo,glow:fx.glow,haze:fx.haze,dead:fx.dead,fall:fx.fall,low:Math.max(fx.low*.55,fx.red),beat:fx.beat,punch:fx.punch,daze:calm?0:fx.daze,crack:fx.crack,sway:calm?[0,0]:[Math.sin(breathT*.5)*(.003+.006*adr),Math.sin(breathT)*(.004+.009*adr)],smear:[clamp(a*.016,-.05,.05),clamp(b*.016,-.05,.05)]});fresh=false}
+  if(fresh||busy){const [a,b]=calm?[0,0]:turnRate();sway=calm?[0,0]:[Math.sin(breathT*.5)*(.003+.006*adr),Math.sin(breathT)*(.004+.009*adr)];View.draw(video,fresh,{expo:fx.expo,glow:fx.glow,haze:fx.haze,dead:fx.dead,fall:fx.fall,low:Math.max(fx.low*.55,fx.red),beat:fx.beat,punch:fx.punch,daze:calm?0:fx.daze,crack:fx.crack,sway,smear:[clamp(a*.016,-.05,.05),clamp(b*.016,-.05,.05)]});fresh=false}
   const still=Math.abs(fx.x)+Math.abs(fx.y)<.15&&Math.abs(fx.a)<.02&&Math.abs(fx.z)<.001;      // leave the layer alone while nothing pushes it
   $('view').style.transform=calm||still?'':`translate(${fx.x.toFixed(2)}px,${fx.y.toFixed(2)}px) rotate(${fx.a.toFixed(3)}deg) scale(${(1+Math.min(.06,Math.hypot(fx.x,fx.y)/260+Math.abs(fx.a)/50)+Math.max(0,fx.z)).toFixed(4)})`;
   if(late.length)settle(t);draw(t);
@@ -237,10 +258,10 @@ function score(id){
 let late=[];
 function settle(t){
   late=late.filter(({k,e,t:at})=>{
-    const o=k.ok&&others().find(o=>o.id===k.who),done=r=>{e.result=r;e.waited=Math.round(t-at);testing?.shot(e);publish();hud()};
+    const o=k.ok&&!k.soft&&others().find(o=>o.id===k.who),done=r=>{e.result=r;e.waited=Math.round(t-at);testing?.shot(e);publish();hud()};
     if(!st||st.dead||phase!=='play')return e.result='too late',false;
     if(o){if(o.st.dead||o.st.prot>net.time())done('protected');else{e.who=NAMES[o.slot];score(o.id);done('hit')}return false}
-    if(t-at<1100&&t-k.last<700)return true;
+    if(t-at<1500&&t-k.last<700)return true;
     done('light not confirmed');return false;
   });
 }
@@ -264,6 +285,7 @@ function tap(){
     e.off=+(q.d/q.r).toFixed(2);e.size=Math.round(q.k.size);
     if(q.o){e.who=NAMES[q.o.slot];e.lag=Math.round(tracker.lag[q.o.id]);e.sinceWink=Math.round(t-q.k.good)}
     if(q.o&&q.o.st.prot>net.time()){e.result='protected';say('They just got up. Give them a second.')}
+    else if(q.k.soft){e.result='waiting';late.push({k:q.k,e,t})}      // where they just were, but not proven yet: their next blink decides
     else{e.result='hit';score(q.o?.id)}
   }else{
     const R=mode==='practice'?[]:rivals(),k=tracker.tracks.filter(k=>!k.ok&&k.mixed!==1&&t-k.last<450).map(k=>{const p=place2(k);return{k,d:Math.hypot(p.x,p.y),r:around(k,r)}}).filter(q=>q.d<q.r).sort((a,b)=>a.d-b.d)[0]?.k;
@@ -442,12 +464,13 @@ async function start(m){
   }
   btn.forEach(i=>$(i).disabled=false);
   if(bad){closeCam();return tell(bad)}
-  tell('');mode=m==='practice'?m:'duel';log=[];fps=[];frames=fpsAt=lastPic=0;gaps={wink:0,other:0};seen={looks:0,circle:0,closing:0,lights:0};tracker=new Tracker();$('say').style.whiteSpace='';
+  tell('');mode=m==='practice'?m:'duel';log=[];fps=[];frames=fpsAt=lastPic=0;gaps={wink:0,other:0};seen={looks:0,circle:0,closing:0,lights:0};tracker=new Tracker();try{const g=parseFloat(localStorage.late1);tracker.guess=g>0&&g<400?g:null}catch{}mem={};lamps=[];$('say').style.whiteSpace='';
   $('home').hidden=true;Menu.stop();$('game').hidden=false;$('over').hidden=true;$('sheet').hidden=true;$('big').hidden=true;keepAwake();if(!View.on)View.start($('lens'));$('lens').hidden=!View.on;Object.assign(fx,{x:0,y:0,a:0,z:0,vx:0,vy:0,va:0,vz:0,dead:0,fall:0,haze:0});loop(++run);paint(run);
   if(mode==='practice'){st=blank(0,0);st.life=50;phase='';W=null;bullets=BULLETS;sky.reload=sky.life=null;lifeSeen=now()+9000;$('score').replaceChildren();hud();say(noMotion?'Motion is off, so reloading takes 3 seconds.':'Aim at any lamp and tap.',3500)}
   else{measure();if(net.host)hub();else if(W)onWorld(W);if(noMotion)say('Motion is off: reloading takes 3 seconds and shaking won’t work.',4000)}
 }
 function leave(why=''){
+  try{const l=Object.values(tracker.lag);if(l.length&&tracker.locks.length>2)localStorage.late1=Math.round(middle(l))}catch{}      // how late flashes reach this phone: makes the next first circle faster
   run++;Sound.muffle(16000);Sound.mood('off');mode=null;phase='';clearTimeout(sendT);sendT=null;net?.close();net=null;W=st=null;hs=null;members={};testing=null;closeCam();lock?.release?.().catch(()=>{});
   $('game').className='';$('game').hidden=true;$('home').hidden=false;Menu.start($('scene'));$('tags').replaceChildren();say('',0);tell(typeof why==='string'?why:'');
 }

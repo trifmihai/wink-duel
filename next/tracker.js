@@ -14,7 +14,7 @@ const winkAt=(t0,per,k)=>t0+k*per+(k&1)*SWING[per];   // when wink k starts. Any
 const BIG=60, WHITE=246;               // a patch of more than BIG squares is searched for its pure white (WHITE) core
 const WINK=200, dark=per=>per===FAST?160:WINK;      // ms the flash stays off
 class Tracker{
-  constructor(){this.tracks=[];this.lag={};this.sure={};this.next=1;this.flicker=this.oddAt=-1e9;this.G=4;this.locks=[]}
+  constructor(){this.tracks=[];this.lag={};this.sure={};this.guess=null;this.next=1;this.flicker=this.oddAt=-1e9;this.G=4;this.locks=[]}
   // px: RGBA bytes, W x H. t: ms. opps: [{id,t0,per}] for players whose flash is winking now, on the same clock as t.
   frame(px,W,H,t,opps){this.W=W;this.H=H;this.follow(this.find(px,W,H),t,opps);return this.tracks}
   find(px,W,H){
@@ -65,12 +65,15 @@ class Tracker{
       const dt=Math.max(1,t-k.last);
       if(k.gone){                                          // back after being dark
         const s=k.gone,d=t-s;k.gone=0;k.vx=(b.x-k.x)/dt*1000;k.vy=(b.y-k.y)/dt*1000;
-        if(d>=70&&k.mixed!==1){                            // while lights overlap, going dark means nothing
+        const w=k.ok&&opps.find(o=>o.id===k.who);if(w&&(k.away||d>(w.per===FAST?330:420))){k.soft=t;k.k=this.coming(w,t+30)-1}      // away for longer than a wink: it may be another light by now, so its next wink must prove it
+        const left=k.away;k.away=0;                         // it was out of the picture, not dark: that says nothing about winks
+        if(d>=70&&k.mixed!==1&&!left){                            // while lights overlap, going dark means nothing
           k.dark=k.dark.filter(x=>t-x<3000);k.dark.push(s);
           const o=opps.find(o=>o.id===k.who);if(o&&!k.mixed&&!this.fits(o,s,130))k.ok=false;
-          if(opps.length&&!k.mixed&&!opps.some(o=>this.fits(o,s,130))&&++k.odd>=2){this.oddAt=t;if(k.odd>=3)this.flicker=t}      // a light that keeps going dark when no player does: one wink is not proof for a while. Once can just be a fast turn.   // flickering lamps around: ask every light for three winks
+          if(opps.length&&!k.mixed&&!opps.some(o=>this.fits(o,s,130))&&++k.odd>=2){this.oddAt=t;this.blame=k;if(k.odd>=3)this.flicker=t}      // a light that keeps going dark when no player does: one wink is not proof for a while. Once can just be a fast turn.   // flickering lamps around: ask every light for three winks
+          if(k.soft&&k.ok&&o&&d>=(o.per===FAST?80:110)&&d<=(o.per===FAST?330:420)&&this.fits(o,s,70)){this.claim(k,o,this.late(o,s),t)}
           if((d>=80||k.blur>70&&d+k.blur>=110)&&d<=520){k.dips.push({s,d,u:k.blur});if(k.dips.length>6)k.dips.shift();
-            const [x,y,z]=k.dips.slice(-3);if(z&&!k.ok&&z.s-x.s<2600&&Math.abs((z.s-y.s)-(y.s-x.s))<(opps.some(o=>o.per===FAST)&&z.s-x.s<1100?50:75))this.flicker=t;      // evenly blinking: a faulty lamp or an indicator, never a player
+            const [x,y,z]=k.dips.slice(-3);if(z&&!k.ok&&!opps.some(o=>this.lag[o.id]!=null&&[x,y,z].every(d=>this.fits(o,d.s,50)))&&z.s-x.s<2600&&Math.abs((z.s-y.s)-(y.s-x.s))<(opps.some(o=>o.per===FAST)&&z.s-x.s<1100?50:75)){this.flicker=t;this.blame=k}      // evenly blinking: a faulty lamp or an indicator, never a player
             this.match(k,t,opps)}
         }}
       else{k.vx=k.vx*.6+(b.x-k.x)/dt*400;k.vy=k.vy*.6+(b.y-k.y)/dt*400}
@@ -79,12 +82,12 @@ class Tracker{
     for(const k of this.tracks)if(!hit.has(k)&&!k.gone){k.gone=t;k.blur=t-k.last}   // blur: how unsure we are when it went dark
     this.tracks=this.tracks.filter(k=>t-k.last<700);
     for(const b of blobs)if(!used.has(b)){
-      const k={n:this.next++,x:b.x,y:b.y,vx:0,vy:0,size:b.area,born:t,last:t,gone:0,dips:[],dark:[],odd:0,who:null,ok:false,mixed:false,maybe:null,miss:0,k:0,good:0};
+      const k={n:this.next++,x:b.x,y:b.y,vx:0,vy:0,size:b.area,born:t,last:t,gone:0,dips:[],dark:[],odd:0,who:null,ok:false,soft:0,mixed:false,maybe:null,miss:0,k:0,good:0};
       const from=this.tracks.find(r=>r.mixed&&Math.hypot(r.x-b.x,r.y-b.y)<H*.08);   // splitting off from lights that overlapped
       if(from){k.mixed=1;k.maybe=new Set(from.maybe)}
       this.tracks.push(k);
     }
-    this.check(t,opps);
+    this.check(t,opps);this.early(t,opps);
   }
   // Where to draw a light now: while it is mid-wink, keep it moving the way it was going.
   now(k,t){const s=k.gone?Math.min(.3,(t-k.last)/1000)*.9:0;return{x:k.x+k.vx*s,y:k.y+k.vy*s}}
@@ -117,11 +120,13 @@ class Tracker{
     const d=k.dips,[c,a,b]=[d[d.length-3],d[d.length-2],d[d.length-1]],found=[];
     // The quick way. Once a player's delay is known, one wink at exactly the right moment is enough, if nobody else could have
     // winked then and nothing around is flickering. The next wink checks it: if that one is missing, the circle goes at once.
-    if(!k.ok&&!k.mixed&&b.u<=105&&b.d>=(opps.some(o=>o.per===FAST)?80:110)&&b.d<=450&&t-this.flicker>30000&&t-this.oddAt>6000){
+    if(!k.ok&&!k.mixed&&b.u<=105&&b.d>=(opps.some(o=>o.per===FAST)?80:110)&&b.d<=(opps.some(o=>o.per===FAST)?330:450)&&t-this.flicker>30000&&t-this.oddAt>6000){
       const f=opps.filter(o=>this.lag[o.id]!=null&&this.fits(o,b.s,55)&&!k.not?.has(o.id)&&k.dark.every(x=>this.fits(o,x,130))&&this.kept(k,o,b.s));
       const twin=this.tracks.some(r=>r!==k&&r.size>k.size&&Math.abs((r.gone||r.dips[r.dips.length-1]?.s||-1e9)-b.s)<70);      // the same wink on a bigger light: this one is its reflection
       if(f.length===1&&!twin&&opps.every(o=>o===f[0]||!this.fits(o,b.s,135)))return this.claim(k,f[0],this.late(f[0],b.s),t);
-      // First meeting with the only opponent: two winks in a row with the same delay.
+      // First meeting with the only opponent. If this phone has played before, it knows roughly how late a flash arrives: one wink at that moment will do.
+      if(opps.length===1&&this.guess!=null&&this.lag[opps[0].id]==null&&k.dark.length===1&&!twin){const q=this.late(opps[0],b.s);if(q&&Math.abs(q.lag-this.guess)<=45)return this.claim(k,opps[0],q,t)}
+      // Otherwise two winks in a row with the same delay.
       if(opps.length===1&&this.lag[opps[0].id]==null&&a&&a.u<=70&&k.dark.length===2){const p=this.late(opps[0],a.s),q=this.late(opps[0],b.s);if(p&&q&&q.k===p.k+1&&Math.abs(p.lag-q.lag)<=45)return this.claim(k,opps[0],q,t)}
     }
     if(a)for(const o of opps){
@@ -161,14 +166,36 @@ class Tracker{
     for(const o of opps){let n=0,p=null;for(let i=k.dips.length-1;i>=0&&n<3;i--){const l=this.late(o,k.dips[i].s);if(!l||p&&(Math.abs(l.lag-p.lag)>95||l.k>=p.k))break;n++;p=l}best=Math.max(best,n)}
     return best;
   }
+  coming(o,from){const g=this.lag[o.id];let n=Math.max(0,Math.floor((from-g-o.t0)/o.per)-1);while(winkAt(o.t0,o.per,n)+g<from)n++;return n}      // the first wink of player o seen after `from`
+  // Give a light to a player before it is proven, because it is where that player just was or went dark exactly on time.
+  // Its next wink must arrive on time, or the circle goes at once.
+  trust(k,o,t){
+    const g=this.lag[o.id];if(g==null||k.mixed||k.not?.has(o.id)||this.tracks.some(r=>r!==k&&r.who===o.id&&r.ok&&!(r.gone&&t-r.last>300)))return false;
+    for(const r of this.tracks)if(r!==k&&r.who===o.id){r.who=null;r.ok=false}
+    k.who=o.id;k.ok=true;k.soft=t;k.k=this.coming(o,k.gone?k.gone-60:t+30)-1;k.miss=k.wins=k.evens=0;k.good=t;k.t0=o.key??o.t0;return true;
+  }
+  // A light that goes dark exactly when a player should: don't wait for it to come back.
+  early(t,opps){
+    if(t-this.flicker<30000||t-this.oddAt<6000)return;
+    for(const k of this.tracks){
+      const sure=k.ok&&k.soft&&k.soft<k.gone;                       // it was where they just were, and now it winks on time as well: proven
+      if(!k.gone||k.ok&&!sure||k.mixed||k.tried===k.gone||t-k.gone<(sure?55:28)||t-k.gone>130||k.blur>70||k.gone-k.born<100)continue;k.tried=k.gone;
+      if(k.x+k.vx*.15<this.W*.06||k.x+k.vx*.15>this.W*.94||k.y<this.H*.04||k.y>this.H*.96||Math.hypot(k.vx,k.vy)>this.H*.6)continue;      // it may just have left the picture
+      if(this.tracks.some(r=>r!==k&&r.gone&&Math.abs(r.gone-k.gone)<20))continue;                      // several at once: something passed in front, or the picture blurred
+      if(sure){const o=opps.find(o=>o.id===k.who);if(o&&this.fits(o,k.gone,50)&&k.dark.every(x=>this.fits(o,x,130)))this.claim(k,o,this.late(o,k.gone),t);continue}
+      const f=opps.filter(o=>this.lag[o.id]!=null&&!k.not?.has(o.id)&&this.fits(o,k.gone,45)&&k.dark.every(x=>this.fits(o,x,130))&&this.kept(k,o,k.gone));
+      if(f.length===1&&opps.every(o=>o===f[0]||!this.fits(o,k.gone,135)))this.trust(k,f[0],t);
+    }
+  }
   claim(k,o,l,t){
     const rival=this.tracks.find(r=>r!==k&&r.who===o.id&&r.ok);
     if(rival&&rival.size*1.3>k.size)return;             // same rhythm twice: a mirror image. The bigger light is the real one.
     for(const r of this.tracks)if(r!==k&&r.who===o.id){r.who=null;r.ok=false}
-    if(k.who!==o.id||!k.ok)this.locks.push({who:o.id,ms:Math.round(t-k.born),lag:Math.round(l.lag)});
+    if(k.who!==o.id||!k.ok||k.soft)this.locks.push({who:o.id,ms:Math.round(t-k.born),lag:Math.round(l.lag)});
     if(this.locks.length>200)this.locks.shift();
+    if(this.blame===k)this.flicker=this.oddAt=-1e9;k.odd=0;        // the light that seemed to flicker was this player all along
     this.sure[o.id]=t;this.lag[o.id]=this.lag[o.id]==null||Math.abs(l.lag-this.lag[o.id])>170?l.lag:this.lag[o.id]*.7+l.lag*.3;
-    k.who=o.id;k.ok=true;k.mixed=false;k.maybe=null;k.miss=0;k.wins=0;k.not=null;k.k=l.k;k.good=t;k.t0=o.key??o.t0;
+    k.who=o.id;k.ok=true;k.soft=0;k.mixed=false;k.maybe=null;k.miss=0;k.wins=0;k.not=null;k.k=l.k;k.good=t;k.t0=o.key??o.t0;
   }
   // How close counts as touching. A light not seen for a moment (mid-wink, or a dropped picture) may have moved on, so give
   // it more room the longer that lasts and the faster the two were moving.
@@ -186,24 +213,26 @@ class Tracker{
   }
   check(t,opps){
     this.touch(t);
+    for(const k of this.tracks)if(k.gone&&(k.x<0||k.y<0||k.x>this.W||k.y>this.H))k.away=1;
     for(const k of this.tracks){
       if(k.mixed===1&&!this.tracks.some(b=>b!==k&&Math.hypot(k.x-b.x,k.y-b.y)<this.near(k,b,t,.055))){k.mixed=2;k.dips.length=k.dark.length=0}
       if(!k.who)for(const o of opps){                     // was a wink due that this light didn't make?
         const g=this.lag[o.id];if(g==null||k.not?.has(o.id))continue;
-        const n=Math.floor((t-300-g-o.t0)/o.per)+1;for(let i=n;i>=Math.max(0,n-1);i--){const due=winkAt(o.t0,o.per,i)+g;
-          if(due+300<t&&due-60>k.born){if(k.seen!==o.id+i&&!k.gone&&!k.dark.some(x=>Math.abs(x-due)<(o.per===FAST?95:150))){k.seen=o.id+i;(k.not??=new Set()).add(o.id)}break}}
+        const wait=o.per===FAST?140:300,n=Math.floor((t-wait-g-o.t0)/o.per)+1;for(let i=n;i>=Math.max(0,n-1);i--){const due=winkAt(o.t0,o.per,i)+g;
+          if(due+wait<t&&due-60>k.born){if(k.seen!==o.id+i&&!k.gone&&!k.dark.some(x=>Math.abs(x-due)<(o.per===FAST?95:150))){k.seen=o.id+i;(k.not??=new Set()).add(o.id)}break}}
       }
       if(!k.who)continue;
       const o=opps.find(p=>p.id===k.who);if(!o||k.t0!==(o.key??o.t0)){k.who=null;k.ok=false;k.dips.length=0;continue}
       if(k.mixed)continue;
       const lag=this.lag[o.id],n=k.k+1,due=winkAt(o.t0,o.per,n)+lag;
+      if(k.soft&&t>due+100&&!k.gone&&!k.dark.some(x=>Math.abs(x-due)<95)){k.who=null;k.ok=false;k.soft=0;k.fooled=o.id;(k.not??=new Set()).add(o.id);continue}      // it stayed on when it should have winked: not a player
       if(t>due+dark(o.per)+(o.per===FAST?260:400)){                                // that wink should have been seen by now
         const d=k.dips.find(d=>Math.abs(d.s-due)<=(o.per===FAST?85:130));k.k=n;
         // Keep proving it: the last gaps must still alternate long and short, or this is a lamp that happens to blink at the same speed.
         const [x,y,z]=k.dips.slice(-3),even=z&&z===d&&y.s-x.s<o.per*1.5&&z.s-y.s<o.per*1.5&&((z.s-y.s)-(y.s-x.s))*(n&1?1:-1)<SWING[o.per]*(o.per===FAST?.3:.8);
         k.evens=even?(k.evens|0)+1:0;
-        if(k.evens>(o.per===FAST?1:0)){k.evens=0;k.who=null;k.ok=false;k.dips.length=0;this.oddAt=this.flicker=t;continue}
-        if(d){k.miss=0;k.wins++;k.ok=true;k.good=this.sure[o.id]=t;this.lag[o.id]=lag*.8+(d.s-due+lag)*.2}
+        if(k.evens>(o.per===FAST?1:0)){k.evens=0;k.who=null;k.ok=false;k.dips.length=0;this.oddAt=this.flicker=t;this.blame=null;continue}
+        if(d){k.miss=0;k.wins++;k.ok=true;k.soft=0;k.good=this.sure[o.id]=t;this.lag[o.id]=lag*.8+(d.s-due+lag)*.2}
         else if(o.per===FAST&&k.ok&&k.wins>2&&!k.miss)k.miss=1;      // well proven, and the next wink is only a moment away: allow one unclear wink
         else{k.ok=false;k.wins=0;if(++k.miss>1){k.who=null;k.dips.length=0}}
       }

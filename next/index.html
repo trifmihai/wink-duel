@@ -8,7 +8,7 @@
 <style>
 /* Martian Mono, SIL Open Font License */
 @font-face{font-family:Mono;src:url(mono.woff2) format("woff2");font-weight:300 800;font-stretch:75% 112.5%;font-display:swap}
-:root{color-scheme:dark;--ink:#f1f1f3;--dim:#a2a3a9;--red:#ff4245;--green:#54e07f;--edge:#ffffff40}
+:root{color-scheme:dark;--ink:#f1f1f3;--dim:#a2a3a9;--red:#ff4245;--hot:#ff2f33;--green:#54e07f;--edge:#ffffff40}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;overflow:hidden;background:#000}
 body{color:var(--ink);font:400 13px/1.6 Mono,ui-monospace,Menlo,monospace;font-stretch:87%;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
@@ -65,19 +65,19 @@ video{filter:contrast(1.2) saturate(.5) brightness(.9)}.dead video{filter:graysc
 /* Circles. Opponents get a glowing sight ring. Reload and life are looked at through a dark, out-of-focus scope. */
 #rings svg{position:absolute;left:0;top:0;width:100px;height:100px;margin:-50px;overflow:visible;fill:none;will-change:transform}
 #rings circle,#rings path{vector-effect:non-scaling-stroke}
-.r .a{stroke:var(--ink);stroke-width:1.3}
-.r .bg{stroke:#fff4;stroke-width:3}.r .l{stroke:var(--ink);stroke-width:3;transition:stroke-dasharray .25s}
+.r .a{stroke:var(--ink);stroke-width:1.3}.r.p .a{stroke:var(--hot);stroke-width:4}
+.r .o,.c .o{stroke:#0009;stroke-width:8}#rings .c .w{stroke:#fff;stroke-width:3}
+.r .bg{stroke:#fff5;stroke-width:4}.r .l{stroke:var(--ink);stroke-width:4;transition:stroke-dasharray .25s}
 .r .bg,.r .l{transform:rotate(-86deg)}
-.r{filter:drop-shadow(0 0 2px #000a)}
+.scope{filter:drop-shadow(0 0 2px #000a)}
 .r .a{transition:stroke-width .3s}.r.p.struck .a{stroke-width:8;transition:none}
-.r.on .a,.r.on .l{stroke:var(--red)}.r.on.p{filter:drop-shadow(0 0 5px #ff4245d0)}
-.r.shield .a{stroke-dasharray:3 7}.r.shield .bg,.r.shield .l{display:none}
+.r.on .a,.r.on .l{stroke:var(--red)}.r.p.on .a{stroke:var(--hot);stroke-width:6;fill:#ff2a2e14}.r.p.on .l{stroke:var(--hot)}
+.r.p.shield .a{stroke:#fff;stroke-width:3;stroke-dasharray:3 7;fill:none}.r.shield .bg,.r.shield .l,.r.shield .two{display:none}
 .scope .rim{stroke:#050506;stroke-width:11;opacity:.84;filter:blur(1.8px)}.scope .edge{stroke:#ffffff3d;stroke-width:1}
 .scope .glass{fill:url(#glass);stroke:none}.scope .icon{stroke:var(--ink);stroke-width:2;stroke-linejoin:round;fill:#0006}
 .scope.life .l,.scope.life .icon{stroke:var(--green)}.scope.on .icon{stroke:var(--red)}.scope.life.on .a,.scope.life.on .l,.scope.life.on .icon{stroke:var(--green)}
 .r text{font:600 11px Mono,monospace;font-stretch:87%;fill:var(--ink);text-anchor:middle}.r rect{fill:#0a0a0ccc;stroke:#ffffff59;stroke-width:1}
 .scope.life rect{fill:#0f4a24d0;stroke:#2c8a49}
-#rings .c{stroke:var(--ink);stroke-width:2;opacity:.6;filter:drop-shadow(0 0 2px #000)}#rings .c.two{opacity:1}
 #aim{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;fill:#ff3b3e;filter:drop-shadow(0 0 4px #ff2a2e)}
 #mark{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;stroke:var(--ink);stroke-width:2.5;opacity:0;transition:opacity .3s}#mark.go{opacity:1;transition:none}#mark{transform:scale(1);transition:opacity .3s,transform .22s cubic-bezier(.2,1.4,.4,1)}#mark.go{transform:scale(1.35);transition:none}#mark.ko{opacity:1;stroke:var(--red);stroke-width:4;transform:scale(1.9)}
 #arrow{position:absolute;left:50%;top:50%;width:0;height:0}#arrow svg{position:absolute;left:70px;top:-11px;width:22px;height:22px;fill:none;stroke:var(--ink);stroke-width:3;filter:drop-shadow(0 0 2px #000)}
@@ -157,5 +157,5 @@ video{filter:contrast(1.2) saturate(.5) brightness(.9)}.dead video{filter:graysc
 <div id="turn"><p>Hold your phone upright</p></div>
 </section>
 <script src="../peerjs.min.js"></script>
-<script src="tracker.js?v=10"></script><script src="sound.js?v=9"></script><script src="menu.js?v=8"></script><script src="view.js?v=9"></script><script src="net.js?v=10"></script><script src="game.js?v=11"></script>
+<script src="tracker.js?v=12"></script><script src="sound.js?v=9"></script><script src="menu.js?v=8"></script><script src="view.js?v=9"></script><script src="net.js?v=10"></script><script src="game.js?v=12"></script>
 </body></html>
