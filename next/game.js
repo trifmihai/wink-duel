@@ -11,8 +11,13 @@ let mode=null, net=null, W=null, st=null, slot=0, bullets=BULLETS, tracker=new T
 let stream, track, last=-1e4, taken={}, feed={}, sky={reload:null,life:null}, lifeSeen=0, log=[], fps=[], frames=0, fpsAt=0, seenLights=0, phase='', startLife=100, testing=null;
 
 // ---- camera and flash
+let FOCAL=.785;                             // focal length of the camera / long side of the picture
 const video=$('cam');
 async function openCam(){
+  if(App){
+    const c=await App.camera();if(c.error)throw new DOMException(c.error,c.error);FOCAL=c.focal;track=App.track;stream={getTracks:()=>[track]};
+    for(const [k,v] of [['videoWidth',c.w],['videoHeight',c.h]])Object.defineProperty(video,k,{value:v,configurable:true});return;
+  }
   stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}}});
   track=stream.getVideoTracks()[0];video.srcObject=stream;await video.play();
 }
@@ -92,22 +97,22 @@ function place(up,away){
   const c=clamp((Math.cos(away*RAD)-Math.sin(e)*Math.sin(u))/Math.max(.02,Math.cos(e)*Math.cos(u)),-1,1),h=az+Math.acos(c)*(Math.random()<.5?-1:1);
   return[Math.cos(u)*Math.cos(h),Math.cos(u)*Math.sin(h),Math.sin(u)];
 }
-function project(d){const k=.785*Math.max(video.videoWidth,video.videoHeight)*screenK(),x=dot(d,pose.x),y=dot(d,pose.y),z=dot(d,pose.f),b=z>.05?View.bend(k*x/z,-k*y/z):{x:x*9999,y:-y*9999};return{...b,ahead:z>.05,ang:Math.atan2(-y,x)}}
+function project(d){const k=FOCAL*Math.max(video.videoWidth,video.videoHeight)*screenK(),x=dot(d,pose.x),y=dot(d,pose.y),z=dot(d,pose.f),b=z>.05?View.bend(k*x/z,-k*y/z):{x:x*9999,y:-y*9999};return{...b,ahead:z>.05,ang:Math.atan2(-y,x)}}
 const screenK=()=>Math.max(innerWidth/video.videoWidth,innerHeight/video.videoHeight);
 
 // ---- the picture
 const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});let short=360;
 let fresh=false, seenAt=0, hintAt=0, lastPic=0;
 let gaps={wink:0,other:0}, seen={looks:0,circle:0,closing:0,lights:0};      // for the shot log: longest gap between camera pictures near this phone's own winks and otherwise, and what was in view
-function look(t){
+function look(t,lights){                     // lights: already found by the iPhone app
   const w=video.videoWidth,h=video.videoHeight;if(w<160||h<160)return false;   // still starting up
-  const k=short/Math.min(w,h),cw=Math.round(w*k),ch=Math.round(h*k);
+  const k=short/Math.min(w,h),cw=App?App.W:Math.round(w*k),ch=App?App.H:Math.round(h*k);
   if(cv.width!==cw||cv.height!==ch){cv.width=cw;cv.height=ch;tracker.tracks=[]}
   if(lastPic){const g=Math.round(t-lastPic),w=lastPic-torchAt<250?'wink':'other';if(g<2000&&g>gaps[w])gaps[w]=g}lastPic=t;
-  fresh=true;cx.drawImage(video,0,0,cw,ch);turned(cw,ch,shotAt);
-  tracker.frame(cx.getImageData(0,0,cw,ch).data,cw,ch,t,mode==='practice'?[]:rivals());seenLights=tracker.tracks.length;
+  fresh=true;const R=mode==='practice'?[]:rivals();if(!App)cx.drawImage(video,0,0,cw,ch);turned(cw,ch,shotAt);
+  if(App){tracker.W=cw;tracker.H=ch;tracker.follow(lights,t,R)}else tracker.frame(cx.getImageData(0,0,cw,ch).data,cw,ch,t,R);seenLights=tracker.tracks.length;
   frames++;if(!fpsAt)fpsAt=t;
-  if(t-fpsAt>10000){const f=frames*1000/(t-fpsAt);fps.push(+f.toFixed(1));frames=0;fpsAt=t;if(f<20&&phase==='play'&&!st.dead&&st.per===FAST){noFast=st.nf=1;slower()}if(f<25){if(short>270)short=270;else View.lighter()}}
+  if(t-fpsAt>10000){const f=frames*1000/(t-fpsAt);fps.push(+f.toFixed(1));frames=0;fpsAt=t;if(f<20&&phase==='play'&&!st.dead&&st.per===FAST){noFast=st.nf=1;slower()}if(f<25&&!App){if(short>270)short=270;else View.lighter()}}
   return true;
 }
 // When the phone turns, move every followed light by the same amount, so a circle never hangs where its light used to be.
@@ -116,7 +121,7 @@ let posed=null, shotAt=0;
 function turned(cw,ch,at){
   let pose=null;for(const p of poses)if(!pose||Math.abs(p.t-at)<Math.abs(pose.t-at))pose=p;
   if(pose&&posed&&pose!==posed){
-    const f=.785*Math.max(cw,ch);
+    const f=FOCAL*Math.max(cw,ch);
     for(const k of tracker.tracks){
       const a=(k.x-cw/2)/f,b=-(k.y-ch/2)/f,d=[0,1,2].map(i=>posed.f[i]+posed.x[i]*a+posed.y[i]*b),z=dot(d,pose.f);
       if(z>.05){k.x=cw/2+f*dot(d,pose.x)/z;k.y=ch/2-f*dot(d,pose.y)/z}else k.x=-9999;
@@ -195,13 +200,15 @@ function paint(id){
   const out=!!st?.dead&&phase==='play',go=(n,to,s)=>fx[n]+=(to-fx[n])*(1-Math.exp(-dt/s));
   go('expo',1,.28);go('glow',0,.075);go('haze',0,.9);go('red',0,.7);go('dead',out?1:0,out?.35:.5);go('fall',out&&!calm?1:0,out?.22:.3);go('low',st&&st.life<=25&&!out&&phase==='play'?1:0,.6);
   const busy=fx.glow+fx.haze+fx.red>.02||Math.abs(fx.expo-1)>.01||(out?1-fx.dead:fx.dead)>.01;
-  if(fresh||busy){const [a,b]=calm?[0,0]:turnRate();View.draw(video,fresh,{expo:fx.expo,glow:fx.glow,haze:fx.haze,dead:fx.dead,fall:fx.fall,low:Math.max(fx.low*.55,fx.red),smear:[clamp(a*.016,-.05,.05),clamp(b*.016,-.05,.05)]});fresh=false}
-  $('view').style.transform=calm?'':`translate(${fx.x.toFixed(2)}px,${fx.y.toFixed(2)}px) rotate(${fx.a.toFixed(3)}deg) scale(${(1+Math.min(.06,Math.hypot(fx.x,fx.y)/260+Math.abs(fx.a)/50)+Math.max(0,fx.z)).toFixed(4)})`;
+  const size=1+Math.min(.06,Math.hypot(fx.x,fx.y)/260+Math.abs(fx.a)/50)+Math.max(0,fx.z);
+  if(fresh||busy){const [a,b]=calm?[0,0]:turnRate();View.draw(video,fresh,{expo:fx.expo,glow:fx.glow,haze:fx.haze,dead:fx.dead,fall:fx.fall,low:Math.max(fx.low*.55,fx.red),smear:[clamp(a*.016,-.05,.05),clamp(b*.016,-.05,.05)],move:calm?null:[fx.x,fx.y,fx.a*RAD,size]});fresh=false}
+  $('view').style.transform=calm?'':`translate(${fx.x.toFixed(2)}px,${fx.y.toFixed(2)}px) rotate(${fx.a.toFixed(3)}deg) scale(${size.toFixed(4)})`;
   if(late.length)settle(t);draw(t);
 }
 // ---- vibration. Shots tick through the invisible switch under your finger (#tap). Without a finger on the screen an iPhone
 // only vibrates on iOS 18 to 26.4, so a hit or a knockout also plays a buzz deep enough to feel through the phone.
 function buzz(times,ms=60){
+  if(App)return App.haptic(times.length>3?'out':'hurt');      // the app can really vibrate
   try{if(navigator.vibrate)return void navigator.vibrate(times.flatMap((t,i)=>i?[Math.max(20,t-times[i-1]-ms),ms]:[ms]))}catch{}
   $('tick').disabled=false;for(const t of times)setTimeout(()=>{if(mode)$('tap').click()},t);
 }
@@ -209,7 +216,7 @@ function flash(cls,ms){const c=$('game').classList;c.remove(cls);void $('game').
 function hud(){
   if(!st)return;
   $('life').firstElementChild.textContent=st.life;$('life').lastElementChild.style.setProperty('--v',st.life+'%');
-  const g=$('game').classList;g.toggle('low',st.life<=25&&!st.dead);g.toggle('dead',!!st.dead&&phase==='play');g.toggle('menu',phase==='lobby'||phase==='end');
+  const g=$('game').classList;g.toggle('low',st.life<=25&&!st.dead);g.toggle('dead',!!st.dead&&phase==='play');App?.red(!!st.dead&&phase==='play');g.toggle('menu',phase==='lobby'||phase==='end');
   const a=$('ammo');if(a.children.length!==BULLETS)a.innerHTML='<i></i>'.repeat(BULLETS);[...a.children].forEach((e,i)=>e.className=i<bullets?'':'x');a.dataset.n=`[${bullets}/${BULLETS}]`;
   if(!W)return;
   const s=$('score');s.replaceChildren(...Object.entries(W.ps).sort((a,b)=>(b[0]===net.id)-(a[0]===net.id)||a[1].slot-b[1].slot).map(([id])=>{const e=document.createElement('span'),b=document.createElement('b');b.textContent=id===net.id?'You':nameOf(id);e.append(b);for(let i=0;i<KOS;i++){const d=document.createElement('i');if(i<(W.ko[id]||0))d.className='k';e.append(d)}return e}));
@@ -399,6 +406,8 @@ try{for(const o of OPT){const v=localStorage.getItem('wd-'+o);if(v!=null&&o!=='r
 for(const o of OPT)$('o-'+o).onchange=e=>{try{localStorage.setItem('wd-'+o,e.target.checked?'1':'0')}catch{}};
 function loop(id){
   if(id!==run)return;
+  // The app knows exactly when each picture was taken. Adding a fixed delay keeps the measured lag in the range the tracker expects.
+  if(App)return App.frames((shot,lights)=>{if(id!==run)return;shotAt=shot;try{look(shot+70,lights)}catch(e){console.error(e)}});
   const t=now();try{look(t)}catch(e){console.error(e)}
   const next=(t,m)=>{const c=m?.captureTime,n=now();shotAt=c>0&&n-c>0&&n-c<300?c:n-PICTURE_LATE;loop(id)};video.requestVideoFrameCallback?video.requestVideoFrameCallback(next):requestAnimationFrame(next);
 }
@@ -431,7 +440,7 @@ async function start(m){
 }
 function leave(why=''){
   run++;Sound.muffle(16000);Sound.mood('off');mode=null;phase='';clearTimeout(sendT);sendT=null;net?.close();net=null;W=st=null;hs=null;members={};testing=null;closeCam();lock?.release?.().catch(()=>{});
-  $('game').className='';$('game').hidden=true;$('home').hidden=false;Menu.start($('scene'));$('tags').replaceChildren();say('',0);tell(typeof why==='string'?why:'');
+  App?.red(false);$('game').className='';$('game').hidden=true;$('home').hidden=false;Menu.start($('scene'));$('tags').replaceChildren();say('',0);tell(typeof why==='string'?why:'');
 }
 for(const b of document.querySelectorAll('.tabs button'))b.onclick=()=>{for(const c of document.querySelectorAll('.tabs button')){const on=c===b;c.setAttribute('aria-selected',on);$(c.getAttribute('aria-controls')).hidden=!on}};
 Menu.start($('scene'));
@@ -441,8 +450,11 @@ $('go').onclick=()=>{if(hs&&Object.keys(members).length>1){begin();hub()}};
 $('again').onclick=()=>{st.again=W.rd;$('again').disabled=true;$('again').textContent='Waiting for the others…';publish()};
 $('leave').onclick=()=>leave();
 $('invite').onclick=async()=>{const url=location.href.split('#')[0]+'#'+net.code;try{if(navigator.share)await navigator.share({title:'Wink Duel',text:'Duel me. Open in Safari:',url});else{await navigator.clipboard.writeText(url);$('invite').lastElementChild.textContent='Link copied'}}catch{}};
-$('copy').onclick=async()=>{const s=track?.getSettings?.()||{};try{await navigator.clipboard.writeText(JSON.stringify({v:4,camera:[video.videoWidth,video.videoHeight,s.frameRate],analysed:cv.width,lens:View.on,sound:Sound.state,fps,torchMs,slow:slowFlash,winks,gaps,seen,clock:net?.pings?.map(p=>[Math.round(p.rtt),Math.round(p.off)]),lag:tracker.lag,confirmed:tracker.locks,shots:log,rhythm:[st?.per,st?.nf,others?.().map(o=>[o.st.per,o.st.nf])],browser:navigator.userAgent}));$('copy').textContent='Copied'}catch{$('copy').textContent="Couldn't copy"}};
-$('game').addEventListener('pointerdown',e=>{if(!e.target.closest('button,#sheet,#over')){$('tick').disabled=!tap();if(!$('tick').disabled)navigator.vibrate?.(35)}});
+$('copy').onclick=async()=>{const s=track?.getSettings?.()||{};try{await navigator.clipboard.writeText(JSON.stringify({v:4,camera:[video.videoWidth,video.videoHeight,s.frameRate],analysed:cv.width,lens:View.on,app:App?window.WINK_APP.v:0,level:App?.level,sound:Sound.state,fps,torchMs,slow:slowFlash,winks,gaps,seen,clock:net?.pings?.map(p=>[Math.round(p.rtt),Math.round(p.off)]),lag:tracker.lag,confirmed:tracker.locks,shots:log,rhythm:[st?.per,st?.nf,others?.().map(o=>[o.st.per,o.st.nf])],browser:navigator.userAgent}));$('copy').textContent='Copied'}catch{$('copy').textContent="Couldn't copy"}};
+$('game').addEventListener('pointerdown',e=>{if(!e.target.closest('button,#sheet,#over')){const did=tap();$('tick').disabled=!did||!!App;if(did)App?App.haptic(st?.dead?'beat':'shot'):navigator.vibrate?.(35)}});
+if(App){                                    // a phone's flash can only be dimmed from the app
+  $('p-light').hidden=false;for(const b of $('p-light').querySelectorAll('button')){const show=()=>{for(const c of $('p-light').querySelectorAll('button'))c.setAttribute('aria-pressed',+c.value===App.level)};b.onclick=()=>{App.level=+b.value;show()};show()}
+}
 window.__log=()=>({offs,winks,fps,torchMs,confirmed:tracker.locks,shots:log,tracker,rivals:W?rivals():[]});      // the same data as Copy shot log, for the tests
 document.addEventListener('gesturestart',e=>e.preventDefault());
 const invited=()=>{const c=location.hash.slice(1).toUpperCase();if(/^[A-Z]{4}$/.test(c)){$('code').value=c;tell(`You're invited to duel ${c}. Tap Join a duel.`)}};

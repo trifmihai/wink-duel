@@ -45,7 +45,10 @@ button,input{font:inherit;color:inherit;border-radius:3px}
 .pane label{display:flex;gap:12px;align-items:center;min-height:44px;border-bottom:1px solid #ffffff1f}
 .pane input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;margin:0;width:20px;height:20px;border:2px solid var(--ink);border-radius:2px;background:none}
 .pane input:checked{background:linear-gradient(var(--red),var(--red)) center/10px 10px no-repeat}
+#p-light{display:flex;gap:8px;align-items:center;min-height:52px;border-bottom:1px solid #ffffff1f}#p-light span{flex:1}#p-light button{min-height:44px;padding:0 10px;background:#0a0a0cb8;border:1px solid var(--edge);font-weight:600}#p-light [aria-pressed=true]{border:2px solid var(--red);color:var(--red)}
 #p-opt{gap:0}#p-opt small{padding-top:10px}
+/* in the iPhone app the picture is drawn behind the page */
+.app,.app body,.app #game{background:none!important}.app #cam,.app #lens{display:none}
 /* game */
 #game{position:fixed;inset:0;overflow:hidden;background:#000;touch-action:none}
 #game>*,#view>*{pointer-events:none}
@@ -118,6 +121,7 @@ video{filter:contrast(1.2) saturate(.5) brightness(.9)}.dead video{filter:graysc
 <small>This game uses flashing lights. If they can affect you, read Safety first.</small>
 </section>
 <section class="pane" id="p-opt" role="tabpanel" aria-labelledby="t-opt" hidden>
+<div id="p-light" hidden><span>Flash</span><button type="button" value=".12">Dim</button><button type="button" value=".35">Medium</button><button type="button" value="1">Full</button></div>
 <label><input type="checkbox" id="o-arrow" checked>Arrow to reload and life</label>
 <label><input type="checkbox" id="o-prot" checked>2 seconds safe after reviving</label>
 <label><input type="checkbox" id="o-heart" checked>Heartbeat when life is low</label>
@@ -154,5 +158,5 @@ video{filter:contrast(1.2) saturate(.5) brightness(.9)}.dead video{filter:graysc
 <div id="turn"><p>Hold your phone upright</p></div>
 </section>
 <script src="../peerjs.min.js"></script>
-<script src="tracker.js?v=10"></script><script src="sound.js?v=8"></script><script src="menu.js?v=8"></script><script src="view.js?v=8"></script><script src="net.js?v=10"></script><script src="game.js?v=10"></script>
+<script src="native.js?v=1"></script><script src="tracker.js?v=10"></script><script src="sound.js?v=8"></script><script src="menu.js?v=8"></script><script src="view.js?v=9"></script><script src="net.js?v=10"></script><script src="game.js?v=11"></script>
 </body></html>

@@ -29,6 +29,15 @@ const phone=cfg=>{
   const make=()=>{const s=c.captureStream(30),tr=s.getVideoTracks()[0];
     tr.getCapabilities=()=>cfg.torch===false?{}:{torch:true};tr.getSettings=()=>({frameRate:30,torch:S.mine});
     tr.applyConstraints=async k=>{const on=k.torch??k.advanced?.[0]?.torch;await new Promise(r=>setTimeout(r,rnd(...cfg.lag)));if(S.mine!==on)S.toggles.push([performance.now(),on]);S.mine=on;window.__relay({id:cfg.name,on})};return s};
+  if(cfg.app){                                                 // act like the iPhone app: own camera, lights already found, exact times on another clock
+    window.WINK_APP={v:1};S.calls={};S.haptics=[];const Z=54321.5;let on=false,finder;
+    const send=()=>{if(!on||!window.WINK_FRAME)return;finder??=new Tracker();const k=document.createElement('canvas');k.width=360;k.height=640;const q=(S.kx??=k.getContext('2d',{willReadFrequently:true}));q.drawImage(c,0,0,360,640);const taken=performance.now()-5;
+      const b=finder.find(q.getImageData(0,0,360,640).data,360,640).flatMap(b=>[b.x,b.y,b.area,b.big?1:0]);setTimeout(()=>window.WINK_FRAME(taken+Z,performance.now()+Z-rnd(0,3),b),rnd(5,20));S.since||=performance.now();S.seen++};
+    window.webkit={messageHandlers:{winkView:{postMessage:o=>{S.view=o}},wink:{postMessage:async m=>{S.calls[m.k]=(S.calls[m.k]||0)+1;
+      if(m.k==='camera'){if(!on){on=true;setInterval(send,33)}return{w:720,h:1280,focal:.785,fps:60}}
+      if(m.k==='torch'){await new Promise(r=>setTimeout(r,rnd(5,25)));if(S.mine!==m.on)S.toggles.push([performance.now(),m.on]);S.mine=m.on;window.__relay({id:cfg.name,on:m.on})}
+      if(m.k==='haptic')S.haptics.push(m.kind);if(m.k==='red')S.red=m.on;return true}}}};
+  }
   Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>{if(cfg.deny)throw new DOMException('no','NotAllowedError');return make()}}});
   S.jolt=()=>dispatchEvent(new DeviceMotionEvent('devicemotion',{acceleration:{x:20,y:3,z:2}}));
 };
@@ -49,7 +58,7 @@ const phone=cfg=>{
       const me=N[i],rest=N.slice(0,n).filter(x=>x!==me);
       const pos=Object.fromEntries(rest.map((id,j)=>[id,{x:(j-(rest.length-1)/2)*200+(rest.length===2?100:0),y:0}]));  // the first other player is in the middle
       await p.exposeFunction('__relay',m=>{for(const q of ps)if(q!==p&&!q.isClosed())q.evaluate(m=>window.__in?.(m),m).catch(()=>{})});
-      await p.addInitScript(phone,{name:me,pos,net:[30,150],lag:[20,90],...o});await p.goto('http://127.0.0.1:8099/wink-duel/next/');ps.push(p);
+      await p.addInitScript(phone,{name:me,pos,net:[30,150],lag:[20,90],...o,app:o.apps?.includes(me)});await p.goto('http://127.0.0.1:8099/wink-duel/next/');ps.push(p);
       if(!o.fullLens)await p.addInitScript(()=>addEventListener('load',()=>{View.lighter(.15);Menu.small(.15)}));await p.evaluate(s=>{View.lighter(s);Menu.small(s)},o.fullLens?1:.15);   // no graphics chip here: draw the lens effect small
     }
     ps.close=async()=>{for(const p of ps)console.log('  camera pictures handled per second:',await p.evaluate(()=>(SIM.seen*1000/(performance.now()-SIM.since)).toFixed(0)).catch(()=>'closed'));await Promise.all(cs.map(c=>c.close()))};return ps;
@@ -140,6 +149,14 @@ const phone=cfg=>{
         if(r.mark)mark.push(r.mark|0);ring.push(r.ring?r.ring|0:4000);if(i%3===0){n++;await p.waitForTimeout(700);hits=await p.evaluate(()=>__log().shots.filter(s=>s.result==='hit').length)}}
       const med=a=>[...a].sort((x,y)=>x-y)[a.length>>1];ok('back in view: marked at once',med(mark)<350,`median ${med(mark)} ms`);ok('back in view: circle quickly',med(ring)<900,`median ${med(ring)} ms, all ${ring}`);
       ok('a shot before the circle still counts',hits===n&&await life(q)===100-25*n,`${hits} of ${n}, life ${await life(q)}`);const [w,g]=await wrong(ps);ok('circles correct',w===0,`${w} wrong of ${w+g}`);const f=Math.max(await flashes(p),await flashes(q)),per=await p.evaluate(()=>__log().rivals[0]?.per);ok('fast rhythm in use, never more than 3 flashes a second',f===3&&per===380,`most ${f}, rhythm ${per}`);await ps.close()},
+    async app(){                                                  // the iPhone app against the web version, then app against app
+      for(const apps of ['a','ab']){
+        const ps=await phones(2,{apps}),[p,q]=ps,nm=apps==='a'?'app against web: ':'app against app: ';ps.lobby=2500;await play(ps);ok(nm+'both see a circle',await locked(p,9000)&&await locked(q,9000));
+        await tapS(p);ok(nm+'a hit lands and vibrates',await until(q,()=>document.querySelector('#life b').textContent==='75')&&await p.evaluate(()=>SIM.haptics.includes('shot')));
+        if(apps==='a'){await tapS(q);ok(nm+'being hit vibrates by itself',await until(p,()=>SIM.haptics.includes('hurt'),null,4000))}
+        for(let i=0;i<3;i++){await locked(p,4000);await tapS(p)}ok(nm+'knocked out',await until(q,()=>document.getElementById('game').classList.contains('dead')));
+        if(apps==='ab')ok(nm+'long pulse and red screen when out',await until(q,()=>SIM.haptics.includes('out')&&SIM.red===true));
+        const [w,g]=await wrong(ps);ok(nm+'circles correct',w===0&&g>10,`${w} wrong of ${w+g}`);ok(nm+'never more than 3 flashes a second',Math.max(await flashes(p),await flashes(q))<=3);ok(nm+'picture is drawn by the app',await p.evaluate(()=>SIM.view?.length===12));await ps.close()}},
     async close(){                                                // 1 metre apart: a glare filling a third of the picture's width
       const ps=await phones(2,{spot:95,shake:9}),[p,q]=ps;await play(ps);const t=Date.now();ok('1 metre: a circle appears',await locked(p,6000),((Date.now()-t)/1000).toFixed(1)+' s');if(OUT)await p.screenshot({path:OUT+'/n-close.png'});
       let hits=0;for(let i=0;i<3;i++){const a=await life(q);await locked(p,4000);await tapS(p);if(await until(q,a=>+document.querySelector('#life b').textContent<a,a,1500))hits++;await p.waitForTimeout(400)}

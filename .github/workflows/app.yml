@@ -1,0 +1,59 @@
+name: iPhone app
+on:
+  push:
+    branches: [main, ios-app]
+    paths: ["ios/**", "next/**", ".github/workflows/app.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: {group: app-${{ github.ref }}, cancel-in-progress: true}
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare
+        run: |
+          brew install xcodegen >/dev/null
+          mkdir -p ios/build/web && cp -R next ios/build/web/next && cp peerjs.min.js ios/build/web/
+          cd ios && xcodegen
+      - name: Build for iPhone
+        run: |
+          cd ios && set -o pipefail
+          xcodebuild -project WinkDuel.xcodeproj -scheme WinkDuel -configuration Release -sdk iphoneos -derivedDataPath build/dd CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | grep -E "error:|warning: .*WinkDuel|BUILD" 
+          mkdir -p build/Payload && cp -R build/dd/Build/Products/Release-iphoneos/WinkDuel.app build/Payload/
+          cd build && zip -qry WinkDuel.ipa Payload && ls -la WinkDuel.ipa && plutil -p Payload/WinkDuel.app/Info.plist && lipo -info Payload/WinkDuel.app/WinkDuel && ls Payload/WinkDuel.app Payload/WinkDuel.app/web
+      - uses: actions/upload-artifact@v4
+        with: {name: WinkDuel, path: ios/build/WinkDuel.ipa}
+  rehearse:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare
+        run: |
+          brew install xcodegen >/dev/null
+          mkdir -p ios/build/web && cp -R next ios/build/web/next && cp peerjs.min.js ios/build/web/
+          cd ios && xcodegen
+      - name: Build for simulated iPhones
+        run: |
+          cd ios && set -o pipefail
+          xcodebuild -project WinkDuel.xcodeproj -scheme WinkDuel -configuration Debug -sdk iphonesimulator -derivedDataPath build/dd ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD"
+      - name: Two simulated iPhones play a duel
+        run: ios/rehearse.sh ios/build/dd/Build/Products/Debug-iphonesimulator/WinkDuel.app shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: pictures, path: shots}
+  release:
+    needs: [build, rehearse]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: WinkDuel}
+      - name: Publish the app file
+        env: {GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}"}
+        run: |
+          gh release view app >/dev/null 2>&1 || gh release create app --title "Wink Duel for iPhone" --notes "The newest app file is always here. How to install it: see ios/README.md" --latest
+          gh release upload app WinkDuel.ipa --clobber

@@ -30,7 +30,9 @@ const View=(()=>{
     gl_FragColor=vec4(c,1.);
   }`;
   let gl,cv,u={},tex,scale=1,ok=false;
+  const app=typeof App!=='undefined'&&App;       // in the iPhone app the same picture is drawn by the app: ios/WinkDuel/Lens.swift
   function start(canvas){
+    if(app)return ok=true;
     cv=canvas;gl=cv.getContext('webgl',{alpha:false,antialias:false,depth:false,powerPreference:'low-power'});if(!gl)return ok=false;
     const pr=gl.createProgram();
     for(const [type,src] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(s));return ok=false}gl.attachShader(pr,s)}
@@ -44,6 +46,7 @@ const View=(()=>{
   }
   // fresh: a new camera picture has arrived. o: the effect amounts, each 0 to 1. smear: in half screen heights.
   function draw(video,fresh,o){
+    if(app)return app.view([o.expo,o.dead,o.glow,o.haze,o.low,o.fall,...o.smear,...(o.move||[0,0,0,1])]);
     if(!ok||!video.videoWidth)return;
     const w=innerWidth,h=innerHeight,k=Math.min(2,devicePixelRatio||1,800/w)*scale,W=Math.round(w*k),H=Math.round(h*k);
     if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;gl.viewport(0,0,W,H)}
