@@ -1,8 +1,8 @@
 // Connects 2 to 4 phones. The host's phone is the hub: each phone sends it only its own state, and the host sends everyone the whole picture.
 // Everything sent is a running total or a current value, so a lost message is repaired by the next one.
-const LETTERS='ABCDEFGHJKMNPQRSTUVWXYZ', PRE='wink-duel-v3-', MAX=4;
+const LETTERS='ABCDEFGHJKMNPQRSTUVWXYZ', PRE='wink-duel-v4-', MAX=4;
 class Net{
-  constructor(){this.off=0;this.best=1e9;this.members={};this.heard=performance.now();this.id=Math.random().toString(36).slice(2,10)}
+  constructor(){this.off=0;this.pings=[];this.members={};this.heard=performance.now();this.id=Math.random().toString(36).slice(2,10)}
   time(){return performance.now()+this.off}                       // the host's clock, on every phone
   // onState(id,state,slot): host only. onWorld(world): clients only. onEnd(reason)
   open(host,code,on){
@@ -53,12 +53,16 @@ class Net{
     c.on('data',raw=>{
       if(c!==this.conn)return;let m;try{m=JSON.parse(raw)}catch{return}
       this.heard=performance.now();
-      if(m?.k==='q'){const now=performance.now(),rtt=now-m.t;if(rtt<this.best){this.best=rtt;this.off=m.h+rtt/2-now}}
+      if(m?.k==='q'){const now=performance.now(),rtt=now-m.t;const p={rtt,off:m.h+rtt/2-now};
+        // A phone's clock stops while it sleeps. If this answer can't be true with the old clock, start measuring again.
+        if(this.pings.some(q=>Math.abs(q.off-p.off)>(q.rtt+rtt)/2+60))this.pings=[];
+        this.pings=[...this.pings.slice(-11),p];this.off=this.pings.reduce((a,b)=>b.rtt<a.rtt?b:a).off}
       else if(m?.k==='full')this.refused();
       else if(m?.k==='w'&&m.ps&&typeof m.ps==='object'){if(m.ps[this.id])this.joined();this.on.world(m)}
     });
   }
   tell(st=this.mine){this.mine=st;if(!this.host&&st&&this.conn?.open)try{this.conn.send(JSON.stringify({k:'s',id:this.id,st}))}catch{}}
+  resync(){this.asked=0}
   // ---- upkeep
   tick(){
     const t=performance.now();

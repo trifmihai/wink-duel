@@ -17,30 +17,48 @@ async function openCam(){
   track=stream.getVideoTracks()[0];video.srcObject=stream;await video.play();
 }
 const hasTorch=()=>!!track?.getCapabilities?.().torch;
-let torchMs=[], chain=Promise.resolve(), wantLight=false, winkT;
+let torchMs=[], chain=Promise.resolve(), wantLight=false, winkT, waiting=0, form=0, slowFlash=0, winks=[0,0], torchAt=-1e4;
 let offs=[];                               // when the flash last went dark
-function light(on,wink){return chain=chain.then(async()=>{
-  if(!track||track.readyState!=='live')return;
-  if(!on){                                   // safety limit, whatever the timers do: never a third flash within a second
-    // The light changes a little after we ask. Count on only part of the shortest delay seen, to stay on the safe side.
-    const early=offs.length>1?1015-(now()+(torchMs.length?.6*Math.min(...torchMs):0)-offs[offs.length-2]):0;
-    if(wink&&early>70)return;if(early>0)await wait(early);        // a wink can be skipped; going out for a knockout just waits
+const FORMS=[on=>({advanced:[{torch:on}]}),on=>({torch:on})];         // Safari versions differ in which one they obey
+const middle=a=>[...a].sort((x,y)=>x-y)[a.length>>1]||0;
+// Switches the flash. Gives back true if it did, false if a wink had to be left out.
+function light(on,wink){waiting++;return chain=chain.then(async()=>{
+  if(!track||track.readyState!=='live')return false;
+  if(!on&&offs.length>1){                    // safety limit, whatever the timers do: never a third flash within a second
+    // The light changes a little after we ask. Expect that to go as fast as it has lately, to stay on the safe side.
+    const early=1012-(now()+.95*Math.min(...torchMs.slice(-12),999)-offs[offs.length-2]);
+    if(wink&&early>80)return false;if(early>0)await wait(early);        // a wink can be skipped; going out for a knockout just waits
   }
-  const t=now();try{await track.applyConstraints({advanced:[{torch:on}]})}catch{}torchMs.push(Math.round(now()-t));if(torchMs.length>60)torchMs.shift();if(!on)offs=[...offs.slice(-1),now()];
-  if(track.getSettings().torch===!on)try{await track.applyConstraints({torch:on})}catch{}
-})}
+  const t=torchAt=now();try{await track.applyConstraints(FORMS[form](on))}catch{}
+  torchMs.push(Math.round(now()-t));if(torchMs.length>60)torchMs.shift();if(!on)offs=[...offs.slice(-1),now()];
+  if(on&&torchMs.length===1){await wait(200);if(track?.getSettings().torch===false){form=1;try{await track.applyConstraints(FORMS[1](on))}catch{}}}     // only checked once: asking twice every time would halve the speed
+  return true;
+}).finally(()=>waiting--)}
+// In the lobby: two short blinks, to learn how fast this phone's flash answers.
+async function measure(){
+  if(slowFlash)return;torchMs=[];const mine=run;
+  for(let i=0;i<4;i++){await light(i%2===0);await wait(i%2?620:120);if(mine!==run||phase==='count'||phase==='play'){if(!wantLight)light(false);break}}
+  if(torchMs.length>2)torchMs.shift();                  // the very first switch is always slower
+  if(torchMs.length>2&&middle(torchMs)>165){slowFlash=1;if(st&&!st.t0)st.slow=1}
+}
 function steady(on){if(wantLight!==on){wantLight=on;light(on)}}
 // Wink at this player's own rhythm, on the shared clock.
+const rhythm=(slot,slow)=>(slow?SLOW:PERIODS)[slot];
 function winking(){
   clearTimeout(winkT);if(!net||!st?.t0)return;
-  const per=PERIODS[slot],T=net.time(),t0=st.t0;let k=Math.max(0,Math.floor((T-t0)/per)-1);while(winkAt(t0,per,k)<T+4)k++;const due=winkAt(t0,per,k);
-  winkT=setTimeout(()=>{if(st?.t0&&wantLight&&net&&net.time()-due<70){light(false,true);setTimeout(()=>{if(wantLight)light(true)},WINK)}winking()},due-T);
+  if(!st.slow&&torchMs.length>=5&&middle(torchMs.slice(-8))>165){slowFlash=st.slow=1;st.t0=net.time()+100;publish()}      // this phone's flash can't keep up: use the slower rhythm, and tell the others
+  const per=rhythm(slot,st.slow),T=net.time(),t0=st.t0;let k=Math.max(0,Math.floor((T-t0)/per)-1);while(winkAt(t0,per,k)<T+4)k++;const due=winkAt(t0,per,k);
+  winkT=setTimeout(()=>{
+    if(st?.t0&&wantLight&&net&&net.time()-due<70){
+      const t=now();if(waiting)winks[1]++;else light(false,true).then(did=>{winks[did?0:1]++;if(did)setTimeout(()=>{if(wantLight)light(true)},WINK-(now()-t))});
+    }
+    winking()},due-T);
 }
 function closeCam(){wantLight=false;clearTimeout(winkT);stream?.getTracks().forEach(t=>t.stop());stream=track=null;video.srcObject=null}
 let lock;const keepAwake=async()=>{try{lock=await navigator.wakeLock.request('screen')}catch{}};
 document.addEventListener('visibilitychange',async()=>{
   if(document.hidden||!mode)return;
-  keepAwake();Sound.wake();
+  keepAwake();Sound.wake();net?.resync();
   if(track?.readyState==='ended')try{await openCam()}catch{return leave('The camera stopped. Start again.')}
   video.play().catch(()=>{});if(wantLight)light(true);winking();
 });
@@ -69,11 +87,13 @@ const screenK=()=>Math.max(innerWidth/video.videoWidth,innerHeight/video.videoHe
 
 // ---- the picture
 const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});let short=360;
-let fresh=false, seenAt=0, hintAt=0;
+let fresh=false, seenAt=0, hintAt=0, lastPic=0;
+let gaps={wink:0,other:0}, seen={looks:0,circle:0,closing:0,lights:0};      // for the shot log: longest gap between camera pictures near this phone's own winks and otherwise, and what was in view
 function look(t){
   const w=video.videoWidth,h=video.videoHeight;if(w<160||h<160)return false;   // still starting up
   const k=short/Math.min(w,h),cw=Math.round(w*k),ch=Math.round(h*k);
   if(cv.width!==cw||cv.height!==ch){cv.width=cw;cv.height=ch;tracker.tracks=[]}
+  if(lastPic){const g=Math.round(t-lastPic),w=lastPic-torchAt<250?'wink':'other';if(g<2000&&g>gaps[w])gaps[w]=g}lastPic=t;
   fresh=true;cx.drawImage(video,0,0,cw,ch);turned(cw,ch,shotAt);
   tracker.frame(cx.getImageData(0,0,cw,ch).data,cw,ch,t,mode==='practice'?[]:rivals());seenLights=tracker.tracks.length;
   frames++;if(!fpsAt)fpsAt=t;
@@ -95,7 +115,7 @@ function turned(cw,ch,at){
   if(pose)posed=pose;
 }
 const others=()=>W?Object.entries(W.ps).filter(([id,p])=>id!==net.id&&p.st.rd===W.rd).map(([id,p])=>({id,...p})):[];
-const rivals=()=>others().filter(p=>p.st.t0&&!p.st.dead).map(p=>({id:p.id,t0:p.st.t0-net.off,per:PERIODS[p.slot]}));
+const rivals=()=>others().filter(p=>p.st.t0&&!p.st.dead).map(p=>({id:p.id,t0:p.st.t0-net.off,per:rhythm(p.slot,p.st.slow),key:p.st.t0}));
 const pxK=()=>screenK()*video.videoWidth/cv.width;
 const place2=k=>{const s=pxK(),q=tracker.now(k,now());return View.bend((q.x-cv.width/2)*s,(q.y-cv.height/2)*s)};
 const radius=()=>AIM*Math.min(video.videoWidth,video.videoHeight)*screenK()*View.zoom;
@@ -125,11 +145,19 @@ function draw(t){
   const r=radius(),fighting=(phase==='play'||mode==='practice')&&!st?.dead;let point=null;
   if(fighting){
     for(const q of targets(t)){const safe=q.o&&q.o.st.prot>net.time();if(q.o)seenAt=t;ring('p'+(q.o?q.o.slot:q.k.n),q.x,q.y,q.r,{cls:(safe?'shield ':'')+(q.d<q.r?'on':''),life:q.o&&!W.rules.range?q.o.st.life:null,label:q.o&&others().length>1?NAMES[q.o.slot]:''})}
+    if(mode!=='practice'){const R=rivals();for(const k of tracker.tracks){const n=tracker.closing(k,t,R);if(n&&t-k.last<450)corners(k,n)}}
     for(const n of ['life','reload'])if(sky[n]&&pose){const p=project(sky[n]);sky[n].at=p;const on=p.ahead&&Math.hypot(p.x,p.y)<r*1.15;if(p.ahead)ring(n,p.x,p.y,r*1.15,{cls:on?'on':'',label:n==='reload'?'Reload':'Life'});
       if(!p.ahead||Math.abs(p.x)>innerWidth/2-20||Math.abs(p.y)>innerHeight/2-20)point=p}
   }
-  for(const k in pool)if(!pool[k].used)pool[k].style.display='none';
+  for(const k in pool)if(!pool[k].used){if(k[0]==='c'){pool[k].remove();delete pool[k]}else pool[k].style.display='none'}
   const show=point&&(mode==='practice'||W?.rules.arrow);$('arrow').hidden=!show;if(show)$('arrow').style.transform=`rotate(${point.ang}rad)`;
+}
+// Corners around a light that has started to blink like a player, so you can see the game working before the circle closes.
+function corners(k,n){
+  const key='c'+k.n;let s=pool[key];
+  if(!s){s=pool[key]=document.createElementNS(NS,'svg');s.setAttribute('viewBox','-50 -50 100 100');s.innerHTML='<path vector-effect="non-scaling-stroke" d="M-44-28V-44H-28M28-44H44V-28M44 28V44H28M-28 44H-44V28"/>';s.dataset.key=key;ringBox.append(s)}
+  const p=place2(k),r=around(k,radius())*(n>1?1.05:1.35),q=s.now?.t>now()-200?s.now:s.now={r:r*1.5};q.r+=(r-q.r)*(calm?1:.2);q.t=now();
+  s.style.display='';s.setAttribute('class','c'+(n>1?' two':''));s.style.transform=`translate(${(innerWidth/2+p.x).toFixed(1)}px,${(innerHeight/2+p.y).toFixed(1)}px) scale(${(q.r/46).toFixed(3)})`;s.used=true;
 }
 let sayT;function say(s,ms=1600){clearTimeout(sayT);$('say').textContent=s;if(ms)sayT=setTimeout(()=>$('say').textContent='',ms)}
 // ---- how the body and the camera react. Springs, so movements overlap smoothly instead of restarting.
@@ -152,6 +180,12 @@ function paint(id){
   $('view').style.transform=calm?'':`translate(${fx.x.toFixed(2)}px,${fx.y.toFixed(2)}px) rotate(${fx.a.toFixed(3)}deg) scale(${(1+Math.min(.06,Math.hypot(fx.x,fx.y)/260+Math.abs(fx.a)/50)+Math.max(0,fx.z)).toFixed(4)})`;
   draw(t);
 }
+// ---- vibration. Shots tick through the invisible switch under your finger (#tap). Without a finger on the screen an iPhone
+// only vibrates on iOS 18 to 26.4, so a hit or a knockout also plays a buzz deep enough to feel through the phone.
+function buzz(times,ms=60){
+  try{if(navigator.vibrate)return void navigator.vibrate(times.flatMap((t,i)=>i?[Math.max(20,t-times[i-1]-ms),ms]:[ms]))}catch{}
+  $('tick').disabled=false;for(const t of times)setTimeout(()=>{if(mode)$('tap').click()},t);
+}
 function flash(cls,ms){const c=$('game').classList;c.remove(cls);void $('game').offsetWidth;c.add(cls);setTimeout(()=>c.remove(cls),ms)}
 function hud(){
   if(!st)return;
@@ -167,12 +201,13 @@ const nameOf=id=>Object.keys(W.ps).length===2?'Them':NAMES[W.ps[id]?.slot]||'Som
 
 // ---- tapping
 function tap(){
-  const t=now();if(!st||st.dead||(phase!=='play'&&mode!=='practice')||t-last<COOL)return;
+  Sound.wake();const t=now();if(st?.dead&&phase==='play')return true;      // while you're out, a tap is a heartbeat under your finger
+  if(!st||st.dead||(phase!=='play'&&mode!=='practice')||t-last<COOL)return;
   if(testing&&!testing.ready())return;
   last=t;const r=radius();
   if(bullets<=0){
     const p=sky.reload&&pose&&project(sky.reload);
-    if(p&&p.ahead&&Math.hypot(p.x,p.y)<r*1.15)return reload();
+    if(p&&p.ahead&&Math.hypot(p.x,p.y)<r*1.15){reload();return true}
     st.s.dry++;Sound.play('empty');say(sky.reload?'Empty. Raise your phone to the reload circle and tap it.':'Reloading…');return;
   }
   const free=W?.rules.range;if(!free)bullets--;
@@ -192,7 +227,7 @@ function tap(){
   }
   log.push(e);testing?.shot(e);publish();
   if(bullets===0)setTimeout(empty,260);
-  hud();
+  hud();return true;
 }
 function empty(){
   if(!st||st.dead||bullets>0||sky.reload)return;
@@ -206,8 +241,8 @@ function gain(){st.life=Math.min(100,st.life+LIFE_GAIN);sky.life=null;Sound.play
 // ---- life and revival
 function hurt(from){
   st.life=Math.max(0,st.life-DAMAGE);st.s.got++;kick('hurt');flash('hurt',120);publish();
-  if(st.life>0){Sound.play('hurt');Sound.muffle(550,1.8);return}
-  st.kod[from]=(st.kod[from]||0)+1;st.dead=net.time()+OUT;st.cut=0;st.t0=0;steady(false);sky.reload=sky.life=null;Sound.play('down');Sound.muffle(420);
+  if(st.life>0){Sound.play('hurt');Sound.play('buzz');buzz([0,90]);Sound.muffle(550,1.8);return}
+  st.kod[from]=(st.kod[from]||0)+1;st.dead=net.time()+OUT;st.cut=0;st.t0=0;steady(false);sky.reload=sky.life=null;Sound.play('down');Sound.play('pulse',1,.35);buzz([0,120,550,750,1300,1500,2350,2550,3450,3650]);Sound.muffle(420);
   say(`${nameOf(from)==='Them'?'They':nameOf(from)} knocked you out. Shake to get up faster.`,4000);
 }
 function revive(){
@@ -224,12 +259,13 @@ function pulse(){                             // ten times a second
   const on=mode==='practice'||phase==='play';
   Sound.mood(!on?'off':st.dead?'down':phase==='play'&&st.life<=25&&W.rules.heart?'hard':'calm');
   if(on&&t-clothAt>650&&Math.hypot(...turnRate())>2.6){clothAt=t;Sound.play('cloth')}
+  if(phase==='play'&&!st.dead){const R=rivals();seen.looks++;seen.circle+=tracker.tracks.some(k=>k.ok);seen.closing+=tracker.tracks.some(k=>tracker.closing(k,t,R)>0);seen.lights+=tracker.tracks.length>0}
   if(phase==='play'&&!st.dead&&!testing&&bullets>0&&t-seenAt>8000&&t-hintAt>14000){hintAt=t;say(tracker.tracks.length?'Hold still on their light until the circle appears.':'Turn until you see their flash.',3000)}
 }
 setInterval(pulse,100);
 
 // ---- the match
-const blank=(rd,t0)=>({rd,life:startLife,dead:0,prot:0,t0,dmg:{},kod:{},again:0,s:{shot:0,hit:0,dry:0,rel:0,pick:0,shake:0,got:0}});
+const blank=(rd,t0)=>({rd,slow:slowFlash,life:startLife,dead:0,prot:0,t0,dmg:{},kod:{},again:0,s:{shot:0,hit:0,dry:0,rel:0,pick:0,shake:0,got:0}});
 function newRound(rd){
   st=blank(rd,net.time()+150);bullets=BULLETS;taken={};feed={};sky.reload=sky.life=null;last=-1e4;lifeSeen=W.pick?.n||0;seenAt=hintAt=W.at-net.off;Sound.muffle(16000);$('over').hidden=true;$('sheet').hidden=true;
   steady(true);winking();publish();testing=W.rules.range?accuracyTest():null;
@@ -308,7 +344,7 @@ function hub(){
 function begin(){Object.assign(hs,{ph:'count',rd:hs.rd+1,at:net.time()+3600,win:null,pick:null,next:0,kod:{},ko:{},note:''})}
 // Only plain numbers are taken from other phones.
 function clean(s){const num=v=>Number.isFinite(+v)?+v:0,map=o=>Object.fromEntries(Object.entries(o&&typeof o==='object'?o:{}).slice(0,6).map(([k,v])=>[String(k).slice(0,12),num(v)]));
-  return{rd:num(s.rd),life:clamp(num(s.life),0,100),dead:num(s.dead),prot:num(s.prot),t0:num(s.t0),again:num(s.again),dmg:map(s.dmg),kod:map(s.kod),s:Object.fromEntries(Object.entries(s.s||{}).slice(0,10).map(([k,v])=>[String(k).slice(0,8),num(v)])),claim:s.claim?{n:num(s.claim.n),ms:num(s.claim.ms)}:null}}
+  return{rd:num(s.rd),slow:num(s.slow),life:clamp(num(s.life),0,100),dead:num(s.dead),prot:num(s.prot),t0:num(s.t0),again:num(s.again),dmg:map(s.dmg),kod:map(s.kod),s:Object.fromEntries(Object.entries(s.s||{}).slice(0,10).map(([k,v])=>[String(k).slice(0,8),num(v)])),claim:s.claim?{n:num(s.claim.n),ms:num(s.claim.ms)}:null}}
 
 // ---- accuracy test: tells you what to do for each shot, so the log can be scored
 function accuracyTest(){
@@ -353,10 +389,10 @@ async function start(m){
   }
   btn.forEach(i=>$(i).disabled=false);
   if(bad){closeCam();return tell(bad)}
-  tell('');mode=m==='practice'?m:'duel';log=[];fps=[];frames=fpsAt=0;tracker=new Tracker();$('say').style.whiteSpace='';
+  tell('');mode=m==='practice'?m:'duel';log=[];fps=[];frames=fpsAt=lastPic=0;gaps={wink:0,other:0};seen={looks:0,circle:0,closing:0,lights:0};tracker=new Tracker();$('say').style.whiteSpace='';
   $('home').hidden=true;$('game').hidden=false;$('over').hidden=true;$('sheet').hidden=true;$('big').hidden=true;keepAwake();if(!View.on)View.start($('lens'));$('lens').hidden=!View.on;Object.assign(fx,{x:0,y:0,a:0,z:0,vx:0,vy:0,va:0,vz:0,dead:0,fall:0,haze:0});loop(++run);paint(run);
   if(mode==='practice'){st=blank(0,0);st.life=50;phase='';W=null;bullets=BULLETS;sky.reload=sky.life=null;lifeSeen=now()+9000;$('score').replaceChildren();hud();say(noMotion?'Motion is off, so reloading takes 3 seconds.':'Aim at any lamp and tap.',3500)}
-  else{if(net.host)hub();else if(W)onWorld(W);if(noMotion)say('Motion is off: reloading takes 3 seconds and shaking won’t work.',4000)}
+  else{measure();if(net.host)hub();else if(W)onWorld(W);if(noMotion)say('Motion is off: reloading takes 3 seconds and shaking won’t work.',4000)}
 }
 function leave(why=''){
   run++;Sound.muffle(16000);Sound.mood('off');mode=null;phase='';clearTimeout(sendT);sendT=null;net?.close();net=null;W=st=null;hs=null;members={};testing=null;closeCam();lock?.release?.().catch(()=>{});
@@ -368,9 +404,9 @@ $('go').onclick=()=>{if(hs&&Object.keys(members).length>1){begin();hub()}};
 $('again').onclick=()=>{st.again=W.rd;$('again').disabled=true;$('again').textContent='Waiting for the others…';publish()};
 $('leave').onclick=()=>leave();
 $('invite').onclick=async()=>{const url=location.href.split('#')[0]+'#'+net.code;try{if(navigator.share)await navigator.share({title:'Wink Duel',text:'Duel me. Open in Safari:',url});else{await navigator.clipboard.writeText(url);$('invite').textContent='Link copied'}}catch{}};
-$('copy').onclick=async()=>{const s=track?.getSettings?.()||{};try{await navigator.clipboard.writeText(JSON.stringify({v:3,camera:[video.videoWidth,video.videoHeight,s.frameRate],analysed:cv.width,lens:View.on,fps,torchMs,confirmed:tracker.locks,shots:log,browser:navigator.userAgent}));$('copy').textContent='Copied'}catch{$('copy').textContent="Couldn't copy"}};
-$('game').addEventListener('pointerdown',e=>{if(!e.target.closest('button,#sheet,#over')){e.preventDefault();tap()}});
-window.__log=()=>({offs,fps,torchMs,confirmed:tracker.locks,shots:log,tracker,rivals:W?rivals():[]});      // the same data as Copy shot log, for the tests
+$('copy').onclick=async()=>{const s=track?.getSettings?.()||{};try{await navigator.clipboard.writeText(JSON.stringify({v:4,camera:[video.videoWidth,video.videoHeight,s.frameRate],analysed:cv.width,lens:View.on,sound:Sound.state,fps,torchMs,slow:slowFlash,winks,gaps,seen,clock:net?.pings?.map(p=>[Math.round(p.rtt),Math.round(p.off)]),lag:tracker.lag,confirmed:tracker.locks,shots:log,browser:navigator.userAgent}));$('copy').textContent='Copied'}catch{$('copy').textContent="Couldn't copy"}};
+$('game').addEventListener('pointerdown',e=>{if(!e.target.closest('button,#sheet,#over')){$('tick').disabled=!tap();if(!$('tick').disabled)navigator.vibrate?.(35)}});
+window.__log=()=>({offs,winks,fps,torchMs,confirmed:tracker.locks,shots:log,tracker,rivals:W?rivals():[]});      // the same data as Copy shot log, for the tests
 document.addEventListener('gesturestart',e=>e.preventDefault());
 const invited=()=>{const c=location.hash.slice(1).toUpperCase();if(/^[A-Z]{4}$/.test(c)){$('code').value=c;tell(`You're invited to duel ${c}. Tap Join a duel.`)}};
 addEventListener('hashchange',invited);invited();

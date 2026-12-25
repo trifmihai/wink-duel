@@ -5,13 +5,15 @@
 // (two are enough once that player's delay is known).
 // The delay between "switch off" and "seen on camera" is unknown and differs per phone, so only its
 // steadiness matters: with the wrong player the delay drifts by at least 200 ms over three winks.
+// If a phone's flash is very late or its clock is off, four winks in the right rhythm are enough whatever the delay.
 const PERIODS=[540,640,760,900];      // average ms between winks, one per player slot. The first two players get the fastest.
-const SWING={540:125,640:125,760:160,900:160};     // gaps alternate long and short by this much, which a steadily blinking lamp can't copy
+const SLOW=[1080,1240,1420,1640];      // for a phone whose flash needs too long to switch for the fast rhythm
+const SWING={540:125,640:125,760:160,900:160,1080:200,1240:200,1420:200,1640:200};     // gaps alternate long and short by this much, which a steadily blinking lamp can't copy
 const winkAt=(t0,per,k)=>t0+k*per+(k&1)*SWING[per];   // when wink k starts. Any two gaps in a row last over a second, so never more than 2 flashes in any second.
 const BIG=60, WHITE=246;               // a patch of more than BIG squares is searched for its pure white (WHITE) core
 const WINK=200;                       // ms the flash stays off
 class Tracker{
-  constructor(){this.tracks=[];this.lag={};this.next=1;this.flicker=-1e9;this.G=4;this.locks=[]}
+  constructor(){this.tracks=[];this.lag={};this.sure={};this.next=1;this.flicker=-1e9;this.G=4;this.locks=[]}
   // px: RGBA bytes, W x H. t: ms. opps: [{id,t0,per}] for players whose flash is winking now, on the same clock as t.
   frame(px,W,H,t,opps){this.W=W;this.H=H;this.follow(this.find(px,W,H),t,opps);return this.tracks}
   find(px,W,H){
@@ -58,7 +60,7 @@ class Tracker{
     const used=new Set(),hit=new Set();
     for(const [,k,b] of pairs){
       if(hit.has(k)||used.has(b))continue;hit.add(k);used.add(b);
-      if(k.size>40&&b.area<k.size*.3){hit.delete(k);continue}      // only a leftover glint: the light itself is off
+      if(k.size>=4&&b.area<k.size*(k.size>40?.3:.42)){hit.delete(k);continue}      // only a glint (your own flash on their phone's glass): the light itself is off
       const dt=Math.max(1,t-k.last);
       if(k.gone){                                          // back after being dark
         const s=k.gone,d=t-s;k.gone=0;k.vx=(b.x-k.x)/dt*1000;k.vy=(b.y-k.y)/dt*1000;
@@ -66,7 +68,7 @@ class Tracker{
           k.dark=k.dark.filter(x=>t-x<3000);k.dark.push(s);
           const o=opps.find(o=>o.id===k.who);if(o&&!k.mixed&&!this.fits(o,s,130))k.ok=false;
           if(opps.length&&!opps.some(o=>this.fits(o,s,130))&&++k.odd>=3)this.flicker=t;   // flickering lamps around: ask every light for three winks
-          if(d>=80&&d<=380){k.dips.push({s,d,u:k.blur});if(k.dips.length>6)k.dips.shift();this.match(k,t,opps)}
+          if((d>=80||k.blur>70&&d+k.blur>=110)&&d<=520){k.dips.push({s,d,u:k.blur});if(k.dips.length>6)k.dips.shift();this.match(k,t,opps)}
         }}
       else{k.vx=k.vx*.6+(b.x-k.x)/dt*400;k.vy=k.vy*.6+(b.y-k.y)/dt*400}
       k.x=b.x;k.y=b.y;k.last=t;k.size=k.size*.9+b.area*.1;
@@ -84,7 +86,27 @@ class Tracker{
   // Where to draw a light now: while it is mid-wink, keep it moving the way it was going.
   now(k,t){const s=k.gone?Math.min(.3,(t-k.last)/1000)*.9:0;return{x:k.x+k.vx*s,y:k.y+k.vy*s}}
   // Which wink of player o could this dip be, and how late did it arrive?
-  late(o,s){for(let k=Math.floor((s-o.t0)/o.per)+1,i=0;i<3&&k>=0;k--,i++){const lag=s-winkAt(o.t0,o.per,k);if(lag>=-40&&lag<375)return{k,lag}}return null}
+  late(o,s){
+    const g=this.lag[o.id];
+    if(g!=null){let r=null;const m=Math.round((s-o.t0-g)/o.per);for(let k=Math.max(0,m-1);k<=m+1;k++){const lag=s-winkAt(o.t0,o.per,k);if(!r||Math.abs(lag-g)<Math.abs(r.lag-g))r={k,lag}}return r}
+    for(let k=Math.floor((s-o.t0)/o.per)+1,i=0;i<3&&k>=0;k--,i++){const lag=s-winkAt(o.t0,o.per,k);if(lag>=-40&&lag<375)return{k,lag}}return null}
+  // A player's gaps alternate long and short. A lamp blinking steadily at the same average speed doesn't, however noisy the timing.
+  uneven(c,a,b,k,o){return((b-a)-(a-c))*(k&1?1:-1)>SWING[o.per]}
+  // Do the last four winks follow player o's rhythm, whatever the delay? One wink may be missing. If pictures were missing
+  // when a light went dark, it may have done so any time since it was last seen (u).
+  rhythm(k,o){
+    const d=k.dips.slice(-4);if(d.length<4||k.dark.some(x=>x>d[0].s&&!d.some(q=>q.s===x)))return null;
+    for(const odd of [0,1]){
+      const at=j=>winkAt(0,o.per,j)-winkAt(0,o.per,odd);let j=odd,lo=-1e9,hi=1e9,fine=true;
+      for(const q of d){const rel=q.s-d[0].s;
+        if(q!==d[0]){let n=j+1;while(Math.abs(at(n+1)-rel)<Math.abs(at(n)-rel))n++;j=n}
+        lo=Math.max(lo,rel-at(j)-Math.min(130,Math.max(0,q.u-40)));hi=Math.min(hi,rel-at(j));if(lo-hi>62)fine=false}
+      if(!fine||j-odd>4||j-odd===3&&!(this.uneven(d[0].s,d[1].s,d[2].s,j-1,o)&&this.uneven(d[1].s,d[2].s,d[3].s,j,o)))continue;
+      const s=d[3].s;let n=Math.max(0,Math.floor((s+300-o.t0)/o.per)+1);while(n>0&&((n&1)!==(j&1)||s-winkAt(o.t0,o.per,n)<-300))n--;
+      return{k:n,lag:s-winkAt(o.t0,o.per,n)}
+    }
+    return null;
+  }
   fits(o,s,ms){const l=this.late(o,s),g=this.lag[o.id];return !!l&&(g==null||Math.abs(l.lag-g)<=ms)}
   match(k,t,opps){
     const d=k.dips,[c,a,b]=[d[d.length-3],d[d.length-2],d[d.length-1]],found=[];
@@ -93,9 +115,13 @@ class Tracker{
       const known=this.lag[o.id]!=null;
       if(known&&!k.dark.every(x=>this.fits(o,x,130)))continue;       // it also went dark when this player didn't wink: a flickering lamp
       if(known&&(!k.mixed||a.u<=70&&b.u<=70)&&t-this.flicker>30000&&this.fits(o,a.s,70)&&this.fits(o,b.s,70)&&Math.abs(q.lag-p.lag)<=45)found.push([o,q]);
-      else if(n&&p.k===n.k+1&&Math.max(n.lag,p.lag,q.lag)-Math.min(n.lag,p.lag,q.lag)<=95&&(!known||this.fits(o,b.s,170)))found.push([o,q]);
+      else if(n&&p.k===n.k+1&&this.uneven(c.s,a.s,b.s,q.k,o)&&Math.max(n.lag,p.lag,q.lag)-Math.min(n.lag,p.lag,q.lag)<=95&&(!known||this.fits(o,b.s,170)))found.push([o,q]);
     }
     if(found.length===1)return this.claim(k,found[0][0],found[0][1],t);
+    if(!found.length&&!k.mixed){
+      const f=opps.map(o=>[o,this.rhythm(k,o)]).filter(([o,l])=>l&&(this.lag[o.id]==null||t-(this.sure[o.id]||0)>5000||this.fits(o,b.s,170)));
+      if(f.length===1)return this.claim(k,f[0][0],f[0][1],t);
+    }
     // Lights that just crossed: it can only be one of the players who crossed, so two winks are enough if they fit just one.
     const known=Object.values(this.lag);
     if(k.mixed===2&&known.length&&a&&a.u<=70&&b.u<=70){          // a wink that began while pictures were missing proves nothing
@@ -107,14 +133,20 @@ class Tracker{
       this.claim(k,x.o,x.l,t);
     }
   }
+  // How far along a light is: how many of its last winks came when some player's should have. For the marker shown before the circle.
+  closing(k,t,opps){
+    if(k.ok||k.mixed===1||!k.dips.length||t-k.dips[k.dips.length-1].s>1900)return 0;let best=0;
+    for(const o of opps){let n=0,p=null;for(let i=k.dips.length-1;i>=0&&n<3;i--){const l=this.late(o,k.dips[i].s);if(!l||p&&(Math.abs(l.lag-p.lag)>95||l.k>=p.k))break;n++;p=l}best=Math.max(best,n)}
+    return best;
+  }
   claim(k,o,l,t){
     const rival=this.tracks.find(r=>r!==k&&r.who===o.id&&r.ok);
     if(rival&&rival.size*1.3>k.size)return;             // same rhythm twice: a mirror image. The bigger light is the real one.
     for(const r of this.tracks)if(r!==k&&r.who===o.id){r.who=null;r.ok=false}
     if(k.who!==o.id||!k.ok)this.locks.push({who:o.id,ms:Math.round(t-k.born),lag:Math.round(l.lag)});
     if(this.locks.length>200)this.locks.shift();
-    this.lag[o.id]=this.lag[o.id]==null?l.lag:this.lag[o.id]*.7+l.lag*.3;
-    k.who=o.id;k.ok=true;k.mixed=false;k.maybe=null;k.miss=0;k.k=l.k;k.good=t;
+    this.sure[o.id]=t;this.lag[o.id]=this.lag[o.id]==null||Math.abs(l.lag-this.lag[o.id])>170?l.lag:this.lag[o.id]*.7+l.lag*.3;
+    k.who=o.id;k.ok=true;k.mixed=false;k.maybe=null;k.miss=0;k.k=l.k;k.good=t;k.t0=o.key??o.t0;
   }
   // How close counts as touching. A light not seen for a moment (mid-wink, or a dropped picture) may have moved on, so give
   // it more room the longer that lasts and the faster the two were moving.
@@ -135,15 +167,15 @@ class Tracker{
     for(const k of this.tracks){
       if(k.mixed===1&&!this.tracks.some(b=>b!==k&&Math.hypot(k.x-b.x,k.y-b.y)<this.near(k,b,t,.055))){k.mixed=2;k.dips.length=k.dark.length=0}
       if(!k.who)continue;
-      const o=opps.find(p=>p.id===k.who);if(!o){k.who=null;k.ok=false;k.dips.length=0;continue}
+      const o=opps.find(p=>p.id===k.who);if(!o||k.t0!==(o.key??o.t0)){k.who=null;k.ok=false;k.dips.length=0;continue}
       if(k.mixed)continue;
       const lag=this.lag[o.id],n=k.k+1,due=winkAt(o.t0,o.per,n)+lag;
-      if(t>due+WINK+260){                                // that wink should have been seen by now
+      if(t>due+WINK+400){                                // that wink should have been seen by now
         const d=k.dips.find(d=>Math.abs(d.s-due)<=130);k.k=n;
-        if(d){k.miss=0;k.ok=true;k.good=t;this.lag[o.id]=lag*.8+(d.s-due+lag)*.2}
+        if(d){k.miss=0;k.ok=true;k.good=this.sure[o.id]=t;this.lag[o.id]=lag*.8+(d.s-due+lag)*.2}
         else{k.ok=false;if(++k.miss>1){k.who=null;k.dips.length=0}}
       }
     }
   }
 }
-if(typeof module!=='undefined')module.exports={Tracker,PERIODS,WINK,winkAt};
+if(typeof module!=='undefined')module.exports={Tracker,PERIODS,SLOW,WINK,winkAt};

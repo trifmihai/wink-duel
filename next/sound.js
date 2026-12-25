@@ -29,19 +29,23 @@ const Sound=(()=>{
     down:()=>make(2.2,a=>{noise(a,0,3.4,20,70,1300,.001);tone(a,0,2,6,125,40,11);noise(a,.42,3.4,13,60,800,.006);tone(a,.42,1.8,11,90,42);noise(a,.55,1.2,9,300,2600,.02);noise(a,.82,1.3,18,70,700,.006);punch(a,1.9)}),
     revive:()=>make(1.5,a=>{const f=band(500,2400),g=band(1500,5200);for(let i=0;i<a.length*.6;i++){const q=i/(a.length*.6),x=rnd();a[i]+=(f(x)+g(x)*.7)*Math.sin(Math.PI*q**1.5)*1.6}noise(a,.95,1.2,16,200,2200,.02);part(a,1.06,.25,1100)}),   // a sharp breath in, then gear settling
     pickup:()=>make(.9,a=>{noise(a,0,1.5,20,500,4200,.03);part(a,.13,.5,1500);noise(a,.22,1.2,11,350,2400,.05);tone(a,.24,.12,7,523,523,20,.03);tone(a,.24,.07,7,784,784,20,.03)}),
+    // A deep buzz at the pitch of a phone's vibration motor, strong enough to feel in the hand. Safari can't vibrate an iPhone by itself.
+    pulse:()=>make(3.6,a=>{for(const [t,g] of [[0,1],[.2,.75],[.95,.85],[1.15,.6],[2,.6],[2.2,.4],[3.1,.35],[3.3,.22]]){const n=SR*.17|0,s=SR*t|0;for(let i=0;i<n;i++){const q=i/n,x=i/SR;a[s+i]+=Math.tanh(2.6*(Math.sin(6.283*158*x)+.5*Math.sin(6.283*79*x)))*g*Math.min(1,q*9)*(1-q)**.7}}}),
+    buzz:()=>make(.34,a=>{for(let i=0;i<a.length;i++){const x=i/SR,q=i/a.length;a[i]=Math.tanh(2.6*(Math.sin(6.283*158*x)+.5*Math.sin(6.283*79*x)))*Math.min(1,q*14)*(1-q)**.8}}),
     tick:()=>make(.16,a=>{part(a,0,.8,1250)}),
     cloth:()=>make(.5,a=>{noise(a,0,1,9,260,2300,.09);noise(a,.13,.7,14,500,3600,.05)}),
     air:()=>make(4,a=>{const f=band(45,240),g=band(300,1500);for(let i=0;i<a.length;i++){const x=rnd();a[i]=f(x)+g(x)*.05}const n=SR*.5|0,e=a.length-n;for(let i=0;i<n;i++){const k=i/n;a[i]=a[i]*Math.sqrt(k)+a[e+i]*Math.sqrt(1-k)}a.fill(0,e)}),
     calm:()=>breath(3.6,1/3.6,1),
     hard:()=>breath(1.7,1/1.7,1),
   };
-  const LEVEL={shot:1,far:.5,casing:.13,hit:.6,hurt:1,empty:.5,reload:.6,heart:.95,knockout:.8,down:1,revive:.5,pickup:.45,tick:.35,cloth:.16,air:.1,calm:.05,hard:.2};
+  const LEVEL={shot:1,far:.5,casing:.13,hit:.6,hurt:1,empty:.5,reload:.6,heart:.95,knockout:.8,down:1,pulse:.9,buzz:.7,revive:.5,pickup:.45,tick:.35,cloth:.16,air:.1,calm:.05,hard:.2};
   const WET={shot:.5,far:.9,casing:.35,knockout:.6,reload:.22,empty:.25,pickup:.2,tick:.3};       // how much room echo
-  const INSIDE=new Set(['hurt','down','heart','revive']);     // felt in your own body, so never dulled
+  const INSIDE=new Set(['hurt','pulse','buzz','down','heart','revive']);     // felt in your own body, so never dulled
   const VARY={shot:.05,far:.08,casing:.14,cloth:.3,hit:.08};
   let ac,out,dull,near,room,beds={},mood;const buf={};
   // The echo of a concrete room: a few early reflections, then a tail that loses its brightness.
-  const echo=()=>{const n=SR*.95|0,b=ac.createBuffer(2,n,SR);for(let c=0;c<2;c++){const d=b.getChannelData(c);let l=0;for(let i=0;i<n;i++){const t=i/SR;l+=(.5*Math.exp(-t*4)+.05)*(rnd()-l);d[i]=t<.012?0:l*Math.exp(-t*6.2)*.55}
+  const echo=()=>{const SR=ac.sampleRate,n=SR*.95|0,b=ac.createBuffer(2,n,SR);      // must match the phone's own rate (48000 on iPhones) or Safari refuses it
+    for(let c=0;c<2;c++){const d=b.getChannelData(c);let l=0;for(let i=0;i<n;i++){const t=i/SR;l+=(.5*Math.exp(-t*4)+.05)*(rnd()-l);d[i]=t<.012?0:l*Math.exp(-t*6.2)*.55}
     for(const [t,g] of [[.013,.5],[.021,-.38],[.034,.3],[.047,-.22],[.068,.17]])d[(t+c*.0017)*SR|0]+=g}return b};
   function bed(n){const s=ac.createBufferSource(),g=ac.createGain();s.buffer=buf[n];s.loop=true;if(n==='air')s.loopEnd=3.5;g.gain.value=0;s.connect(g).connect(dull);s.start();return beds[n]=g}
   const to=(p,v,s)=>{p.cancelScheduledValues(ac.currentTime);p.setTargetAtTime(v,ac.currentTime,s)};
@@ -51,24 +55,24 @@ const Sound=(()=>{
     start(){
       try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
       if(ac)return ac.resume();
-      ac=new (window.AudioContext||window.webkitAudioContext)();
+      ac=new (window.AudioContext||window.webkitAudioContext)();ac.resume();
       const comp=ac.createDynamicsCompressor(),mic=ac.createWaveShaper(),lowcut=ac.createBiquadFilter();
       comp.threshold.value=-16;comp.knee.value=12;comp.ratio.value=6;comp.attack.value=.002;comp.release.value=.22;   // loud shots push everything else down for a moment
       const curve=new Float32Array(1025);for(let i=0;i<1025;i++){const x=i/512-1;curve[i]=Math.tanh(x*1.5)/Math.tanh(1.5)*.95}mic.curve=curve;
       lowcut.type='highpass';lowcut.frequency.value=70;
       dull=ac.createBiquadFilter();dull.type='lowpass';dull.frequency.value=16000;dull.Q.value=.4;
       dull.connect(lowcut).connect(comp).connect(mic).connect(ac.destination);out=dull;near=lowcut;
-      room=ac.createConvolver();room.normalize=false;room.buffer=echo();const back=ac.createGain();back.gain.value=.5;room.connect(back).connect(dull);
       for(const n in R){const d=R[n](),b=ac.createBuffer(1,d.length,SR);b.getChannelData(0).set(d);buf[n]=b}
-      ac.resume();
+      try{const c=ac.createConvolver(),back=ac.createGain();c.normalize=false;c.buffer=echo();back.gain.value=.5;c.connect(back).connect(dull);room=c}catch(e){console.warn('no echo',e)}      // without the echo everything else still plays
     },
-    wake(){ac?.resume().catch(()=>{})},
+    wake(){if(ac&&ac.state!=='running')ac.resume().catch(()=>{})},
+    get state(){return ac?ac.state+' '+ac.sampleRate+' '+Object.keys(buf).length:'none'},
     // delay in seconds, dir -1 (left) to 1 (right)
     play(n,g=1,delay=0,dir=0){
       if(!ac||!buf[n])return;const t=ac.currentTime+delay,s=ac.createBufferSource(),v=ac.createGain();s.buffer=buf[n];s.playbackRate.value=1+(Math.random()-.5)*2*(VARY[n]??.025);v.gain.value=LEVEL[n]*g;s.connect(v);
       let end=v;if(dir&&ac.createStereoPanner){end=ac.createStereoPanner();end.pan.value=dir;v.connect(end)}end.connect(INSIDE.has(n)?near:out);
-      if(WET[n]){const w=ac.createGain();w.gain.value=WET[n];end.connect(w).connect(room)}
-      s.start(t);if(n!=='cloth'&&n!=='casing'){Sound.last=n;Sound.count=(Sound.count||0)+1}},
+      if(WET[n]&&room){const w=ac.createGain();w.gain.value=WET[n];end.connect(w).connect(room)}
+      s.start(t);if(!/cloth|casing|buzz|pulse/.test(n)){Sound.last=n;Sound.count=(Sound.count||0)+1}},
     // Ears: everything goes dull at once and clears over `sec` seconds.
     muffle(hz,sec){if(!ac)return;const f=dull.frequency,t=ac.currentTime;f.cancelScheduledValues(t);f.setValueAtTime(hz,t);if(sec)f.exponentialRampToValueAtTime(16000,t+sec)},
     // The quiet layer underneath: room air and your own breathing. off, calm, hard or down.

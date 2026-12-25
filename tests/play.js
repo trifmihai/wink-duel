@@ -8,6 +8,7 @@ const phone=cfg=>{
   const rnd=(a,b)=>a+Math.random()*(b-a),W=720,H=1280;
   const S=window.SIM={torch:{},mine:false,toggles:[],pos:cfg.pos||{},lamps:cfg.lamps||[],shake:cfg.shake??4,cross:false,bg:cfg.bg||'#3a4038',wrong:0,right:0,was:{},up:0,turn:0,t:0,flicker:0,seen:0,since:0};
   addEventListener('load',()=>{const d=CanvasRenderingContext2D.prototype.drawImage;CanvasRenderingContext2D.prototype.drawImage=function(...a){if(a[0] instanceof HTMLVideoElement){S.since||=performance.now();S.seen++}return d.apply(this,a)}});
+  {const A=window.AudioContext;window.AudioContext=function(){return new A({sampleRate:48000})}}      // what iPhones use
   window.__in=m=>setTimeout(()=>S.torch[m.id]=m.on,rnd(...cfg.cam||[40,60]));
   {const s=RTCDataChannel.prototype.send;const due=new WeakMap();RTCDataChannel.prototype.send=function(d){const t=Math.max((due.get(this)||0)+.1,performance.now()+rnd(...cfg.net));due.set(this,t);setTimeout(()=>{try{s.call(this,d)}catch{}},t-performance.now())}}
   const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');let ph=rnd(0,6);
@@ -61,7 +62,7 @@ const phone=cfg=>{
     for(const p of ps.slice(1)){await p.fill('#code',code.toLowerCase());await p.click('#join');await p.waitForSelector('#sheet:not([hidden])')}return code;
   }
   async function play(ps){const code=await join(ps);await until(ps[0],n=>document.querySelectorAll('#score span').length===n,ps.length);if(OUT&&PART==='match')await ps[0].screenshot({path:OUT+'/n-lobby.png'});
-    await ps[0].evaluate(()=>0);await ps[0].click('#go');for(const p of ps){await p.evaluate(n=>window.PLAYERS=['a','b','c','d'].slice(0,n),ps.length);await until(p,()=>document.getElementById('big').hidden&&document.getElementById('sheet').hidden)}return code}
+    if(ps.lobby)await ps[0].waitForTimeout(ps.lobby);await ps[0].click('#go');for(const p of ps){await p.evaluate(n=>window.PLAYERS=['a','b','c','d'].slice(0,n),ps.length);await until(p,()=>document.getElementById('big').hidden&&document.getElementById('sheet').hidden)}return code}
   const locked=(p,ms)=>until(p,()=>[...document.querySelectorAll('svg.r.on:not(.shield)')].some(e=>e.style.display!=='none'&&/^p/.test(e.dataset.key)),null,ms);
   // Follow the arrow the way a person would, until the circle is in the middle, then tap.
   async function chase(p,key){for(let i=0;i<120;i++){const s=await p.evaluate(k=>{const e=[...document.querySelectorAll('svg.r')].find(e=>e.dataset.key===k&&e.style.display!=='none');if(e){const b=e.children[0].getBoundingClientRect(),x=b.x+b.width/2-innerWidth/2,y=b.y+b.height/2-innerHeight/2;if(Math.hypot(x,y)<18)return 'on';SIM.turn+=Math.sign(x)*Math.min(5,Math.abs(x)*.05);SIM.up-=Math.sign(y)*Math.min(5,Math.abs(y)*.05);return}
@@ -74,9 +75,10 @@ const phone=cfg=>{
   const parts={
     async match(){                                                // a whole 2-player match: life, bullets, reload, knockout, revive, win, rematch
       const ps=await phones(2),[p,q]=ps;if(OUT)await p.screenshot({path:OUT+'/n-home.png'});await play(ps);
-      ok('a circle appears on the opponent',await locked(p,6000));ok('no fire button',await p.locator('#fire').count()===0);
+      ok('a circle appears on the opponent',await locked(p,6000));ok('no fire button',await p.locator('#fire').count()===0);{const s=await p.evaluate(()=>[Sound.state,Sound.count]);ok('sound runs at the iPhone rate',/^running 48000/.test(s[0])&&s[1]>0,s.join(', '))}
       if(OUT)await p.screenshot({path:OUT+'/n-play.png'});
-      await tapS(p);await until(q,()=>document.querySelector('#life b').textContent==='75');ok('a hit takes 25 life',await life(q)===75&&await ammo(p)===5);
+      {const c=()=>p.evaluate(()=>document.getElementById('tick').checked),a=await c();await p.touchscreen.tap(200,420);await p.waitForTimeout(60);ok('a real tap fires and flips the vibration switch',await c()!==a&&await ammo(p)===5);}
+      await until(q,()=>document.querySelector('#life b').textContent==='75');ok('a hit takes 25 life',await life(q)===75&&await ammo(p)===5);
       if(OUT)await q.screenshot({path:OUT+'/n-hurt.png'});
       for(let i=0;i<3;i++){await p.waitForTimeout(480);await locked(p);await tapS(p)}
       ok('4 hits knock out',await until(q,()=>document.getElementById('game').classList.contains('dead')));await p.waitForTimeout(500);
@@ -125,6 +127,10 @@ const phone=cfg=>{
     async slow(){
       const ps=await phones(2,{net:[150,400],lag:[80,200]}),[p,q]=ps;await play(ps);let hits=0;for(let i=0;i<6;i++){const a=await life(q);if(await locked(p,6000)){await tapS(p);await q.waitForTimeout(1100);if(await life(q)!==a)hits++}if(await q.evaluate(()=>document.getElementById('game').classList.contains('dead')))await until(q,()=>!document.getElementById('game').classList.contains('dead'))}
       ok('slow connection and flash: aimed shots land',hits>=5,hits+' of 6');const [w]=await wrong(ps);ok('slow connection: circles correct',w===0,w);await ps.close()},
+    async late(){                                                 // flashes that take 0.2 or 0.3 s to answer
+      for(const lag of [[170,240],[280,350]]){const ps=await phones(2,{lag}),[p,q]=ps;ps.lobby=4000;await play(ps);const t=Date.now();ok(`flash needs ${lag.join(' to ')} ms: a circle appears`,await locked(p,9000)&&await locked(q,9000),((Date.now()-t)/1000).toFixed(1)+' s');
+        let n=0;for(let i=0;i<24;i++){n+=await p.evaluate(()=>[...document.querySelectorAll('svg.r')].some(e=>e.style.display!=='none'&&/^p/.test(e.dataset.key)));await p.waitForTimeout(250)}
+        ok('and stays',n>=20,`${n} of 24 looks`);ok('under 3 flashes a second',Math.max(await flashes(p),await flashes(q))<3);if(process.env.WHY)console.log(await p.evaluate(()=>JSON.stringify([__log().winks,__log().torchMs.slice(-6)])));const [w]=await wrong(ps);ok('circles correct',w===0,w);await ps.close()}},
     async close(){                                                // 1 metre apart: a glare filling a third of the picture's width
       const ps=await phones(2,{spot:95,shake:9}),[p,q]=ps;await play(ps);const t=Date.now();ok('1 metre: a circle appears',await locked(p,6000),((Date.now()-t)/1000).toFixed(1)+' s');if(OUT)await p.screenshot({path:OUT+'/n-close.png'});
       let hits=0;for(let i=0;i<3;i++){const a=await life(q);await locked(p,4000);await tapS(p);if(await until(q,a=>+document.querySelector('#life b').textContent<a,a,1500))hits++;await p.waitForTimeout(400)}
