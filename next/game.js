@@ -25,8 +25,8 @@ const middle=a=>[...a].sort((x,y)=>x-y)[a.length>>1]||0;
 function light(on,wink){waiting++;return chain=chain.then(async()=>{
   if(!track||track.readyState!=='live')return false;
   if(!on&&offs.length>1){                    // safety limit, whatever the timers do: never a third flash within a second
-    // The light changes a little after we ask. Expect that to go as fast as it has lately, to stay on the safe side.
-    const early=1012-(now()+.95*Math.min(...torchMs.slice(-12),999)-offs[offs.length-2]);
+    // The light changes a little after we ask. Expect that to go 35 ms faster than it ever has lately, to stay on the safe side.
+    const early=1010-(now()+Math.max(0,Math.min(...torchMs.slice(-20),999)-35)-offs[offs.length-2]);
     if(wink&&early>80)return false;if(early>0)await wait(early);        // a wink can be skipped; going out for a knockout just waits
   }
   const t=torchAt=now();try{await track.applyConstraints(FORMS[form](on))}catch{}
@@ -128,25 +128,30 @@ function targets(t){
 
 // ---- circles, arrow, screen
 const NS='http://www.w3.org/2000/svg',ringBox=$('rings'),pool={};
-function ring(key,x,y,r,{cls='',life=null,label=''}={}){
+const dashes=(n,of)=>{const w=100/of,on=n>0?((w-3)+' 3 ').repeat(n-1)+(w-3)+' 200':'0 200';return on};      // n of `of` pieces of a circle
+const ICON={reload:'M-9 15V-5C-9-13-7-17-5-19H5C7-17 9-13 9-5V15ZM-9 8H9M-9 1H9M-9-6H9',life:'M-5-16H5V-5H16V5H5V16H-5V5H-16V-5H-5Z'};
+function ring(key,x,y,r,{cls='',part=null,label=''}={}){
   let s=pool[key];
-  if(!s){s=pool[key]=document.createElementNS(NS,'svg');s.setAttribute('viewBox','-50 -50 100 100');s.innerHTML='<circle r="46"/><circle class="l" r="41" pathLength="100"/><text y="66"></text><path/>';s.dataset.key=key;ringBox.append(s)}
+  if(!s){
+    s=pool[key]=document.createElementNS(NS,'svg');s.setAttribute('viewBox','-50 -50 100 100');s.dataset.key=key;const scope=ICON[key];s.base='r '+(scope?'scope '+key:'p');
+    s.innerHTML=(scope?'<circle class="rim" r="46"/><circle class="glass" r="40"/><circle class="edge" r="52"/><circle class="a" r="40"/><circle class="bg" r="33" pathLength="100"/><circle class="l" r="33" pathLength="100"/><path class="icon" d="'+ICON[key]+'"/>':'<circle class="a" r="46"/><circle class="bg" r="53" pathLength="100"/><circle class="l" r="53" pathLength="100"/>')+'<g><rect y="0" height="21" rx="3"/><text y="14.6"></text></g>';
+    s.bg=s.querySelector('.bg');s.l=s.querySelector('.l');s.tag=s.querySelector('g');ringBox.append(s);
+  }
   if(s.style.display!==''||!s.now){s.style.display='';s.now={x,y,r:r*1.7}}      // new circles close in on the light
   const n=s.now,f=key[0]==='p'&&!calm&&Math.hypot(x-n.x,y-n.y)<30?.5:1;   // smooth small wobbles, jump at once when the phone turns fast
-  n.x+=(x-n.x)*f;n.y+=(y-n.y)*f;n.r+=(r-n.r)*(calm?1:.2);x=n.x;y=n.y;r=n.r;s.setAttribute('class','r '+cls);
-  s.style.transform=`translate(${(innerWidth/2+x).toFixed(1)}px,${(innerHeight/2+y).toFixed(1)}px) scale(${(r/46).toFixed(3)})`;
-  s.children[1].style.display=life==null?'none':'';if(life!=null)s.children[1].setAttribute('stroke-dasharray',life+' 100');
-  if(s.children[2].textContent!==label)s.children[2].textContent=label;
-  const icon=key==='reload'?'M-6 12V-6q0-9 6-13 6 4 6 13v18zM-6 6H6':key==='life'?'M0 15C-28-2-13-20 0-8 13-20 28-2 0 15z':'';if(s.children[3].getAttribute('d')!==icon)s.children[3].setAttribute('d',icon);
+  n.x+=(x-n.x)*f;n.y+=(y-n.y)*f;n.r+=(r-n.r)*(calm?1:.2);x=n.x;y=n.y;r=n.r;s.setAttribute('class',s.base+' '+cls);
+  const k=r/46;s.style.transform=`translate(${(innerWidth/2+x).toFixed(1)}px,${(innerHeight/2+y).toFixed(1)}px) scale(${k.toFixed(3)})`;
+  s.bg.style.display=s.l.style.display=part?'':'none';if(part){s.bg.setAttribute('stroke-dasharray',part.of?dashes(part.of,part.of):'100 0');s.l.setAttribute('stroke-dasharray',part.of?dashes(part.n,part.of):part.n+' 200')}
+  s.tag.style.display=label?'':'none';if(label){s.tag.setAttribute('transform',`translate(0 58) scale(${(1/k).toFixed(3)})`);if(s.label!==label){s.label=label;s.tag.lastChild.textContent=label;const w=label.length*7.6+14;s.tag.firstChild.setAttribute('x',-w/2);s.tag.firstChild.setAttribute('width',w)}}
   s.used=true;
 }
 function draw(t){
   for(const k in pool)pool[k].used=false;
   const r=radius(),fighting=(phase==='play'||mode==='practice')&&!st?.dead;let point=null;
   if(fighting){
-    for(const q of targets(t)){const safe=q.o&&q.o.st.prot>net.time();if(q.o)seenAt=t;ring('p'+(q.o?q.o.slot:q.k.n),q.x,q.y,q.r,{cls:(safe?'shield ':'')+(q.d<q.r?'on':''),life:q.o&&!W.rules.range?q.o.st.life:null,label:q.o&&others().length>1?NAMES[q.o.slot]:''})}
+    for(const q of targets(t)){const safe=q.o&&q.o.st.prot>net.time();if(q.o)seenAt=t;ring('p'+(q.o?q.o.slot:q.k.n),q.x,q.y,q.r,{cls:(safe?'shield ':'')+(q.d<q.r?'on':''),part:q.o&&!W.rules.range?{n:Math.ceil(q.o.st.life/DAMAGE),of:4}:null,label:q.o&&others().length>1?NAMES[q.o.slot]:''})}
     if(mode!=='practice'){const R=rivals();for(const k of tracker.tracks){const n=tracker.closing(k,t,R);if(n&&t-k.last<450)corners(k,n)}}
-    for(const n of ['life','reload'])if(sky[n]&&pose){const p=project(sky[n]);sky[n].at=p;const on=p.ahead&&Math.hypot(p.x,p.y)<r*1.15;if(p.ahead)ring(n,p.x,p.y,r*1.15,{cls:on?'on':'',label:n==='reload'?'Reload':'Life'});
+    for(const n of ['life','reload'])if(sky[n]&&pose){const p=project(sky[n]);sky[n].at=p;const on=p.ahead&&Math.hypot(p.x,p.y)<r*1.3;if(p.ahead)ring(n,p.x,p.y,r*1.3,{cls:on?'on':'',part:n==='reload'?{n:0,of:BULLETS}:{n:100*clamp(1-(t-sky.life.born)/LIFE_STAYS,0,1)},label:n==='reload'?'Reload':'+'+LIFE_GAIN+' life'});
       if(!p.ahead||Math.abs(p.x)>innerWidth/2-20||Math.abs(p.y)>innerHeight/2-20)point=p}
   }
   for(const k in pool)if(!pool[k].used){if(k[0]==='c'){pool[k].remove();delete pool[k]}else pool[k].style.display='none'}
@@ -159,14 +164,15 @@ function corners(k,n){
   const p=place2(k),r=around(k,radius())*(n>1?1.05:1.35),q=s.now?.t>now()-200?s.now:s.now={r:r*1.5};q.r+=(r-q.r)*(calm?1:.2);q.t=now();
   s.style.display='';s.setAttribute('class','c'+(n>1?' two':''));s.style.transform=`translate(${(innerWidth/2+p.x).toFixed(1)}px,${(innerHeight/2+p.y).toFixed(1)}px) scale(${(q.r/46).toFixed(3)})`;s.used=true;
 }
+function tag(text,kind){const e=document.createElement('span');e.className='tag '+kind;e.textContent=text;$('tags').replaceChildren(e);setTimeout(()=>e.remove(),1700)}
 let sayT;function say(s,ms=1600){clearTimeout(sayT);$('say').textContent=s;if(ms)sayT=setTimeout(()=>$('say').textContent='',ms)}
 // ---- how the body and the camera react. Springs, so movements overlap smoothly instead of restarting.
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
-const fx={x:0,y:0,a:0,z:0,vx:0,vy:0,va:0,vz:0,expo:1,glow:0,haze:0,dead:0,fall:0,low:0,was:0};
+const fx={x:0,y:0,a:0,z:0,vx:0,vy:0,va:0,vz:0,expo:1,glow:0,haze:0,dead:0,fall:0,low:0,red:0,was:0};
 function kick(kind){
   const side=Math.random()<.5?-1:1;
   if(kind==='shot'){fx.haze=Math.min(1,fx.haze+.5);if(calm)return void(fx.glow=.25);fx.glow=1;fx.expo=.72;fx.vy+=430;fx.vx+=side*90;fx.va+=side*14;fx.vz+=.75}
-  else{fx.expo=.6;if(calm)return;fx.vx+=side*900;fx.vy-=520;fx.va-=side*62;fx.vz+=1.1}
+  else{fx.red=1;fx.expo=.6;if(calm)return;fx.vx+=side*900;fx.vy-=520;fx.va-=side*62;fx.vz+=1.1}
 }
 function turnRate(){const a=poses[poses.length-1],b=poses[poses.length-3];return a&&b&&a.t>b.t&&now()-a.t<120?[dot(a.f,b.x)*1000/(a.t-b.t),dot(a.f,b.y)*1000/(a.t-b.t)]:[0,0]}
 function paint(id){
@@ -174,9 +180,9 @@ function paint(id){
   const t=now(),dt=Math.min(.05,(t-fx.was)/1000||.016);fx.was=t;
   for(let i=0;i<3;i++){const h=dt/3;for(const [p,v,k,d] of [['x','vx',260,17],['y','vy',300,20],['a','va',240,15],['z','vz',220,22]]){fx[v]+=(-k*fx[p]-d*fx[v])*h;fx[p]+=fx[v]*h}}
   const out=!!st?.dead&&phase==='play',go=(n,to,s)=>fx[n]+=(to-fx[n])*(1-Math.exp(-dt/s));
-  go('expo',1,.28);go('glow',0,.075);go('haze',0,.9);go('dead',out?1:0,out?.35:.5);go('fall',out&&!calm?1:0,out?.22:.3);go('low',st&&st.life<=25&&!out&&phase==='play'?1:0,.6);
-  const busy=fx.glow+fx.haze>.02||Math.abs(fx.expo-1)>.01||(out?1-fx.dead:fx.dead)>.01;
-  if(fresh||busy){const [a,b]=calm?[0,0]:turnRate();View.draw(video,fresh,{expo:fx.expo,glow:fx.glow,haze:fx.haze,dead:fx.dead,fall:fx.fall,low:fx.low,smear:[clamp(a*.016,-.05,.05),clamp(b*.016,-.05,.05)]});fresh=false}
+  go('expo',1,.28);go('glow',0,.075);go('haze',0,.9);go('red',0,.7);go('dead',out?1:0,out?.35:.5);go('fall',out&&!calm?1:0,out?.22:.3);go('low',st&&st.life<=25&&!out&&phase==='play'?1:0,.6);
+  const busy=fx.glow+fx.haze+fx.red>.02||Math.abs(fx.expo-1)>.01||(out?1-fx.dead:fx.dead)>.01;
+  if(fresh||busy){const [a,b]=calm?[0,0]:turnRate();View.draw(video,fresh,{expo:fx.expo,glow:fx.glow,haze:fx.haze,dead:fx.dead,fall:fx.fall,low:Math.max(fx.low*.55,fx.red),smear:[clamp(a*.016,-.05,.05),clamp(b*.016,-.05,.05)]});fresh=false}
   $('view').style.transform=calm?'':`translate(${fx.x.toFixed(2)}px,${fx.y.toFixed(2)}px) rotate(${fx.a.toFixed(3)}deg) scale(${(1+Math.min(.06,Math.hypot(fx.x,fx.y)/260+Math.abs(fx.a)/50)+Math.max(0,fx.z)).toFixed(4)})`;
   draw(t);
 }
@@ -191,7 +197,7 @@ function hud(){
   if(!st)return;
   $('life').firstElementChild.textContent=st.life;$('life').lastElementChild.style.setProperty('--v',st.life+'%');
   const g=$('game').classList;g.toggle('low',st.life<=25&&!st.dead);g.toggle('dead',!!st.dead&&phase==='play');g.toggle('menu',phase==='lobby'||phase==='end');
-  const a=$('ammo');if(a.children.length!==BULLETS)a.innerHTML='<i></i>'.repeat(BULLETS);[...a.children].forEach((e,i)=>e.className=i<bullets?'':'x');
+  const a=$('ammo');if(a.children.length!==BULLETS)a.innerHTML='<i></i>'.repeat(BULLETS);[...a.children].forEach((e,i)=>e.className=i<bullets?'':'x');a.dataset.n=`[${bullets}/${BULLETS}]`;
   if(!W)return;
   const s=$('score');s.replaceChildren(...Object.entries(W.ps).sort((a,b)=>(b[0]===net.id)-(a[0]===net.id)||a[1].slot-b[1].slot).map(([id])=>{const e=document.createElement('span'),b=document.createElement('b');b.textContent=id===net.id?'You':nameOf(id);e.append(b);for(let i=0;i<KOS;i++){const d=document.createElement('i');if(i<(W.ko[id]||0))d.className='k';e.append(d)}return e}));
   s.hidden=W.rules.range||phase==='lobby';
@@ -207,13 +213,13 @@ function tap(){
   last=t;const r=radius();
   if(bullets<=0){
     const p=sky.reload&&pose&&project(sky.reload);
-    if(p&&p.ahead&&Math.hypot(p.x,p.y)<r*1.15){reload();return true}
+    if(p&&p.ahead&&Math.hypot(p.x,p.y)<r*1.3){reload();return true}
     st.s.dry++;Sound.play('empty');say(sky.reload?'Empty. Raise your phone to the reload circle and tap it.':'Reloading…');return;
   }
   const free=W?.rules.range;if(!free)bullets--;
   st.s.shot++;Sound.play('shot');Sound.play('casing',1,.36+Math.random()*.2,.35);kick('shot');
   const p=sky.life&&pose&&project(sky.life),q=targets(t).sort((a,b)=>a.d-b.d)[0],e={n:st.s.shot,at:Math.round(t),lights:seenLights};
-  if(p&&p.ahead&&Math.hypot(p.x,p.y)<r*1.15){
+  if(p&&p.ahead&&Math.hypot(p.x,p.y)<r*1.3){
     e.result='life pickup';
     if(mode==='practice'){st.s.pick++;gain()}else{st.claim={n:lifeSeen,ms:Math.round(t-sky.life.born)};sky.life=null}
   }else if(q&&q.d<q.r){
@@ -235,12 +241,12 @@ function empty(){
   if(!sky.reload){say('Reloading…',3000);const s=st;return void setTimeout(()=>{if(st===s&&bullets===0&&!st.dead)reload()},3000)}   // no motion sensors
   Sound.play('empty');say('Empty. Raise your phone to the reload circle and tap it.',3500);
 }
-function reload(){bullets=BULLETS;sky.reload=null;st.s.rel++;Sound.play('reload');say('Reloaded',900);publish();hud()}
-function gain(){st.life=Math.min(100,st.life+LIFE_GAIN);sky.life=null;Sound.play('pickup');say('Life +'+LIFE_GAIN);publish();hud()}
+function reload(){bullets=BULLETS;sky.reload=null;st.s.rel++;Sound.play('reload');tag('+'+BULLETS+' bullets','good');say('',0);publish();hud()}
+function gain(){st.life=Math.min(100,st.life+LIFE_GAIN);sky.life=null;Sound.play('pickup');tag('+'+LIFE_GAIN+' life','good');publish();hud()}
 
 // ---- life and revival
 function hurt(from){
-  st.life=Math.max(0,st.life-DAMAGE);st.s.got++;kick('hurt');flash('hurt',120);publish();
+  st.life=Math.max(0,st.life-DAMAGE);st.s.got++;kick('hurt');tag('-'+DAMAGE+' life','bad');flash('hurt',120);publish();
   if(st.life>0){Sound.play('hurt');Sound.play('buzz');buzz([0,90]);Sound.muffle(550,1.8);return}
   st.kod[from]=(st.kod[from]||0)+1;st.dead=net.time()+OUT;st.cut=0;st.t0=0;steady(false);sky.reload=sky.life=null;Sound.play('down');Sound.play('pulse',1,.35);buzz([0,120,550,750,1300,1500,2350,2550,3450,3650]);Sound.muffle(420);
   say(`${nameOf(from)==='Them'?'They':nameOf(from)} knocked you out. Shake to get up faster.`,4000);
@@ -390,20 +396,22 @@ async function start(m){
   btn.forEach(i=>$(i).disabled=false);
   if(bad){closeCam();return tell(bad)}
   tell('');mode=m==='practice'?m:'duel';log=[];fps=[];frames=fpsAt=lastPic=0;gaps={wink:0,other:0};seen={looks:0,circle:0,closing:0,lights:0};tracker=new Tracker();$('say').style.whiteSpace='';
-  $('home').hidden=true;$('game').hidden=false;$('over').hidden=true;$('sheet').hidden=true;$('big').hidden=true;keepAwake();if(!View.on)View.start($('lens'));$('lens').hidden=!View.on;Object.assign(fx,{x:0,y:0,a:0,z:0,vx:0,vy:0,va:0,vz:0,dead:0,fall:0,haze:0});loop(++run);paint(run);
+  $('home').hidden=true;Menu.stop();$('game').hidden=false;$('over').hidden=true;$('sheet').hidden=true;$('big').hidden=true;keepAwake();if(!View.on)View.start($('lens'));$('lens').hidden=!View.on;Object.assign(fx,{x:0,y:0,a:0,z:0,vx:0,vy:0,va:0,vz:0,dead:0,fall:0,haze:0});loop(++run);paint(run);
   if(mode==='practice'){st=blank(0,0);st.life=50;phase='';W=null;bullets=BULLETS;sky.reload=sky.life=null;lifeSeen=now()+9000;$('score').replaceChildren();hud();say(noMotion?'Motion is off, so reloading takes 3 seconds.':'Aim at any lamp and tap.',3500)}
   else{measure();if(net.host)hub();else if(W)onWorld(W);if(noMotion)say('Motion is off: reloading takes 3 seconds and shaking won’t work.',4000)}
 }
 function leave(why=''){
   run++;Sound.muffle(16000);Sound.mood('off');mode=null;phase='';clearTimeout(sendT);sendT=null;net?.close();net=null;W=st=null;hs=null;members={};testing=null;closeCam();lock?.release?.().catch(()=>{});
-  $('game').className='';$('game').hidden=true;$('home').hidden=false;say('',0);tell(typeof why==='string'?why:'');
+  $('game').className='';$('game').hidden=true;$('home').hidden=false;Menu.start($('scene'));$('tags').replaceChildren();say('',0);tell(typeof why==='string'?why:'');
 }
+for(const b of document.querySelectorAll('.tabs button'))b.onclick=()=>{for(const c of document.querySelectorAll('.tabs button')){const on=c===b;c.setAttribute('aria-selected',on);$(c.getAttribute('aria-controls')).hidden=!on}};
+Menu.start($('scene'));
 $('host').onclick=()=>start('host');$('prac').onclick=()=>start('practice');
 $('joinform').onsubmit=e=>{e.preventDefault();$('code').blur();start('join')};
 $('go').onclick=()=>{if(hs&&Object.keys(members).length>1){begin();hub()}};
 $('again').onclick=()=>{st.again=W.rd;$('again').disabled=true;$('again').textContent='Waiting for the others…';publish()};
 $('leave').onclick=()=>leave();
-$('invite').onclick=async()=>{const url=location.href.split('#')[0]+'#'+net.code;try{if(navigator.share)await navigator.share({title:'Wink Duel',text:'Duel me. Open in Safari:',url});else{await navigator.clipboard.writeText(url);$('invite').textContent='Link copied'}}catch{}};
+$('invite').onclick=async()=>{const url=location.href.split('#')[0]+'#'+net.code;try{if(navigator.share)await navigator.share({title:'Wink Duel',text:'Duel me. Open in Safari:',url});else{await navigator.clipboard.writeText(url);$('invite').lastElementChild.textContent='Link copied'}}catch{}};
 $('copy').onclick=async()=>{const s=track?.getSettings?.()||{};try{await navigator.clipboard.writeText(JSON.stringify({v:4,camera:[video.videoWidth,video.videoHeight,s.frameRate],analysed:cv.width,lens:View.on,sound:Sound.state,fps,torchMs,slow:slowFlash,winks,gaps,seen,clock:net?.pings?.map(p=>[Math.round(p.rtt),Math.round(p.off)]),lag:tracker.lag,confirmed:tracker.locks,shots:log,browser:navigator.userAgent}));$('copy').textContent='Copied'}catch{$('copy').textContent="Couldn't copy"}};
 $('game').addEventListener('pointerdown',e=>{if(!e.target.closest('button,#sheet,#over')){$('tick').disabled=!tap();if(!$('tick').disabled)navigator.vibrate?.(35)}});
 window.__log=()=>({offs,winks,fps,torchMs,confirmed:tracker.locks,shots:log,tracker,rivals:W?rivals():[]});      // the same data as Copy shot log, for the tests

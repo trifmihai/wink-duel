@@ -29,26 +29,30 @@ New version (`next/`)
 - [x] Sounds, hit effects, Reduce Motion, four optional helpers (simulated)
 - [x] Two real iPhones connect and play (first real test)
 - [x] Circle appears at 1 metre and half a metre (simulated, needs a real check)
+- [x] First real test found no sound and no circles. Causes fixed: room echo built at the wrong audio rate for iPhones; own flash glinting on the other phone, slow flashes and unequal clocks hid the circle (simulated, needs a real check)
+- [x] Phone ticks on every shot; hits and knockouts play a deep buzz (needs a real check)
+- [x] Menu, circles and lens redrawn after the game's official Steam screenshots, with our own art
 - [x] Bodycam look and sound: bent lens, recoil, camera falls when you're out, muffled hearing, room echo (simulated, needs a real check)
 - [ ] Accuracy at 2, 5 and 10 metres on real iPhones, see `TESTING.md`
 - [ ] Sound in silent mode on a real iPhone
 - [ ] 25 frames a second after 8 minutes on a real iPhone
 - [ ] Body tracking: run the trial page, keep it only if it is fast enough and improves accuracy
-- [ ] Bodycam look tuned against a real recording (built from written descriptions so far)
+- [ ] Bodycam sound tuned against a real recording (built from written descriptions so far)
 - [ ] Epidemic Sound effects: waiting on a plan that covers games
 - [ ] Two new players finish a match without help
 - [ ] Owner approves, then `next/` replaces the first version
 - [ ] Android
 
 Known limits
-- Players crossing in front of each other: the circle hides until it is sure again. With three opponents weaving nonstop it shows about a quarter of the time (target was 35%). A rare swap to the wrong player for under a second was seen with 3 phones and is still being looked into.
+- 3 and 4 players: when opponents cross in front of each other the circle hides until it is sure again. In the simulated 3-player match it still sometimes lands on the wrong player for under a second, so that check passes only some of the time. With three opponents weaving nonstop it shows about a fifth of the time (target was 35%).
+- Safari can't vibrate an iPhone by itself. Only a finger on the screen can cause a tick, and only on iOS 18 or later.
 - A circle takes about 2 seconds to appear the first time you see an opponent.
 - A covered flash looks the same as hiding behind a wall, so the game can't warn about it reliably.
 
 ## Files
 
 - `index.html`: the first version
-- `next/`: the new version (`tracker.js` finds players, `game.js` has the rules, `net.js` connects phones, `sound.js` makes the sounds, `view.js` draws the bodycam lens)
+- `next/`: the new version (`tracker.js` finds players, `game.js` has the rules, `net.js` connects phones, `sound.js` makes the sounds, `view.js` draws the bodycam lens, `menu.js` draws the start screen, `mono.woff2` is Martian Mono under the SIL Open Font License)
 - `tests/`: simulated phones and camera
 - `peerjs.min.js`: PeerJS 1.5.5, which connects the two phones (MIT, see `peerjs.LICENSE`)
 

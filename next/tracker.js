@@ -114,7 +114,7 @@ class Tracker{
       const q=this.late(o,b.s),p=this.late(o,a.s),n=c&&this.late(o,c.s);if(!p||!q||q.k!==p.k+1)continue;
       const known=this.lag[o.id]!=null;
       if(known&&!k.dark.every(x=>this.fits(o,x,130)))continue;       // it also went dark when this player didn't wink: a flickering lamp
-      if(known&&(!k.mixed||a.u<=70&&b.u<=70)&&t-this.flicker>30000&&this.fits(o,a.s,70)&&this.fits(o,b.s,70)&&Math.abs(q.lag-p.lag)<=45)found.push([o,q]);
+      if(known&&!k.mixed&&t-this.flicker>30000&&this.fits(o,a.s,70)&&this.fits(o,b.s,70)&&Math.abs(q.lag-p.lag)<=45)found.push([o,q]);
       else if(n&&p.k===n.k+1&&this.uneven(c.s,a.s,b.s,q.k,o)&&Math.max(n.lag,p.lag,q.lag)-Math.min(n.lag,p.lag,q.lag)<=95&&(!known||this.fits(o,b.s,170)))found.push([o,q]);
     }
     if(found.length===1)return this.claim(k,found[0][0],found[0][1],t);
@@ -128,8 +128,8 @@ class Tracker{
       const guess=known.reduce((x,y)=>x+y)/known.length;        // phones are alike, so a player not yet measured is probably about as late as the rest
       // Score each candidate on the last two winks together: both must arrive when that player's should, and one after the other.
       const f=opps.filter(o=>k.maybe.has('*')||k.maybe.has(o.id)).map(o=>{const l=this.late(o,b.s),p=a&&this.late(o,a.s),g=this.lag[o.id]??guess,row=l&&p&&l.k===p.k+1;
-        return{o,l,new:this.lag[o.id]==null,off:row?Math.max(Math.abs(l.lag-g),Math.abs(p.lag-g)):999,gap:row?Math.abs(l.lag-p.lag):999}}).sort((a,b)=>a.off-b.off);
-      const [x,y]=f;if(!x||x.off>90||x.gap>(x.new?70:90)||(y&&y.off<=150))return;
+        return{o,l,row,new:this.lag[o.id]==null,off:l&&p?Math.max(Math.abs(l.lag-g),Math.abs(p.lag-g)):999,gap:row?Math.abs(l.lag-p.lag):999}}).sort((a,b)=>a.off-b.off);
+      const [x,y]=f;if(!x||!x.row||x.off>90||x.gap>(x.new?70:90)||(y&&y.off<=135))return;      // someone else fits too, even if one of their winks went unseen: wait for the next wink
       this.claim(k,x.o,x.l,t);
     }
   }

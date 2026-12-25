@@ -43,14 +43,14 @@ const phone=cfg=>{
     for(let i=0;i<n;i++){
       const c=await b.newContext({viewport:{width:393,height:760},hasTouch:true,isMobile:true,reducedMotion:o.calm?'reduce':'no-preference'});cs.push(c);
       await c.route('**/*',r=>{const u=new URL(r.request().url());if(u.port==PORT)return r.continue();if(u.host!=='127.0.0.1:8099')return r.abort();
-        let f=u.pathname.replace('/wink-duel/','');if(f.endsWith('/'))f+='index.html';let body=fs.readFileSync(path.join(ROOT,f),'utf8');if(f.endsWith('peerjs.min.js'))body+=patch;
+        let f=u.pathname.replace('/wink-duel/','');if(f.endsWith('/'))f+='index.html';if(f.endsWith('woff2'))return r.fulfill({contentType:'font/woff2',body:fs.readFileSync(path.join(ROOT,f))});let body=fs.readFileSync(path.join(ROOT,f),'utf8');if(f.endsWith('peerjs.min.js'))body+=patch;
         r.fulfill({contentType:f.endsWith('.js')?'text/javascript':'text/html',body})});
       const p=await c.newPage();p.on('pageerror',e=>{if(!R.err)ok('no page error',false,e.message);R.err=1});p.on('console',m=>m.type()==='error'&&!/Failed to load|ERR_/.test(m.text())&&ok('no console error',false,m.text()));
       const me=N[i],rest=N.slice(0,n).filter(x=>x!==me);
       const pos=Object.fromEntries(rest.map((id,j)=>[id,{x:(j-(rest.length-1)/2)*200+(rest.length===2?100:0),y:0}]));  // the first other player is in the middle
       await p.exposeFunction('__relay',m=>{for(const q of ps)if(q!==p&&!q.isClosed())q.evaluate(m=>window.__in?.(m),m).catch(()=>{})});
       await p.addInitScript(phone,{name:me,pos,net:[30,150],lag:[20,90],...o});await p.goto('http://127.0.0.1:8099/wink-duel/next/');ps.push(p);
-      if(!o.fullLens)await p.addInitScript(()=>addEventListener('load',()=>View.lighter(.15)));await p.evaluate(s=>View.lighter(s),o.fullLens?1:.15);   // no graphics chip here: draw the lens effect small
+      if(!o.fullLens)await p.addInitScript(()=>addEventListener('load',()=>{View.lighter(.15);Menu.small(.15)}));await p.evaluate(s=>{View.lighter(s);Menu.small(s)},o.fullLens?1:.15);   // no graphics chip here: draw the lens effect small
     }
     ps.close=async()=>{for(const p of ps)console.log('  camera pictures handled per second:',await p.evaluate(()=>(SIM.seen*1000/(performance.now()-SIM.since)).toFixed(0)).catch(()=>'closed'));await Promise.all(cs.map(c=>c.close()))};return ps;
   }
@@ -137,7 +137,7 @@ const phone=cfg=>{
       ok('1 metre: shots land',hits===3,hits+' of 3');if(process.env.WHY)console.log(await p.evaluate(()=>JSON.stringify(window.__log?.())));ok('the other phone hears the shots',await q.evaluate(()=>['far','hurt','heart'].includes(Sound.last)));const [w,g]=await wrong(ps);ok('1 metre: circles correct',w===0&&g>25,`${w} wrong of ${w+g}`);
       ok('bodycam lens is running',await p.evaluate(()=>View.on&&!document.getElementById('lens').hidden));await ps.close()},
     async aim(){                                                  // the accuracy test mode, scored
-      const ps=await phones(2),[p,q]=ps;await p.click('summary');await p.click('#o-range');await play(ps);await locked(p,8000);let hit=0,aimed=0,fals=0,missed=0;
+      const ps=await phones(2),[p,q]=ps;await p.click('#t-opt');await p.click('#o-range');await p.click('#t-duel');await play(ps);await locked(p,8000);let hit=0,aimed=0,fals=0,missed=0;
       await tapS(p);await p.waitForTimeout(600);
       for(let i=0;i<40;i++){const want=(await T(p,'#say')).includes('HIT');await set(p,{turn:want?0:9});await p.waitForTimeout(want?160:220);if(want)await locked(p,5000);const n=await p.evaluate(()=>Sound.count);await p.evaluate(()=>window.H=0);const m=p.waitForFunction(()=>document.getElementById('mark').classList.contains('go'),null,{timeout:330,polling:15}).then(()=>1,()=>0);await tapS(p);const got=await m;if(want&&!got&&process.env.WHY)console.log('  missed',await p.evaluate(()=>JSON.stringify(__log().shots.at(-1))+' torch '+__log().torchMs.slice(-6)+' said '+document.getElementById('say').textContent));want?(aimed++,hit+=got):(missed++,fals+=got);await p.waitForTimeout(280)}
       ok('accuracy test: aimed shots land',hit/aimed>=.9,`${hit} of ${aimed}`);ok('accuracy test: deliberate misses miss',fals/missed<=.05,`${fals} of ${missed}`);ok('accuracy test: no damage, no bullets used',await life(q)===100&&await ammo(p)===6);

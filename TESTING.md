@@ -6,7 +6,7 @@ The filming phone stands beside the shooter and sees both the shooter's screen a
 
 | Minute | Do this |
 |---|---|
-| 0 to 1 | Phone A: open the /next/ link, Match options, turn on **Accuracy test**, then Start a duel. Phone B joins. Start filming, then tap Start. |
+| 0 to 1 | Phone A: open the /next/ link, Options, turn on **Accuracy test**, then Start a duel. Phone B joins. Start filming, then tap Start. |
 | 1 to 4 | Stand 2 metres apart. B holds the phone with its back facing A. A taps once to begin, then follows the text on screen for 40 shots: **HIT them** or **MISS, aim beside them**. The order is random. |
 | 4 to 7 | The screen says 5 metres. Move, tap, 40 more shots. |
 | 7 to 10 | The screen says 10 metres. Move, tap, 40 more shots. Then tap **Copy shot log** on phone A. |

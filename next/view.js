@@ -9,22 +9,24 @@ const View=(()=>{
   vec3 at(vec2 p){return texture2D(cam,.5+p*fit).rgb;}
   void main(){
     vec2 p=vec2(v.x*asp,v.y);float r=dot(p,p);float fa=fall*1.36;vec2 w=mat2(cos(fa),sin(fa),-sin(fa),cos(fa))*p/(1.+.85*fall);vec2 q=w*(1.+${BULGE.toFixed(2)}*r)/${ZOOM.toFixed(2)};
-    vec2 fringe=q*r*.0105;vec3 c=vec3(0.);
-    for(int i=0;i<4;i++){vec2 s=q+smear*(float(i)/3.-.5);c+=vec3(at(s-fringe).r,at(s).g,at(s+fringe).b);}c*=.25;
+    float m0=pow(pow(abs(v.x),3.)+pow(abs(v.y),3.),1./3.);              // how close to the rim of the lens: 1 at the middle of a side, 1.26 in a corner
+    float rim=smoothstep(.55,1.15,m0);vec2 fringe=q*(r*.009+rim*.02);vec3 c=vec3(0.);
+    for(int i=0;i<6;i++){float f=float(i)/5.-.5;vec2 s=q*(1.+f*rim*.085)+smear*f;          // sharp in the middle, dragged outwards at the edges
+      c+=vec3(at(s-fringe).r,at(s).g,at(s+fringe).b);}c/=6.;
     vec2 e=vec2(1.6)/size;vec3 soft=(at(q+vec2(e.x,0.))+at(q-vec2(e.x,0.))+at(q+vec2(0.,e.y))+at(q-vec2(0.,e.y)))*.25;
-    c+=(c-soft)*.55*(1.-dead);                                         // cheap in-camera sharpening
+    c+=(c-soft)*.55*(1.-dead)*(1.-rim);                                         // cheap in-camera sharpening
     c=mix(c,soft,dead*.7);
     c*=expo;
     float l=dot(c,vec3(.3,.59,.11));
-    c=mix(vec3(l),c,.6-.54*dead);
-    c=min(c*1.1,1.);c=c*c*(3.-2.*c)*.8+c*.2;                                         // darker shadows, harder highlights
-    c+=vec3(-.012,.006,.016)*(1.-l)+vec3(.03,.014,-.02)*l;             // cool shadows, warm highlights
+    c=mix(vec3(l),c,.46-.4*dead);
+    c=min(c*1.16,1.);c=c*c*(3.-2.*c)*.85+c*.15;                                         // darker shadows, harder highlights
+    c+=vec3(-.012,.002,.02)*(1.-l)+vec3(.022,.012,-.014)*l;c=mix(c,vec3(l*1.05+.05,l*.42,l*.27),low*.62);             // cool shadows, warm highlights
     c=max(c,vec3(.018,.022,.026));
     float f=fog(p*2.3+vec2(t*.13,-t*.35));c=mix(c,vec3(.52,.5,.47),haze*(.25+.5*f)*smoothstep(1.3,-.9,p.y)*.55);
     float m=length((p-vec2(.1,-.95))*vec2(1.,.8));c+=vec3(1.,.66,.3)*glow*exp(-m*m*3.2);
-    float g=rnd(gl_FragCoord.xy*.0131+fract(t*7.13))-.5;c+=g*(.05+.05*(1.-l));
-    c*=1.-.72*smoothstep(.34,1.15,r)-low*.25*smoothstep(.2,1.,r);
-    c*=smoothstep(1.03,.86,r)*(1.-.4*dead);
+    float g=rnd(gl_FragCoord.xy*.0131+fract(t*7.13))-.5;c+=g*(.045+.045*(1.-l));
+    c*=1.-.5*smoothstep(.34,1.2,r)-low*.25*smoothstep(.2,1.,r);
+    c*=smoothstep(vec3(1.2,1.165,1.15),vec3(1.11,1.055,1.045),vec3(m0))*(1.-.4*dead);      // red reaches further out than blue, which burns the rim orange
     gl_FragColor=vec4(c,1.);
   }`;
   let gl,cv,u={},tex,scale=1,ok=false;
