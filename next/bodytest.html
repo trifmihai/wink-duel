@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Body tracking trial</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex">
+<style>
+:root{color-scheme:dark}body{margin:0;background:#0b0a09;color:#f4efe6;font:17px/1.45 system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 20px);display:grid;gap:14px;max-width:520px;margin:auto}
+h1{font-size:30px;line-height:1.1;margin:0}p{margin:0}button{font:600 17px system-ui;min-height:50px;border:0;border-radius:25px;background:#f4efe6;color:#0b0a09}video{width:100%;max-height:46vh;object-fit:cover;background:#000}pre{white-space:pre-wrap;margin:0;font:15px/1.5 ui-monospace,monospace}[hidden]{display:none}
+</style></head><body>
+<h1>Can this iPhone track bodies fast enough?</h1>
+<p>Takes 9 minutes: 1 without body tracking, then 8 with it. Point the phone at a person about 5 metres away and keep this page open. The camera picture stays on your phone. The tracking software is downloaded from Google and jsDelivr, about 20 MB.</p>
+<button id="go">Start the trial</button><video id="v" playsinline muted hidden></video><p id="now" role="status"></p><pre id="out"></pre><button id="copy" hidden>Copy result</button>
+<script src="tracker.js?v=2"></script>
+<script type="module">
+const LIB='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0',MODEL='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+const $=id=>document.getElementById(id),MIN=+new URLSearchParams(location.search).get('minute')||60000,rows=[];
+$('go').onclick=async()=>{
+  $('go').hidden=true;const v=$('v');
+  try{
+    $('now').textContent='Starting the camera…';
+    v.srcObject=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}}});v.hidden=false;await v.play();navigator.wakeLock?.request('screen').catch(()=>{});
+    $('now').textContent='Downloading body tracking…';
+    const {FilesetResolver,PoseLandmarker}=await import(LIB+'/vision_bundle.mjs'),files=await FilesetResolver.forVisionTasks(LIB+'/wasm');
+    const make=d=>PoseLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:MODEL,delegate:d},runningMode:'VIDEO',numPoses:3});
+    let used='GPU',pose;try{pose=await make('GPU')}catch{used='CPU';pose=await make('CPU')}
+    const c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true}),tr=new Tracker();
+    let start=performance.now(),n=0,i=0,seen=0,looks=0,cost=0,minute=0,hidden=false;document.addEventListener('visibilitychange',()=>hidden=true);
+    const frame=()=>{
+      const t=performance.now(),k=360/Math.min(v.videoWidth,v.videoHeight);c.width=v.videoWidth*k|0;c.height=v.videoHeight*k|0;
+      x.drawImage(v,0,0,c.width,c.height);tr.frame(x.getImageData(0,0,c.width,c.height).data,c.width,c.height,t,[]);n++;
+      if(minute&&++i%3===0){const a=performance.now(),r=pose.detectForVideo(c,a);cost+=performance.now()-a;looks++;if(r.landmarks.length)seen++}
+      if(t-start>=MIN){
+        const f=n*1000/(t-start);rows.push({minute,fps:+f.toFixed(1),seen:looks?Math.round(100*seen/looks):null,ms:looks?Math.round(cost/looks):null});
+        $('out').textContent=rows.map(r=>r.minute?`minute ${r.minute}: ${r.fps} fps, body seen ${r.seen}%, ${r.ms} ms each`:`without: ${r.fps} fps`).join('\n');
+        n=seen=looks=cost=0;start=performance.now();minute++;
+        if(minute>8){const ok=f>=25&&!hidden;$('now').textContent=hidden?'The page was left during the trial, so please run it again.':ok?'Fast enough: still 25 frames a second or more after 8 minutes.':'Too slow: under 25 frames a second after 8 minutes.';$('copy').hidden=false;$('copy').onclick=async()=>{await navigator.clipboard.writeText(JSON.stringify({trial:'body',used,hidden,rows,browser:navigator.userAgent}));$('copy').textContent='Copied'};v.srcObject.getTracks().forEach(t=>t.stop());return}
+      }
+      $('now').textContent=minute?`Body tracking on, minute ${minute} of 8`:'Measuring without body tracking';
+      v.requestVideoFrameCallback?v.requestVideoFrameCallback(frame):requestAnimationFrame(frame);
+    };frame();
+  }catch(e){$('now').textContent=e.name==='NotAllowedError'?'The camera is blocked. Open this page in Safari and allow the camera.':'The trial could not start: '+e.message;$('go').hidden=false}
+};
+</script></body></html>

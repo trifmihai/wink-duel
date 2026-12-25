@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Wink Duel</title>
+<meta name="description" content="Phone duel in the real world for 2 to 4 players. Find their flash and tap to fire.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0a09">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0b0a09;--ink:#f4efe6;--dim:#b3aa9c;--hot:#ff4a36;--life:#d9f0c4}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg)}
+body{color:var(--ink);font:400 17px/1.45 Barlow,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+[hidden]{display:none!important}
+h1,.num{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-weight:500;margin:0;line-height:1}
+button,input{font:600 17px Barlow,system-ui,sans-serif;min-height:50px;border-radius:25px;border:0;color:var(--bg);background:var(--ink);padding:0 22px}
+button.line{background:none;color:var(--ink);box-shadow:inset 0 0 0 1px #6b645a}
+button:disabled{opacity:.5}
+:focus-visible{outline:2px solid var(--hot);outline-offset:3px}
+p{margin:0}
+/* start */
+#home{position:fixed;inset:0;overflow:auto;display:flex;flex-direction:column;justify-content:flex-end;gap:14px;max-width:520px;margin:auto;padding:calc(env(safe-area-inset-top) + 34vh) 24px calc(env(safe-area-inset-bottom) + 22px)}
+#lamp{position:fixed;left:50%;top:19vh;width:0;height:0;animation:wink 2.6s infinite steps(1)}
+#lamp i{position:absolute;border-radius:50%;translate:-50% -50%}
+#lamp i:nth-child(1){width:130vmax;height:130vmax;background:radial-gradient(closest-side,#ffdfae40,#c78a4a1c 22%,#6b43200d 45%,#0000 70%)}
+#lamp i:nth-child(2){width:46vmin;height:46vmin;background:radial-gradient(closest-side,#fffaf0 0 7%,#ffeecbd9 12%,#ffd9964d 30%,#ffb8580f 62%,#0000)}
+#lamp i:nth-child(3){width:150vw;height:5px;background:radial-gradient(closest-side,#fff6e2cc,#ffd59a33 35%,#0000)}
+#lamp i:nth-child(4){width:15vmin;height:15vmin;left:21vmin;top:25vmin;background:radial-gradient(closest-side,#0000 70%,#ffcf8f14 84%,#0000)}
+@keyframes wink{0%,100%{opacity:1}88%{opacity:.07}97%{opacity:1}}
+#home>*{position:relative}#home>#lamp{position:fixed}
+h1{font-size:clamp(54px,17vw,84px);letter-spacing:-.01em}
+#msg{border-left:2px solid var(--hot);padding-left:12px}
+#home form{display:grid;grid-template-columns:104px 1fr;gap:10px;margin:0}
+#code{background:#1d1a17;color:var(--ink);text-align:center;text-transform:uppercase;letter-spacing:.12em;padding:0;width:100%}
+#code::placeholder{color:var(--dim);letter-spacing:0;text-transform:none}
+#home>button,#home form button{width:100%}
+summary{min-height:44px;display:flex;align-items:center;color:var(--dim);cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}summary::after{content:"+";margin-left:8px;font-size:20px}details[open] summary::after{content:"–"}
+details label{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;border-top:1px solid #2a2622}
+details input{appearance:none;-webkit-appearance:none;min-height:0;width:46px;height:28px;flex:none;border-radius:14px;background:#3a352f;padding:3px;margin:0}details input::before{content:"";display:block;width:22px;height:22px;border-radius:50%;background:var(--ink)}details input:checked{background:var(--hot)}details input:checked::before{translate:18px}
+small{font-size:14px;color:var(--dim)}
+/* game */
+.menu #life,.menu #ammo,.menu #aim,.menu #say,#game.menu #score{display:none}
+#game{position:fixed;inset:0;overflow:hidden;background:#000;touch-action:none}
+#view{position:absolute;inset:0}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:contrast(1.14) saturate(.74) brightness(.93) sepia(.08);transition:filter .5s}
+#vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,#0000 52%,#0007 100%);pointer-events:none}
+.dead video{filter:grayscale(1) contrast(1.25) brightness(.34)}
+.recoil #view{animation:recoil .13s ease-out}@keyframes recoil{25%{transform:scale(1.022) translateY(5px)}}
+.shake #view{animation:shake .3s linear}@keyframes shake{15%{transform:translate(-11px,6px) rotate(-.7deg)}35%{transform:translate(9px,-7px) rotate(.6deg)}60%{transform:translate(-6px,-3px)}80%{transform:translate(3px,2px)}}
+#hurt{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .7s;background:radial-gradient(ellipse at center,#0000 38%,#b3120399 78%,#8f0b00 100%)}
+.hurt #hurt{opacity:1;transition:none}
+#game>*,#view>*{pointer-events:none}
+svg.r{position:absolute;left:0;top:0;width:100px;height:100px;margin:-50px;overflow:visible;fill:none;stroke:var(--ink);stroke-width:1.5;filter:drop-shadow(0 0 2px #000a);will-change:transform}
+svg.r .l{stroke:var(--life);stroke-width:4;transform:rotate(-90deg)}
+svg.r.on{stroke:var(--hot)}svg.r.on .l{stroke:var(--hot)}
+svg.r.shield{stroke-dasharray:3 6;opacity:.7}svg.r.shield .l{display:none}
+svg.r text{font:600 14px "Barlow Condensed",sans-serif;fill:var(--ink);stroke:none;text-anchor:middle}
+#aim{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;stroke:var(--ink);stroke-width:1.5;fill:none;filter:drop-shadow(0 0 1px #000)}
+#mark{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;stroke:var(--hot);stroke-width:3;opacity:0;transition:opacity .35s}#mark.go{opacity:1;transition:none}
+#arrow{position:absolute;left:50%;top:50%;width:0;height:0}#arrow svg{position:absolute;left:62px;top:-11px;width:22px;height:22px;fill:none;stroke:var(--ink);stroke-width:2.5;filter:drop-shadow(0 0 2px #000)}
+.hud{position:absolute;text-shadow:0 0 5px #000c,0 1px 2px #000}
+#life{left:18px;bottom:calc(env(safe-area-inset-bottom) + 18px);width:136px}
+#life b{display:block;font:500 44px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+#life i{display:block;height:3px;background:#fff4;margin-top:5px}#life i::before{content:"";display:block;height:100%;width:var(--v,100%);background:var(--life);transition:width .25s}
+.low #life b{color:var(--hot)}.low #life i::before{background:var(--hot)}
+#ammo{right:18px;bottom:calc(env(safe-area-inset-bottom) + 18px);display:flex;gap:6px}
+#ammo i{width:5px;height:30px;border-radius:2.5px 2.5px 1px 1px;background:var(--ink);box-shadow:0 0 4px #000a}#ammo i.x{opacity:.24}
+#score{left:18px;top:calc(env(safe-area-inset-top) + 14px);display:flex;gap:16px;font:600 17px/1.1 "Barlow Condensed",sans-serif}
+#score span i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:3px;border:1px solid var(--ink)}#score span i.k{background:var(--ink)}#score span b{display:block;margin-bottom:4px;font-weight:600}
+#leave{position:absolute;right:8px;top:calc(env(safe-area-inset-top) + 2px);width:48px;height:48px;min-height:0;padding:14px;background:none;pointer-events:auto}#leave svg{width:20px;height:20px;stroke:var(--ink);stroke-width:2;filter:drop-shadow(0 0 2px #000)}
+#say{left:20px;right:20px;top:calc(50% + 78px);text-align:center;font-weight:600;font-size:18px;line-height:1.3}
+#big{left:0;right:0;top:50%;translate:0 -50%;text-align:center;font-size:150px}
+#sheet{position:absolute;inset:auto 0 0;padding:60px 24px calc(env(safe-area-inset-bottom) + 24px);background:linear-gradient(#0000,#000c 34%);display:grid;gap:10px;text-align:center;pointer-events:auto}
+#sheet .num{font-size:76px;letter-spacing:.1em;margin-right:-.1em}
+#over{position:absolute;inset:0;background:#000000c9;pointer-events:auto;display:flex;flex-direction:column;justify-content:flex-end;gap:12px;overflow:auto;padding:80px 24px calc(env(safe-area-inset-bottom) + 24px)}
+#over h1{margin-top:auto}
+#list{display:grid}#list div{display:grid;grid-template-columns:1fr auto;gap:0 12px;padding:10px 0;border-top:1px solid #fff3}#list b{font:600 21px "Barlow Condensed",sans-serif}#list small{grid-column:1/-1}
+#turn{display:none;position:absolute;inset:0;background:#000d;place-items:center}
+@media(orientation:landscape) and (max-height:500px){#turn{display:grid}}
+@media(prefers-reduced-motion:reduce){#lamp{animation:none}.recoil #view,.shake #view{animation:none}#hurt{background:radial-gradient(ellipse at center,#0000 55%,#8f0b0088)}}
+</style></head><body>
+<main id="home">
+<div id="lamp" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<h1>Wink Duel</h1>
+<p>Find the other flash. When a circle closes around it, tap to fire.</p>
+<p id="msg" role="status" hidden></p>
+<button id="host">Start a duel</button>
+<form id="joinform"><input id="code" aria-label="Duel code" placeholder="Code" maxlength="4" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"><button id="join" class="line">Join a duel</button></form>
+<button id="prac" class="line">Practise alone</button>
+<details><summary>Match options</summary>
+<label>Arrow to reload and life<input type="checkbox" id="o-arrow" checked></label>
+<label>2 seconds safe after reviving<input type="checkbox" id="o-prot" checked></label>
+<label>Heartbeat when life is low<input type="checkbox" id="o-heart" checked></label>
+<label>Silly titles at the end<input type="checkbox" id="o-titles" checked></label>
+<label>Accuracy test, no damage<input type="checkbox" id="o-range"></label>
+<small>The options of whoever starts the duel count for everyone.</small>
+</details>
+<small>2 to 4 iPhones, Safari, iOS 17.4 or later. Flashes blink 1 to 2 times a second; don't play if flashing lights can affect you. Stay 2 metres apart, watch your step, and grip the phone when you shake it.</small>
+</main>
+<section id="game" hidden>
+<div id="view"><video id="cam" playsinline muted autoplay></video><div id="vig"></div><div id="rings"></div></div>
+<div id="hurt"></div>
+<svg id="aim" viewBox="-13 -13 26 26"><path d="M-12 0h7M5 0h7M0-12v7M0 5v7"/><circle r=".8"/></svg>
+<svg id="mark" viewBox="-27 -27 54 54"><path d="m-22-22 11 11M22-22 11-11M-22 22l11-11M22 22 11 11"/></svg>
+<div id="arrow" hidden><svg viewBox="0 0 22 22"><path d="m6 3 9 8-9 8"/></svg></div>
+<div id="score" class="hud"></div>
+<div id="life" class="hud"><b>100</b><i></i></div>
+<div id="ammo" class="hud"></div>
+<div id="big" class="hud num" hidden></div>
+<div id="say" class="hud" role="status"></div>
+<div id="sheet" hidden><p id="sheettext"></p><div class="num" id="showcode"></div><button id="go">Start</button><button id="invite" class="line">Send link</button></div>
+<div id="over" hidden><h1 id="res"></h1><div id="list"></div><button id="again">Play again</button><button id="copy" class="line">Copy shot log</button></div>
+<button id="leave" aria-label="Leave the duel"><svg viewBox="0 0 20 20"><path d="m3 3 14 14M17 3 3 17"/></svg></button>
+<div id="turn"><p>Hold your phone upright</p></div>
+</section>
+<script src="../peerjs.min.js"></script>
+<script src="tracker.js?v=2"></script><script src="sound.js?v=1"></script><script src="net.js?v=1"></script><script src="game.js?v=4"></script>
+</body></html>
