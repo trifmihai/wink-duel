@@ -4,11 +4,12 @@
 // rhythm's start time, so a light belongs to a player when three winks in a row arrive at that player's times
 // (two are enough once that player's delay is known).
 // The delay between "switch off" and "seen on camera" is unknown and differs per phone, so only its
-// steadiness matters: with the wrong player the delay jumps by at least 200 ms from one wink to the next.
-const PERIODS=[680,880,1080,1280];    // average ms between winks, one per player slot
-const SWING=160;                      // gaps alternate long and short by this much, which a steadily blinking lamp can't copy
-const winkAt=(t0,per,k)=>t0+k*per+(k&1)*SWING;   // when wink k starts. Never more than 2 in any second.
-const WINK=240;                       // ms the flash stays off
+// steadiness matters: with the wrong player the delay drifts by at least 200 ms over three winks.
+const PERIODS=[540,640,760,900];      // average ms between winks, one per player slot. The first two players get the fastest.
+const SWING={540:125,640:125,760:160,900:160};     // gaps alternate long and short by this much, which a steadily blinking lamp can't copy
+const winkAt=(t0,per,k)=>t0+k*per+(k&1)*SWING[per];   // when wink k starts. Any two gaps in a row last over a second, so never more than 2 flashes in any second.
+const BIG=60, WHITE=246;               // a patch of more than BIG squares is searched for its pure white (WHITE) core
+const WINK=200;                       // ms the flash stays off
 class Tracker{
   constructor(){this.tracks=[];this.lag={};this.next=1;this.flicker=-1e9;this.G=4;this.locks=[]}
   // px: RGBA bytes, W x H. t: ms. opps: [{id,t0,per}] for players whose flash is winking now, on the same clock as t.
@@ -26,34 +27,51 @@ class Tracker{
       let top=0,sx=0,sy=0,area=0;st[top++]=s;seen[s]=1;
       while(top){const p=st[--top],x=p%gw,y=p/gw|0;area++;sx+=x;sy+=y;
         for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){const a=x+i,b=y+j;if(a<0||b<0||a>=gw||b>=gh)continue;const q=b*gw+a;if(!seen[q]&&g[q]>=th){seen[q]=1;st[top++]=q}}}
-      if(area<n*.05)out.push({x:(sx/area+.5)*G,y:(sy/area+.5)*G,area});   // bigger than that is a window or the sky
+      if(area<=BIG)out.push({x:(sx/area+.5)*G,y:(sy/area+.5)*G,area});
+      else if(area<n*.6)this.core(s,gw,gh,out);
     }
     return out.sort((a,b)=>b.area-a.area).slice(0,16);
   }
+  // A big bright patch: a flash up close, a window, or something lit by your own flash. Only a flash (or lamp) burns out
+  // to pure white, so keep the pure white parts and drop the rest. Otherwise a lit shirt would hide the winks.
+  core(s,gw,gh,out){
+    const g=this.g,seen=this.seen,st=this.stack,G=this.G,cells=[s];let n=1;seen[s]=2;
+    const near=(p,r,f)=>{const x=p%gw,y=p/gw|0;for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){const a=x+i,b=y+j;if(a>=0&&b>=0&&a<gw&&b<gh)f(b*gw+a)}};
+    for(let q=0;q<n;q++)near(cells[q],2,p=>{if(seen[p]===1){seen[p]=2;cells[n++]=p}});
+    for(const c of cells){
+      if(g[c]<WHITE||seen[c]===3)continue;
+      let top=0,sx=0,sy=0,area=0;st[top++]=c;seen[c]=3;
+      while(top){const p=st[--top];area++;sx+=p%gw;sy+=p/gw|0;near(p,1,q=>{if(seen[q]===2&&g[q]>=WHITE){seen[q]=3;st[top++]=q}})}
+      if(area>1)out.push({x:(sx/area+.5)*G,y:(sy/area+.5)*G,area,big:true});
+    }
+  }
+  r(area){return Math.sqrt(area/Math.PI)*this.G}         // radius of a light in picture pixels
   follow(blobs,t,opps){
     const H=this.H,pairs=[];
+    this.touch(t);                                         // before matching: two lights may have passed each other since the last picture
     for(const k of this.tracks){
       const gone=(t-k.last)/1000,x=k.x+k.vx*Math.min(gone,.12),y=k.y+k.vy*Math.min(gone,.12);
-      const gate=Math.min(.14,.05+.2*gone)*H;
+      const gate=Math.min(.14,.05+.2*gone)*H+Math.max(0,this.r(k.size)-10);   // a light up close moves faster across the picture
       for(const b of blobs){const d=Math.hypot(b.x-x,b.y-y);if(d<gate)pairs.push([d+(k.gone?1e4:0),k,b])}
     }
     pairs.sort((a,b)=>a[0]-b[0]);                       // a light that is visible keeps its spot before one that is mid-wink
     const used=new Set(),hit=new Set();
     for(const [,k,b] of pairs){
       if(hit.has(k)||used.has(b))continue;hit.add(k);used.add(b);
+      if(k.size>40&&b.area<k.size*.3){hit.delete(k);continue}      // only a leftover glint: the light itself is off
       const dt=Math.max(1,t-k.last);
       if(k.gone){                                          // back after being dark
-        const s=k.gone,d=t-s;k.gone=0;k.vx=k.vy=0;
+        const s=k.gone,d=t-s;k.gone=0;k.vx=(b.x-k.x)/dt*1000;k.vy=(b.y-k.y)/dt*1000;
         if(d>=70&&k.mixed!==1){                            // while lights overlap, going dark means nothing
           k.dark=k.dark.filter(x=>t-x<3000);k.dark.push(s);
           const o=opps.find(o=>o.id===k.who);if(o&&!k.mixed&&!this.fits(o,s,130))k.ok=false;
           if(opps.length&&!opps.some(o=>this.fits(o,s,130))&&++k.odd>=3)this.flicker=t;   // flickering lamps around: ask every light for three winks
-          if(d>=110&&d<=420){k.dips.push({s,d});if(k.dips.length>6)k.dips.shift();this.match(k,t,opps)}
+          if(d>=80&&d<=380){k.dips.push({s,d,u:k.blur});if(k.dips.length>6)k.dips.shift();this.match(k,t,opps)}
         }}
       else{k.vx=k.vx*.6+(b.x-k.x)/dt*400;k.vy=k.vy*.6+(b.y-k.y)/dt*400}
       k.x=b.x;k.y=b.y;k.last=t;k.size=k.size*.9+b.area*.1;
     }
-    for(const k of this.tracks)if(!hit.has(k)&&!k.gone)k.gone=t;
+    for(const k of this.tracks)if(!hit.has(k)&&!k.gone){k.gone=t;k.blur=t-k.last}   // blur: how unsure we are when it went dark
     this.tracks=this.tracks.filter(k=>t-k.last<700);
     for(const b of blobs)if(!used.has(b)){
       const k={n:this.next++,x:b.x,y:b.y,vx:0,vy:0,size:b.area,born:t,last:t,gone:0,dips:[],dark:[],odd:0,who:null,ok:false,mixed:false,maybe:null,miss:0,k:0,good:0};
@@ -63,8 +81,10 @@ class Tracker{
     }
     this.check(t,opps);
   }
+  // Where to draw a light now: while it is mid-wink, keep it moving the way it was going.
+  now(k,t){const s=k.gone?Math.min(.3,(t-k.last)/1000)*.9:0;return{x:k.x+k.vx*s,y:k.y+k.vy*s}}
   // Which wink of player o could this dip be, and how late did it arrive?
-  late(o,s){for(let k=Math.floor((s-o.t0)/o.per)+1,i=0;i<3&&k>=0;k--,i++){const lag=s-winkAt(o.t0,o.per,k);if(lag>=-60&&lag<460)return{k,lag}}return null}
+  late(o,s){for(let k=Math.floor((s-o.t0)/o.per)+1,i=0;i<3&&k>=0;k--,i++){const lag=s-winkAt(o.t0,o.per,k);if(lag>=-40&&lag<375)return{k,lag}}return null}
   fits(o,s,ms){const l=this.late(o,s),g=this.lag[o.id];return !!l&&(g==null||Math.abs(l.lag-g)<=ms)}
   match(k,t,opps){
     const d=k.dips,[c,a,b]=[d[d.length-3],d[d.length-2],d[d.length-1]],found=[];
@@ -72,18 +92,18 @@ class Tracker{
       const q=this.late(o,b.s),p=this.late(o,a.s),n=c&&this.late(o,c.s);if(!p||!q||q.k!==p.k+1)continue;
       const known=this.lag[o.id]!=null;
       if(known&&!k.dark.every(x=>this.fits(o,x,130)))continue;       // it also went dark when this player didn't wink: a flickering lamp
-      if(known&&t-this.flicker>30000&&this.fits(o,a.s,70)&&this.fits(o,b.s,70)&&Math.abs(q.lag-p.lag)<=45)found.push([o,q]);
-      else if(n&&p.k===n.k+1&&Math.max(n.lag,p.lag,q.lag)-Math.min(n.lag,p.lag,q.lag)<=105&&(!known||this.fits(o,b.s,170)))found.push([o,q]);
+      if(known&&(!k.mixed||a.u<=70&&b.u<=70)&&t-this.flicker>30000&&this.fits(o,a.s,70)&&this.fits(o,b.s,70)&&Math.abs(q.lag-p.lag)<=45)found.push([o,q]);
+      else if(n&&p.k===n.k+1&&Math.max(n.lag,p.lag,q.lag)-Math.min(n.lag,p.lag,q.lag)<=95&&(!known||this.fits(o,b.s,170)))found.push([o,q]);
     }
     if(found.length===1)return this.claim(k,found[0][0],found[0][1],t);
-    // Lights that just crossed: it can only be one of the players who crossed, so one wink is enough if it fits just one.
+    // Lights that just crossed: it can only be one of the players who crossed, so two winks are enough if they fit just one.
     const known=Object.values(this.lag);
-    if(k.mixed===2&&known.length){
+    if(k.mixed===2&&known.length&&a&&a.u<=70&&b.u<=70){          // a wink that began while pictures were missing proves nothing
       const guess=known.reduce((x,y)=>x+y)/known.length;        // phones are alike, so a player not yet measured is probably about as late as the rest
-      const f=opps.filter(o=>k.maybe.has('*')||k.maybe.has(o.id)).map(o=>{const l=this.late(o,b.s),g=this.lag[o.id];
-        return{o,l,new:g==null,off:l?Math.abs(l.lag-(g??guess)):999}}).sort((a,b)=>a.off-b.off);
-      const [x,y]=f;if(!x||x.off>90||(y&&y.off<=170))return;
-      if(x.new){const p=a&&this.late(x.o,a.s);if(!p||x.l.k!==p.k+1||Math.abs(x.l.lag-p.lag)>70)return}   // not measured yet: ask for two winks
+      // Score each candidate on the last two winks together: both must arrive when that player's should, and one after the other.
+      const f=opps.filter(o=>k.maybe.has('*')||k.maybe.has(o.id)).map(o=>{const l=this.late(o,b.s),p=a&&this.late(o,a.s),g=this.lag[o.id]??guess,row=l&&p&&l.k===p.k+1;
+        return{o,l,new:this.lag[o.id]==null,off:row?Math.max(Math.abs(l.lag-g),Math.abs(p.lag-g)):999,gap:row?Math.abs(l.lag-p.lag):999}}).sort((a,b)=>a.off-b.off);
+      const [x,y]=f;if(!x||x.off>90||x.gap>(x.new?70:90)||(y&&y.off<=150))return;
       this.claim(k,x.o,x.l,t);
     }
   }
@@ -96,15 +116,22 @@ class Tracker{
     this.lag[o.id]=this.lag[o.id]==null?l.lag:this.lag[o.id]*.7+l.lag*.3;
     k.who=o.id;k.ok=true;k.mixed=false;k.maybe=null;k.miss=0;k.k=l.k;k.good=t;
   }
-  // How close counts as touching. A light that is mid-wink may have moved, so give it more room the longer it is dark.
-  near(a,b,t,base){return this.H*(base+.16*Math.max(a.gone?t-a.gone:0,b.gone?t-b.gone:0)/1000)}
-  check(t,opps){
+  // How close counts as touching. A light not seen for a moment (mid-wink, or a dropped picture) may have moved on, so give
+  // it more room the longer that lasts and the faster the two were moving.
+  near(a,b,t,base){
+    const unseen=x=>Math.max(0,t-x.last-(x.gone?0:45))/1000,s=Math.max(unseen(a),unseen(b)),v=x=>Math.min(.4*this.H,Math.hypot(x.vx,x.vy));
+    return this.H*base+Math.max(.16*this.H,v(a)+v(b))*s+Math.max(0,this.r(a.size)+this.r(b.size)-20);
+  }
+  touch(t){
     // Lights that touch may swap places, so neither is trusted until it winks correctly again.
     for(const a of this.tracks)for(const b of this.tracks){
       if(a===b||t-b.born<150||b.size<a.size*.25)continue;
       if(Math.hypot(a.x-b.x,a.y-b.y)<this.near(a,b,t,.04)){a.maybe??=new Set([a.who||'*']);b.maybe??=new Set([b.who||'*']);for(const w of b.maybe)a.maybe.add(w);
         a.mixed=1;a.ok=false;a.dips.length=a.dark.length=0}
       }
+  }
+  check(t,opps){
+    this.touch(t);
     for(const k of this.tracks){
       if(k.mixed===1&&!this.tracks.some(b=>b!==k&&Math.hypot(k.x-b.x,k.y-b.y)<this.near(k,b,t,.055))){k.mixed=2;k.dips.length=k.dark.length=0}
       if(!k.who)continue;

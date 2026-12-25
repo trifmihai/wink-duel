@@ -17,10 +17,16 @@ async function openCam(){
   track=stream.getVideoTracks()[0];video.srcObject=stream;await video.play();
 }
 const hasTorch=()=>!!track?.getCapabilities?.().torch;
-let chain=Promise.resolve(), wantLight=false, winkT;
-function light(on){return chain=chain.then(async()=>{
+let torchMs=[], chain=Promise.resolve(), wantLight=false, winkT;
+let offs=[];                               // when the flash last went dark
+function light(on,wink){return chain=chain.then(async()=>{
   if(!track||track.readyState!=='live')return;
-  try{await track.applyConstraints({advanced:[{torch:on}]})}catch{}
+  if(!on){                                   // safety limit, whatever the timers do: never a third flash within a second
+    // The light changes a little after we ask. Count on only part of the shortest delay seen, to stay on the safe side.
+    const early=offs.length>1?1015-(now()+(torchMs.length?.6*Math.min(...torchMs):0)-offs[offs.length-2]):0;
+    if(wink&&early>70)return;if(early>0)await wait(early);        // a wink can be skipped; going out for a knockout just waits
+  }
+  const t=now();try{await track.applyConstraints({advanced:[{torch:on}]})}catch{}torchMs.push(Math.round(now()-t));if(torchMs.length>60)torchMs.shift();if(!on)offs=[...offs.slice(-1),now()];
   if(track.getSettings().torch===!on)try{await track.applyConstraints({torch:on})}catch{}
 })}
 function steady(on){if(wantLight!==on){wantLight=on;light(on)}}
@@ -28,7 +34,7 @@ function steady(on){if(wantLight!==on){wantLight=on;light(on)}}
 function winking(){
   clearTimeout(winkT);if(!net||!st?.t0)return;
   const per=PERIODS[slot],T=net.time(),t0=st.t0;let k=Math.max(0,Math.floor((T-t0)/per)-1);while(winkAt(t0,per,k)<T+4)k++;const due=winkAt(t0,per,k);
-  winkT=setTimeout(()=>{if(st?.t0&&wantLight&&net&&net.time()-due<70){light(false);setTimeout(()=>{if(wantLight)light(true)},WINK)}winking()},due-T);
+  winkT=setTimeout(()=>{if(st?.t0&&wantLight&&net&&net.time()-due<70){light(false,true);setTimeout(()=>{if(wantLight)light(true)},WINK)}winking()},due-T);
 }
 function closeCam(){wantLight=false;clearTimeout(winkT);stream?.getTracks().forEach(t=>t.stop());stream=track=null;video.srcObject=null}
 let lock;const keepAwake=async()=>{try{lock=await navigator.wakeLock.request('screen')}catch{}};
@@ -58,19 +64,20 @@ function place(up,away){
   const c=clamp((Math.cos(away*RAD)-Math.sin(e)*Math.sin(u))/Math.max(.02,Math.cos(e)*Math.cos(u)),-1,1),h=az+Math.acos(c)*(Math.random()<.5?-1:1);
   return[Math.cos(u)*Math.cos(h),Math.cos(u)*Math.sin(h),Math.sin(u)];
 }
-function project(d){const k=.785*Math.max(video.videoWidth,video.videoHeight)*screenK(),x=dot(d,pose.x),y=dot(d,pose.y),z=dot(d,pose.f);return{x:z>.05?k*x/z:x*9999,y:z>.05?-k*y/z:-y*9999,ahead:z>.05,ang:Math.atan2(-y,x)}}
+function project(d){const k=.785*Math.max(video.videoWidth,video.videoHeight)*screenK(),x=dot(d,pose.x),y=dot(d,pose.y),z=dot(d,pose.f),b=z>.05?View.bend(k*x/z,-k*y/z):{x:x*9999,y:-y*9999};return{...b,ahead:z>.05,ang:Math.atan2(-y,x)}}
 const screenK=()=>Math.max(innerWidth/video.videoWidth,innerHeight/video.videoHeight);
 
 // ---- the picture
 const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});let short=360;
+let fresh=false, seenAt=0, hintAt=0;
 function look(t){
   const w=video.videoWidth,h=video.videoHeight;if(w<160||h<160)return false;   // still starting up
   const k=short/Math.min(w,h),cw=Math.round(w*k),ch=Math.round(h*k);
   if(cv.width!==cw||cv.height!==ch){cv.width=cw;cv.height=ch;tracker.tracks=[]}
-  cx.drawImage(video,0,0,cw,ch);turned(cw,ch,shotAt);
+  fresh=true;cx.drawImage(video,0,0,cw,ch);turned(cw,ch,shotAt);
   tracker.frame(cx.getImageData(0,0,cw,ch).data,cw,ch,t,mode==='practice'?[]:rivals());seenLights=tracker.tracks.length;
   frames++;if(!fpsAt)fpsAt=t;
-  if(t-fpsAt>10000){const f=frames*1000/(t-fpsAt);fps.push(+f.toFixed(1));frames=0;fpsAt=t;if(f<25&&short>270)short=270}
+  if(t-fpsAt>10000){const f=frames*1000/(t-fpsAt);fps.push(+f.toFixed(1));frames=0;fpsAt=t;if(f<25){if(short>270)short=270;else View.lighter()}}
   return true;
 }
 // When the phone turns, move every followed light by the same amount, so a circle never hangs where its light used to be.
@@ -89,12 +96,14 @@ function turned(cw,ch,at){
 }
 const others=()=>W?Object.entries(W.ps).filter(([id,p])=>id!==net.id&&p.st.rd===W.rd).map(([id,p])=>({id,...p})):[];
 const rivals=()=>others().filter(p=>p.st.t0&&!p.st.dead).map(p=>({id:p.id,t0:p.st.t0-net.off,per:PERIODS[p.slot]}));
-const place2=k=>{const s=screenK()*video.videoWidth/cv.width;return{x:(k.x-cv.width/2)*s,y:(k.y-cv.height/2)*s}};
-const radius=()=>AIM*Math.min(video.videoWidth,video.videoHeight)*screenK();
+const pxK=()=>screenK()*video.videoWidth/cv.width;
+const place2=k=>{const s=pxK(),q=tracker.now(k,now());return View.bend((q.x-cv.width/2)*s,(q.y-cv.height/2)*s)};
+const radius=()=>AIM*Math.min(video.videoWidth,video.videoHeight)*screenK()*View.zoom;
+const around=(k,r)=>Math.max(r,Math.min(innerWidth*.36,tracker.r(k.size)*pxK()*View.zoom*1.15));   // a light up close gets a bigger circle
 function targets(t){
   const r=radius();
   return tracker.tracks.filter(k=>mode==='practice'?t-k.born>300&&t-k.last<200:k.ok&&t-k.last<450)
-    .map(k=>{const p=place2(k),o=mode==='practice'?null:others().find(o=>o.id===k.who);return{k,o,...p,d:Math.hypot(p.x,p.y),r}}).filter(q=>q.k.x>0&&q.k.y>0&&q.k.x<cv.width&&q.k.y<cv.height&&(mode==='practice'||q.o&&!q.o.st.dead));
+    .map(k=>{const p=place2(k),o=mode==='practice'?null:others().find(o=>o.id===k.who);return{k,o,...p,d:Math.hypot(p.x,p.y),r:around(k,r)}}).filter(q=>(mode!=='practice'||q.k.size<cv.width*cv.height/320)&&q.k.x>0&&q.k.y>0&&q.k.x<cv.width&&q.k.y<cv.height&&(mode==='practice'||q.o&&!q.o.st.dead));
 }
 
 // ---- circles, arrow, screen
@@ -102,7 +111,9 @@ const NS='http://www.w3.org/2000/svg',ringBox=$('rings'),pool={};
 function ring(key,x,y,r,{cls='',life=null,label=''}={}){
   let s=pool[key];
   if(!s){s=pool[key]=document.createElementNS(NS,'svg');s.setAttribute('viewBox','-50 -50 100 100');s.innerHTML='<circle r="46"/><circle class="l" r="41" pathLength="100"/><text y="66"></text><path/>';s.dataset.key=key;ringBox.append(s)}
-  s.hidden=false;s.style.display='';s.setAttribute('class','r '+cls);
+  if(s.style.display!==''||!s.now){s.style.display='';s.now={x,y,r:r*1.7}}      // new circles close in on the light
+  const n=s.now,f=key[0]==='p'&&!calm&&Math.hypot(x-n.x,y-n.y)<30?.5:1;   // smooth small wobbles, jump at once when the phone turns fast
+  n.x+=(x-n.x)*f;n.y+=(y-n.y)*f;n.r+=(r-n.r)*(calm?1:.2);x=n.x;y=n.y;r=n.r;s.setAttribute('class','r '+cls);
   s.style.transform=`translate(${(innerWidth/2+x).toFixed(1)}px,${(innerHeight/2+y).toFixed(1)}px) scale(${(r/46).toFixed(3)})`;
   s.children[1].style.display=life==null?'none':'';if(life!=null)s.children[1].setAttribute('stroke-dasharray',life+' 100');
   if(s.children[2].textContent!==label)s.children[2].textContent=label;
@@ -113,7 +124,7 @@ function draw(t){
   for(const k in pool)pool[k].used=false;
   const r=radius(),fighting=(phase==='play'||mode==='practice')&&!st?.dead;let point=null;
   if(fighting){
-    for(const q of targets(t)){const safe=q.o&&q.o.st.prot>net.time();ring('p'+(q.o?q.o.slot:q.k.n),q.x,q.y,r,{cls:(safe?'shield ':'')+(q.d<r?'on':''),life:q.o&&!W.rules.range?q.o.st.life:null,label:q.o&&others().length>1?NAMES[q.o.slot]:''})}
+    for(const q of targets(t)){const safe=q.o&&q.o.st.prot>net.time();if(q.o)seenAt=t;ring('p'+(q.o?q.o.slot:q.k.n),q.x,q.y,q.r,{cls:(safe?'shield ':'')+(q.d<q.r?'on':''),life:q.o&&!W.rules.range?q.o.st.life:null,label:q.o&&others().length>1?NAMES[q.o.slot]:''})}
     for(const n of ['life','reload'])if(sky[n]&&pose){const p=project(sky[n]);sky[n].at=p;const on=p.ahead&&Math.hypot(p.x,p.y)<r*1.15;if(p.ahead)ring(n,p.x,p.y,r*1.15,{cls:on?'on':'',label:n==='reload'?'Reload':'Life'});
       if(!p.ahead||Math.abs(p.x)>innerWidth/2-20||Math.abs(p.y)>innerHeight/2-20)point=p}
   }
@@ -121,6 +132,26 @@ function draw(t){
   const show=point&&(mode==='practice'||W?.rules.arrow);$('arrow').hidden=!show;if(show)$('arrow').style.transform=`rotate(${point.ang}rad)`;
 }
 let sayT;function say(s,ms=1600){clearTimeout(sayT);$('say').textContent=s;if(ms)sayT=setTimeout(()=>$('say').textContent='',ms)}
+// ---- how the body and the camera react. Springs, so movements overlap smoothly instead of restarting.
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const fx={x:0,y:0,a:0,z:0,vx:0,vy:0,va:0,vz:0,expo:1,glow:0,haze:0,dead:0,fall:0,low:0,was:0};
+function kick(kind){
+  const side=Math.random()<.5?-1:1;
+  if(kind==='shot'){fx.haze=Math.min(1,fx.haze+.5);if(calm)return void(fx.glow=.25);fx.glow=1;fx.expo=.72;fx.vy+=430;fx.vx+=side*90;fx.va+=side*14;fx.vz+=.75}
+  else{fx.expo=.6;if(calm)return;fx.vx+=side*900;fx.vy-=520;fx.va-=side*62;fx.vz+=1.1}
+}
+function turnRate(){const a=poses[poses.length-1],b=poses[poses.length-3];return a&&b&&a.t>b.t&&now()-a.t<120?[dot(a.f,b.x)*1000/(a.t-b.t),dot(a.f,b.y)*1000/(a.t-b.t)]:[0,0]}
+function paint(id){
+  if(id!==run)return;requestAnimationFrame(()=>paint(id));
+  const t=now(),dt=Math.min(.05,(t-fx.was)/1000||.016);fx.was=t;
+  for(let i=0;i<3;i++){const h=dt/3;for(const [p,v,k,d] of [['x','vx',260,17],['y','vy',300,20],['a','va',240,15],['z','vz',220,22]]){fx[v]+=(-k*fx[p]-d*fx[v])*h;fx[p]+=fx[v]*h}}
+  const out=!!st?.dead&&phase==='play',go=(n,to,s)=>fx[n]+=(to-fx[n])*(1-Math.exp(-dt/s));
+  go('expo',1,.28);go('glow',0,.075);go('haze',0,.9);go('dead',out?1:0,out?.35:.5);go('fall',out&&!calm?1:0,out?.22:.3);go('low',st&&st.life<=25&&!out&&phase==='play'?1:0,.6);
+  const busy=fx.glow+fx.haze>.02||Math.abs(fx.expo-1)>.01||(out?1-fx.dead:fx.dead)>.01;
+  if(fresh||busy){const [a,b]=calm?[0,0]:turnRate();View.draw(video,fresh,{expo:fx.expo,glow:fx.glow,haze:fx.haze,dead:fx.dead,fall:fx.fall,low:fx.low,smear:[clamp(a*.016,-.05,.05),clamp(b*.016,-.05,.05)]});fresh=false}
+  $('view').style.transform=calm?'':`translate(${fx.x.toFixed(2)}px,${fx.y.toFixed(2)}px) rotate(${fx.a.toFixed(3)}deg) scale(${(1+Math.min(.06,Math.hypot(fx.x,fx.y)/260+Math.abs(fx.a)/50)+Math.max(0,fx.z)).toFixed(4)})`;
+  draw(t);
+}
 function flash(cls,ms){const c=$('game').classList;c.remove(cls);void $('game').offsetWidth;c.add(cls);setTimeout(()=>c.remove(cls),ms)}
 function hud(){
   if(!st)return;
@@ -131,6 +162,7 @@ function hud(){
   const s=$('score');s.replaceChildren(...Object.entries(W.ps).sort((a,b)=>(b[0]===net.id)-(a[0]===net.id)||a[1].slot-b[1].slot).map(([id])=>{const e=document.createElement('span'),b=document.createElement('b');b.textContent=id===net.id?'You':nameOf(id);e.append(b);for(let i=0;i<KOS;i++){const d=document.createElement('i');if(i<(W.ko[id]||0))d.className='k';e.append(d)}return e}));
   s.hidden=W.rules.range||phase==='lobby';
 }
+setInterval(()=>{if(!mode)return;const d=new Date(),p=n=>String(n).padStart(2,'0');$('osd').textContent=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}\nBODY ${slot+1}`},500);
 const nameOf=id=>Object.keys(W.ps).length===2?'Them':NAMES[W.ps[id]?.slot]||'Someone';
 
 // ---- tapping
@@ -144,18 +176,18 @@ function tap(){
     st.s.dry++;Sound.play('empty');say(sky.reload?'Empty. Raise your phone to the reload circle and tap it.':'Reloading…');return;
   }
   const free=W?.rules.range;if(!free)bullets--;
-  st.s.shot++;Sound.play('shot');flash('recoil',140);
+  st.s.shot++;Sound.play('shot');Sound.play('casing',1,.36+Math.random()*.2,.35);kick('shot');
   const p=sky.life&&pose&&project(sky.life),q=targets(t).sort((a,b)=>a.d-b.d)[0],e={n:st.s.shot,at:Math.round(t),lights:seenLights};
   if(p&&p.ahead&&Math.hypot(p.x,p.y)<r*1.15){
     e.result='life pickup';
     if(mode==='practice'){st.s.pick++;gain()}else{st.claim={n:lifeSeen,ms:Math.round(t-sky.life.born)};sky.life=null}
-  }else if(q&&q.d<r){
-    e.off=+(q.d/r).toFixed(2);
+  }else if(q&&q.d<q.r){
+    e.off=+(q.d/q.r).toFixed(2);e.size=Math.round(q.k.size);
     if(q.o){e.who=NAMES[q.o.slot];e.lag=Math.round(tracker.lag[q.o.id]);e.sinceWink=Math.round(t-q.k.good)}
     if(q.o&&q.o.st.prot>net.time()){e.result='protected';say('They just got up. Give them a second.')}
     else{e.result='hit';st.s.hit++;if(q.o)st.dmg[q.o.id]=(st.dmg[q.o.id]||0)+1;setTimeout(()=>{Sound.play('hit');$('mark').classList.add('go');setTimeout(()=>$('mark').classList.remove('go'),90)},55)}
   }else{
-    const near=tracker.tracks.some(k=>{const p=place2(k);return !k.ok&&Math.hypot(p.x,p.y)<r});
+    const near=tracker.tracks.some(k=>{const p=place2(k);return !k.ok&&Math.hypot(p.x,p.y)<around(k,r)});
     e.result=near?'light not confirmed':'miss';if(near)say('Not sure whose light that is. Hold on it for a moment.');
   }
   log.push(e);testing?.shot(e);publish();
@@ -173,15 +205,15 @@ function gain(){st.life=Math.min(100,st.life+LIFE_GAIN);sky.life=null;Sound.play
 
 // ---- life and revival
 function hurt(from){
-  st.life=Math.max(0,st.life-DAMAGE);st.s.got++;flash('shake',310);flash('hurt',120);publish();
-  if(st.life>0){Sound.play('hurt');return}
-  st.kod[from]=(st.kod[from]||0)+1;st.dead=net.time()+OUT;st.cut=0;st.t0=0;steady(false);sky.reload=sky.life=null;Sound.play('down');
+  st.life=Math.max(0,st.life-DAMAGE);st.s.got++;kick('hurt');flash('hurt',120);publish();
+  if(st.life>0){Sound.play('hurt');Sound.muffle(550,1.8);return}
+  st.kod[from]=(st.kod[from]||0)+1;st.dead=net.time()+OUT;st.cut=0;st.t0=0;steady(false);sky.reload=sky.life=null;Sound.play('down');Sound.muffle(420);
   say(`${nameOf(from)==='Them'?'They':nameOf(from)} knocked you out. Shake to get up faster.`,4000);
 }
 function revive(){
-  st.dead=0;st.cut=0;st.life=100;bullets=BULLETS;st.t0=net.time()+80;st.prot=W.rules.prot?net.time()+SAFE:0;steady(true);winking();$('big').hidden=true;Sound.play('revive');say(st.prot?'You’re up. Safe for 2 seconds.':'You’re up.');publish();hud();
+  st.dead=0;st.cut=0;st.life=100;bullets=BULLETS;st.t0=net.time()+80;st.prot=W.rules.prot?net.time()+SAFE:0;steady(true);winking();$('big').hidden=true;Sound.play('revive');Sound.muffle(420,1.6);say(st.prot?'You’re up. Safe for 2 seconds.':'You’re up.');publish();hud();
 }
-let beatAt=0;
+let beatAt=0, clothAt=0;
 function pulse(){                             // ten times a second
   if(!st)return;const t=now();
   if(st.dead){const left=st.dead-(st.cut||0)-net.time();if(phase!=='play')return;if(left<=0)revive();else{$('big').hidden=false;$('big').textContent=Math.ceil(left/1000)}}
@@ -189,13 +221,17 @@ function pulse(){                             // ten times a second
   if(phase==='count'){const n=Math.ceil((W.at-net.time())/1000);if(n>0&&n<4&&$('big').textContent!==String(n)){$('big').hidden=false;$('big').textContent=n;Sound.play('tick')}}
   if(mode==='practice'&&!sky.life&&pose&&t>lifeSeen){lifeSeen=t+22000;const d=place(12,LIFE_AWAY);if(d){d.born=t;sky.life=d}}
   if(sky.life&&t-sky.life.born>LIFE_STAYS)sky.life=null;
+  const on=mode==='practice'||phase==='play';
+  Sound.mood(!on?'off':st.dead?'down':phase==='play'&&st.life<=25&&W.rules.heart?'hard':'calm');
+  if(on&&t-clothAt>650&&Math.hypot(...turnRate())>2.6){clothAt=t;Sound.play('cloth')}
+  if(phase==='play'&&!st.dead&&!testing&&bullets>0&&t-seenAt>8000&&t-hintAt>14000){hintAt=t;say(tracker.tracks.length?'Hold still on their light until the circle appears.':'Turn until you see their flash.',3000)}
 }
 setInterval(pulse,100);
 
 // ---- the match
 const blank=(rd,t0)=>({rd,life:startLife,dead:0,prot:0,t0,dmg:{},kod:{},again:0,s:{shot:0,hit:0,dry:0,rel:0,pick:0,shake:0,got:0}});
 function newRound(rd){
-  st=blank(rd,net.time()+150);bullets=BULLETS;taken={};feed={};sky.reload=sky.life=null;last=-1e4;lifeSeen=W.pick?.n||0;$('over').hidden=true;$('sheet').hidden=true;
+  st=blank(rd,net.time()+150);bullets=BULLETS;taken={};feed={};sky.reload=sky.life=null;last=-1e4;lifeSeen=W.pick?.n||0;seenAt=hintAt=W.at-net.off;Sound.muffle(16000);$('over').hidden=true;$('sheet').hidden=true;
   steady(true);winking();publish();testing=W.rules.range?accuracyTest():null;
 }
 let sendT;function publish(){                // at most every 40 ms
@@ -211,6 +247,7 @@ function onWorld(w){
     for(const o of others()){
       const n=o.st.dmg?.[net.id]|0,p=taken[o.id]|0;taken[o.id]=n;
       for(let i=p;i<n;i++)if(!st.dead&&net.time()>st.prot&&!w.rules.range)hurt(o.id);
+      const shots=o.st.s?.shot|0,k0=feed['s'+o.id];if(k0!=null&&shots>k0){const k=tracker.tracks.find(k=>k.who===o.id);Sound.play('far',1,0,k?clamp((k.x/cv.width-.5)*1.6,-.8,.8):0)}feed['s'+o.id]=shots;   // you hear them fire
       const mine=o.st.kod?.[net.id]|0;if(mine>(feed[o.id]|0)){Sound.play('knockout');say(`${nameOf(o.id)==='Them'?'They’re':nameOf(o.id)+' is'} out`)}feed[o.id]=mine;
     }
     const k=w.pick;
@@ -227,7 +264,7 @@ function lobby(){
   $('go').hidden=!net.host||n<2;$('invite').hidden=!net.host||n>=MAX;
 }
 function finish(){
-  st.t0=0;steady(false);sky.reload=sky.life=null;$('big').hidden=true;$('over').hidden=false;$('game').classList.remove('dead');say('',0);
+  Sound.muffle(16000);  st.t0=0;steady(false);sky.reload=sky.life=null;$('big').hidden=true;$('over').hidden=false;$('game').classList.remove('dead');say('',0);
   $('res').textContent=W.win===net.id?'You win':`${nameOf(W.win)==='Them'?'They win':nameOf(W.win)+' wins'}`;Sound.play(W.win===net.id?'pickup':'down');
   const T=W.rules.titles?titles():{};
   $('list').replaceChildren(...Object.entries(W.ps).sort((a,b)=>(W.ko[b[0]]||0)-(W.ko[a[0]]||0)).map(([id,p])=>{
@@ -291,7 +328,7 @@ try{for(const o of OPT){const v=localStorage.getItem('wd-'+o);if(v!=null&&o!=='r
 for(const o of OPT)$('o-'+o).onchange=e=>{try{localStorage.setItem('wd-'+o,e.target.checked?'1':'0')}catch{}};
 function loop(id){
   if(id!==run)return;
-  const t=now();try{if(look(t))draw(t)}catch(e){console.error(e)}
+  const t=now();try{look(t)}catch(e){console.error(e)}
   const next=(t,m)=>{const c=m?.captureTime,n=now();shotAt=c>0&&n-c>0&&n-c<300?c:n-PICTURE_LATE;loop(id)};video.requestVideoFrameCallback?video.requestVideoFrameCallback(next):requestAnimationFrame(next);
 }
 async function start(m){
@@ -317,12 +354,12 @@ async function start(m){
   btn.forEach(i=>$(i).disabled=false);
   if(bad){closeCam();return tell(bad)}
   tell('');mode=m==='practice'?m:'duel';log=[];fps=[];frames=fpsAt=0;tracker=new Tracker();$('say').style.whiteSpace='';
-  $('home').hidden=true;$('game').hidden=false;$('over').hidden=true;$('sheet').hidden=true;$('big').hidden=true;keepAwake();loop(++run);
+  $('home').hidden=true;$('game').hidden=false;$('over').hidden=true;$('sheet').hidden=true;$('big').hidden=true;keepAwake();if(!View.on)View.start($('lens'));$('lens').hidden=!View.on;Object.assign(fx,{x:0,y:0,a:0,z:0,vx:0,vy:0,va:0,vz:0,dead:0,fall:0,haze:0});loop(++run);paint(run);
   if(mode==='practice'){st=blank(0,0);st.life=50;phase='';W=null;bullets=BULLETS;sky.reload=sky.life=null;lifeSeen=now()+9000;$('score').replaceChildren();hud();say(noMotion?'Motion is off, so reloading takes 3 seconds.':'Aim at any lamp and tap.',3500)}
   else{if(net.host)hub();else if(W)onWorld(W);if(noMotion)say('Motion is off: reloading takes 3 seconds and shaking won’t work.',4000)}
 }
 function leave(why=''){
-  run++;mode=null;phase='';clearTimeout(sendT);sendT=null;net?.close();net=null;W=st=null;hs=null;members={};testing=null;closeCam();lock?.release?.().catch(()=>{});
+  run++;Sound.muffle(16000);Sound.mood('off');mode=null;phase='';clearTimeout(sendT);sendT=null;net?.close();net=null;W=st=null;hs=null;members={};testing=null;closeCam();lock?.release?.().catch(()=>{});
   $('game').className='';$('game').hidden=true;$('home').hidden=false;say('',0);tell(typeof why==='string'?why:'');
 }
 $('host').onclick=()=>start('host');$('prac').onclick=()=>start('practice');
@@ -331,8 +368,9 @@ $('go').onclick=()=>{if(hs&&Object.keys(members).length>1){begin();hub()}};
 $('again').onclick=()=>{st.again=W.rd;$('again').disabled=true;$('again').textContent='Waiting for the others…';publish()};
 $('leave').onclick=()=>leave();
 $('invite').onclick=async()=>{const url=location.href.split('#')[0]+'#'+net.code;try{if(navigator.share)await navigator.share({title:'Wink Duel',text:'Duel me. Open in Safari:',url});else{await navigator.clipboard.writeText(url);$('invite').textContent='Link copied'}}catch{}};
-$('copy').onclick=async()=>{const s=track?.getSettings?.()||{};try{await navigator.clipboard.writeText(JSON.stringify({v:2,camera:[video.videoWidth,video.videoHeight,s.frameRate],analysed:cv.width,fps,confirmed:tracker.locks,shots:log,browser:navigator.userAgent}));$('copy').textContent='Copied'}catch{$('copy').textContent="Couldn't copy"}};
+$('copy').onclick=async()=>{const s=track?.getSettings?.()||{};try{await navigator.clipboard.writeText(JSON.stringify({v:3,camera:[video.videoWidth,video.videoHeight,s.frameRate],analysed:cv.width,lens:View.on,fps,torchMs,confirmed:tracker.locks,shots:log,browser:navigator.userAgent}));$('copy').textContent='Copied'}catch{$('copy').textContent="Couldn't copy"}};
 $('game').addEventListener('pointerdown',e=>{if(!e.target.closest('button,#sheet,#over')){e.preventDefault();tap()}});
+window.__log=()=>({offs,fps,torchMs,confirmed:tracker.locks,shots:log,tracker,rivals:W?rivals():[]});      // the same data as Copy shot log, for the tests
 document.addEventListener('gesturestart',e=>e.preventDefault());
 const invited=()=>{const c=location.hash.slice(1).toUpperCase();if(/^[A-Z]{4}$/.test(c)){$('code').value=c;tell(`You're invited to duel ${c}. Tap Join a duel.`)}};
 addEventListener('hashchange',invited);invited();

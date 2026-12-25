@@ -27,25 +27,28 @@ New version (`next/`)
 - [x] Circles only on confirmed opponents, 2 to 4 players, lamps ignored (simulated)
 - [x] Life, bullets, reload circle, knockouts, revive, life pickup, first to 3 (simulated)
 - [x] Sounds, hit effects, Reduce Motion, four optional helpers (simulated)
-- [ ] First match between two real iPhones
+- [x] Two real iPhones connect and play (first real test)
+- [x] Circle appears at 1 metre and half a metre (simulated, needs a real check)
+- [x] Bodycam look and sound: bent lens, recoil, camera falls when you're out, muffled hearing, room echo (simulated, needs a real check)
 - [ ] Accuracy at 2, 5 and 10 metres on real iPhones, see `TESTING.md`
 - [ ] Sound in silent mode on a real iPhone
 - [ ] 25 frames a second after 8 minutes on a real iPhone
 - [ ] Body tracking: run the trial page, keep it only if it is fast enough and improves accuracy
-- [ ] Camera filter tuned from a Flash Tag AR recording (the current one is a placeholder)
+- [ ] Bodycam look tuned against a real recording (built from written descriptions so far)
+- [ ] Epidemic Sound effects: waiting on a plan that covers games
 - [ ] Two new players finish a match without help
 - [ ] Owner approves, then `next/` replaces the first version
 - [ ] Android
 
 Known limits
-- Three opponents weaving across each other nonstop: circles stay on the right player but show only about 29% of the time (target was 35%).
-- A circle takes about 3 seconds to appear the first time you see an opponent.
+- Players crossing in front of each other: the circle hides until it is sure again. With three opponents weaving nonstop it shows about a quarter of the time (target was 35%). A rare swap to the wrong player for under a second was seen with 3 phones and is still being looked into.
+- A circle takes about 2 seconds to appear the first time you see an opponent.
 - A covered flash looks the same as hiding behind a wall, so the game can't warn about it reliably.
 
 ## Files
 
 - `index.html`: the first version
-- `next/`: the new version (`tracker.js` finds players, `game.js` has the rules, `net.js` connects phones, `sound.js` makes the sounds)
+- `next/`: the new version (`tracker.js` finds players, `game.js` has the rules, `net.js` connects phones, `sound.js` makes the sounds, `view.js` draws the bodycam lens)
 - `tests/`: simulated phones and camera
 - `peerjs.min.js`: PeerJS 1.5.5, which connects the two phones (MIT, see `peerjs.LICENSE`)
 
