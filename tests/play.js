@@ -140,6 +140,16 @@ const phone=cfg=>{
         if(r.mark)mark.push(r.mark|0);ring.push(r.ring?r.ring|0:4000);if(i%3===0){n++;await p.waitForTimeout(700);hits=await p.evaluate(()=>__log().shots.filter(s=>s.result==='hit').length)}}
       const med=a=>[...a].sort((x,y)=>x-y)[a.length>>1];ok('back in view: marked at once',med(mark)<350,`median ${med(mark)} ms`);ok('back in view: circle quickly',med(ring)<900,`median ${med(ring)} ms, all ${ring}`);
       ok('a shot before the circle still counts',hits===n&&await life(q)===100-25*n,`${hits} of ${n}, life ${await life(q)}`);const [w,g]=await wrong(ps);ok('circles correct',w===0,`${w} wrong of ${w+g}`);const f=Math.max(await flashes(p),await flashes(q)),per=await p.evaluate(()=>__log().rivals[0]?.per);ok('fast rhythm in use, never more than 3 flashes a second',f===3&&per===380,`most ${f}, rhythm ${per}`);await ps.close()},
+    async feel(){                                                 // names, near misses, cracks, heart, and nothing that flashes
+      const ps=await phones(2),[p,q]=ps;ps.lobby=2500;await p.fill('#name','Mihai<b>');await q.fill('#name','Alex');
+      await play(ps);await locked(p);ok('names show on the other phone',(await T(q,'#score')).includes('Mihaib')&&(await T(p,'#score')).includes('Alex'),await T(p,'#score'));if(OUT)await p.screenshot({path:OUT+'/f-play.png'});
+      const adr=x=>x.evaluate(()=>__log().feel);const calm0=(await adr(q)).adr;
+      await set(p,{turn:7});await p.waitForTimeout(500);for(let i=0;i<4;i++){await tapS(p);await p.waitForTimeout(120)}await p.waitForTimeout(500);
+      const f=await adr(q);ok('a near miss is heard by the one it was meant for',f.near>=1&&await life(q)===100,JSON.stringify(f));ok('and makes the heart beat faster',f.adr>calm0+.1,`${calm0} to ${f.adr}`);
+      await level(p);for(let n=1;n<=3;n++){await locked(p,5000);await tapS(p);await until(q,v=>+document.querySelector('#life b').textContent===v,100-25*n);if(OUT){await q.waitForTimeout(n===3?900:60);await q.screenshot({path:OUT+`/f-hit${n}.png`})}}
+      ok('three hits, three cracks',(await adr(q)).cracks===3);
+      await locked(p,5000);await tapS(p);await until(q,()=>document.getElementById('game').classList.contains('dead'));ok('says who did it',(await T(q,'#say')).startsWith('Mihaib knocked'),await T(q,'#say'));if(OUT){await p.waitForTimeout(80);await p.screenshot({path:OUT+'/f-ko.png'})}
+      await until(q,()=>!document.getElementById('game').classList.contains('dead'),null,12000);ok('lens is whole again after getting up',(await adr(q)).cracks===0);const [w,g]=await wrong(ps);ok('circles correct',w===0,`${w} wrong of ${w+g}`);await ps.close()},
     async close(){                                                // 1 metre apart: a glare filling a third of the picture's width
       const ps=await phones(2,{spot:95,shake:9}),[p,q]=ps;await play(ps);const t=Date.now();ok('1 metre: a circle appears',await locked(p,6000),((Date.now()-t)/1000).toFixed(1)+' s');if(OUT)await p.screenshot({path:OUT+'/n-close.png'});
       let hits=0;for(let i=0;i<3;i++){const a=await life(q);await locked(p,4000);await tapS(p);if(await until(q,a=>+document.querySelector('#life b').textContent<a,a,1500))hits++;await p.waitForTimeout(400)}

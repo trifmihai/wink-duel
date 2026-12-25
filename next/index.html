@@ -38,6 +38,7 @@ button,input{font:inherit;color:inherit;border-radius:3px}
 .tabs button{background:none;border:0;border-bottom:3px solid #0000;border-radius:0;padding:0;min-height:44px;font-weight:600;font-size:15px;text-transform:uppercase}
 .tabs [aria-selected=true]{color:var(--red);border-color:var(--red)}
 .pane{display:grid;gap:9px;align-content:start;min-height:216px}
+#who{border-bottom:1px solid #ffffff33;gap:12px}#who span{color:var(--dim)}#who input{flex:1;height:44px;padding:0;border:0;background:none;text-align:right;font-weight:600;font-size:16px;text-transform:uppercase}#who input::placeholder{color:var(--dim);font-weight:400;font-size:13px;text-transform:none}
 #joinform{margin:0;position:relative}
 #joinform .row{padding-right:120px}
 #code{position:absolute;right:0;top:0;width:112px;height:54px;padding:0;border:0;border-left:1px solid var(--edge);background:#000a;text-align:center;font-weight:600;font-size:19px;text-transform:uppercase;letter-spacing:.1em;border-radius:0 3px 3px 0}
@@ -68,6 +69,7 @@ video{filter:contrast(1.2) saturate(.5) brightness(.9)}.dead video{filter:graysc
 .r .bg{stroke:#fff4;stroke-width:3}.r .l{stroke:var(--ink);stroke-width:3;transition:stroke-dasharray .25s}
 .r .bg,.r .l{transform:rotate(-86deg)}
 .r{filter:drop-shadow(0 0 2px #000a)}
+.r .a{transition:stroke-width .3s}.r.p.struck .a{stroke-width:8;transition:none}
 .r.on .a,.r.on .l{stroke:var(--red)}.r.on.p{filter:drop-shadow(0 0 5px #ff4245d0)}
 .r.shield .a{stroke-dasharray:3 7}.r.shield .bg,.r.shield .l{display:none}
 .scope .rim{stroke:#050506;stroke-width:11;opacity:.84;filter:blur(1.8px)}.scope .edge{stroke:#ffffff3d;stroke-width:1}
@@ -77,7 +79,7 @@ video{filter:contrast(1.2) saturate(.5) brightness(.9)}.dead video{filter:graysc
 .scope.life rect{fill:#0f4a24d0;stroke:#2c8a49}
 #rings .c{stroke:var(--ink);stroke-width:2;opacity:.6;filter:drop-shadow(0 0 2px #000)}#rings .c.two{opacity:1}
 #aim{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;fill:#ff3b3e;filter:drop-shadow(0 0 4px #ff2a2e)}
-#mark{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;stroke:var(--ink);stroke-width:2.5;opacity:0;transition:opacity .3s}#mark.go{opacity:1;transition:none}
+#mark{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;stroke:var(--ink);stroke-width:2.5;opacity:0;transition:opacity .3s}#mark.go{opacity:1;transition:none}#mark{transform:scale(1);transition:opacity .3s,transform .22s cubic-bezier(.2,1.4,.4,1)}#mark.go{transform:scale(1.35);transition:none}#mark.ko{opacity:1;stroke:var(--red);stroke-width:4;transform:scale(1.9)}
 #arrow{position:absolute;left:50%;top:50%;width:0;height:0}#arrow svg{position:absolute;left:70px;top:-11px;width:22px;height:22px;fill:none;stroke:var(--ink);stroke-width:3;filter:drop-shadow(0 0 2px #000)}
 .hud{position:absolute;text-shadow:0 0 4px #000,0 0 2px #000}
 #osd{left:24px;top:calc(env(safe-area-inset-top) + 20px);font-size:10.5px;line-height:1.55;font-weight:500;white-space:pre;opacity:.85}
@@ -101,7 +103,7 @@ video{filter:contrast(1.2) saturate(.5) brightness(.9)}.dead video{filter:graysc
 #list{display:grid;gap:8px;margin:6px 0 8px}#list div{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 12px;border:1px solid var(--edge);background:#0a0a0c}#list div:first-child{border:2px solid var(--ink)}#list b{font-weight:600;font-size:14px;line-height:1.45}#list small{grid-column:1/-1}
 #turn{display:none;position:absolute;inset:0;background:#000d;place-items:center}
 @media(orientation:landscape) and (max-height:500px){#turn{display:grid}}
-@media(prefers-reduced-motion:reduce){#tags .tag{animation:tag 1.7s both steps(1)}}
+@media(prefers-reduced-motion:reduce){#mark,#mark.go,#mark.ko{transform:none}#tags .tag{animation:tag 1.7s both steps(1)}}
 </style></head><body>
 <main id="home">
 <canvas id="scene" aria-hidden="true"></canvas>
@@ -112,6 +114,7 @@ video{filter:contrast(1.2) saturate(.5) brightness(.9)}.dead video{filter:graysc
 <p id="msg" role="status" hidden></p>
 <div class="tabs" role="tablist"><button role="tab" id="t-duel" aria-controls="p-duel" aria-selected="true">Duel</button><button role="tab" id="t-opt" aria-controls="p-opt" aria-selected="false">Options</button><button role="tab" id="t-safe" aria-controls="p-safe" aria-selected="false">Safety</button></div>
 <section class="pane" id="p-duel" role="tabpanel" aria-labelledby="t-duel">
+<label id="who"><span>Your name</span><input id="name" placeholder="Optional" maxlength="10" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
 <button id="host" class="row main"><svg viewBox="0 0 18 18"><path d="M9 2v14M2 9h14"/></svg>Start a duel</button>
 <form id="joinform"><button id="join" class="row"><svg viewBox="0 0 18 18"><path d="M2 9h12M9 4l5 5-5 5"/></svg>Join a duel</button><input id="code" aria-label="Duel code" placeholder="Code" maxlength="4" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"></form>
 <button id="prac" class="row"><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="6"/><path d="M9 7.8v2.4"/></svg>Practise alone</button>
@@ -120,7 +123,7 @@ video{filter:contrast(1.2) saturate(.5) brightness(.9)}.dead video{filter:graysc
 <section class="pane" id="p-opt" role="tabpanel" aria-labelledby="t-opt" hidden>
 <label><input type="checkbox" id="o-arrow" checked>Arrow to reload and life</label>
 <label><input type="checkbox" id="o-prot" checked>2 seconds safe after reviving</label>
-<label><input type="checkbox" id="o-heart" checked>Heartbeat when life is low</label>
+<label><input type="checkbox" id="o-heart" checked>Heartbeat and heavy breathing</label>
 <label><input type="checkbox" id="o-titles" checked>Silly titles at the end</label>
 <label><input type="checkbox" id="o-range">Accuracy test, no damage</label>
 <small>Whoever starts the duel sets these for everyone.</small>
@@ -154,5 +157,5 @@ video{filter:contrast(1.2) saturate(.5) brightness(.9)}.dead video{filter:graysc
 <div id="turn"><p>Hold your phone upright</p></div>
 </section>
 <script src="../peerjs.min.js"></script>
-<script src="tracker.js?v=10"></script><script src="sound.js?v=8"></script><script src="menu.js?v=8"></script><script src="view.js?v=8"></script><script src="net.js?v=10"></script><script src="game.js?v=10"></script>
+<script src="tracker.js?v=10"></script><script src="sound.js?v=9"></script><script src="menu.js?v=8"></script><script src="view.js?v=9"></script><script src="net.js?v=10"></script><script src="game.js?v=11"></script>
 </body></html>

@@ -1,5 +1,9 @@
 {
 const $=id=>document.getElementById(id), now=()=>performance.now(), wait=ms=>new Promise(r=>setTimeout(r,ms)), clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), RAD=Math.PI/180;
+// ---- your name. Stays on this phone and goes only to the phones in your duel.
+const tidy=s=>String(s||'').replace(/[^\p{L}\p{N} ._-]/gu,'').trim().slice(0,10);
+let named='';try{named=tidy(localStorage.name1)}catch{}const myName=()=>named;
+$('name').value=named;$('name').oninput=()=>{named=tidy($('name').value);try{localStorage.name1=named}catch{}};$('name').onkeydown=e=>{if(e.key==='Enter')$('name').blur()};
 // ---- rules
 const DAMAGE=25, BULLETS=20, KOS=3, OUT=8000, OUT_MIN=4000, SHAKE_CUT=250, SAFE=2000, LIFE_GAIN=25;
 const AIM=.09;                              // aiming circle radius / short side of the picture
@@ -149,7 +153,7 @@ function ring(key,x,y,r,{cls='',part=null,label=''}={}){
   }
   if(s.style.display!==''||!s.now){s.style.display='';s.now={x,y,r:r*1.35}}      // new circles close in on the light
   const n=s.now,f=key[0]==='p'&&!calm&&Math.hypot(x-n.x,y-n.y)<30?.5:1;   // smooth small wobbles, jump at once when the phone turns fast
-  n.x+=(x-n.x)*f;n.y+=(y-n.y)*f;n.r+=(r-n.r)*(calm?1:.34);x=n.x;y=n.y;r=n.r;s.setAttribute('class',s.base+' '+cls);
+  n.x+=(x-n.x)*f;n.y+=(y-n.y)*f;n.r+=(r-n.r)*(calm?1:.34);x=n.x;y=n.y;r=n.r;s.setAttribute('class',s.base+' '+cls+(now()-s.struck<130?' struck':''));
   const k=r/46;s.style.transform=`translate(${(innerWidth/2+x).toFixed(1)}px,${(innerHeight/2+y).toFixed(1)}px) scale(${k.toFixed(3)})`;
   s.bg.style.display=s.l.style.display=part?'':'none';if(part){s.bg.setAttribute('stroke-dasharray',part.of?dashes(part.of,part.of):'100 0');s.l.setAttribute('stroke-dasharray',part.of?dashes(part.n,part.of):part.n+' 200')}
   s.tag.style.display=label?'':'none';if(label){s.tag.setAttribute('transform',`translate(0 58) scale(${(1/k).toFixed(3)})`);if(s.label!==label){s.label=label;s.tag.lastChild.textContent=label;const w=label.length*7.6+14;s.tag.firstChild.setAttribute('x',-w/2);s.tag.firstChild.setAttribute('width',w)}}
@@ -159,7 +163,7 @@ function draw(t){
   for(const k in pool)pool[k].used=false;
   const r=radius(),fighting=(phase==='play'||mode==='practice')&&!st?.dead;let point=null;
   if(fighting){
-    for(const q of targets(t)){const safe=q.o&&q.o.st.prot>net.time();if(q.o)seenAt=t;ring('p'+(q.o?q.o.slot:q.k.n),q.x,q.y,q.r,{cls:(safe?'shield ':'')+(q.d<q.r?'on':''),part:q.o&&!W.rules.range?{n:Math.ceil(q.o.st.life/DAMAGE),of:4}:null,label:q.o&&others().length>1?NAMES[q.o.slot]:''})}
+    for(const q of targets(t)){const safe=q.o&&q.o.st.prot>net.time();if(q.o)seenAt=t;ring('p'+(q.o?q.o.slot:q.k.n),q.x,q.y,q.r,{cls:(safe?'shield ':'')+(q.d<q.r?'on':''),part:q.o&&!W.rules.range?{n:Math.ceil(q.o.st.life/DAMAGE),of:4}:null,label:q.o&&(others().length>1||q.o.st.name)?nameOf(q.o.id):''})}
     if(mode!=='practice'){const R=rivals(),near=tracker.tracks.filter(k=>t-k.last<450&&t-k.born>60&&tracker.possible(k,t,R)).map(k=>{const p=place2(k);return{k,d:Math.hypot(p.x,p.y)}}).sort((a,b)=>a.d-b.d)[0];
       for(const k of tracker.tracks){const n=t-k.last<450?tracker.closing(k,t,R):0;if(n)corners(k,n);else if(near?.k===k&&near.d<innerWidth*.4)corners(k,1)}}        // the light nearest your aim is marked the moment it comes into view
     for(const n of ['life','reload'])if(sky[n]&&pose){const p=project(sky[n]);sky[n].at=p;const on=p.ahead&&Math.hypot(p.x,p.y)<r*1.3;if(p.ahead)ring(n,p.x,p.y,r*1.3,{cls:on?'on':'',part:n==='reload'?{n:0,of:BULLETS}:{n:100*clamp(1-(t-sky.life.born)/LIFE_STAYS,0,1)},label:n==='reload'?'Reload':'+'+LIFE_GAIN+' life'});
@@ -179,12 +183,15 @@ function tag(text,kind){const e=document.createElement('span');e.className='tag 
 let sayT;function say(s,ms=1600){clearTimeout(sayT);$('say').textContent=s;if(ms)sayT=setTimeout(()=>$('say').textContent='',ms)}
 // ---- how the body and the camera react. Springs, so movements overlap smoothly instead of restarting.
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
-const fx={x:0,y:0,a:0,z:0,vx:0,vy:0,va:0,vz:0,expo:1,glow:0,haze:0,dead:0,fall:0,low:0,red:0,was:0};
+let adr=0, beatT=0, breathT=0;                // how worked up you are, 0 to 1. It drives your heart, your breathing and how steady you hold the camera.
+const rush=x=>{adr=Math.min(1,adr+x)};
+const fx={beat:0,punch:0,daze:0,crack:0,x:0,y:0,a:0,z:0,vx:0,vy:0,va:0,vz:0,expo:1,glow:0,haze:0,dead:0,fall:0,low:0,red:0,was:0};
 let blinkAt=-1e4;const mayBlink=()=>now()-blinkAt>400&&!!(blinkAt=now());      // however fast you tap or get hit, the screen flashes at most 3 times a second
 function kick(kind){
   const side=Math.random()<.5?-1:1,blink=mayBlink();
-  if(kind==='shot'){fx.haze=Math.min(1,fx.haze+.5);if(calm)return void(blink&&(fx.glow=.25));if(blink){fx.glow=1;fx.expo=.72}fx.vy=Math.min(430,fx.vy+430);fx.vx+=side*90;fx.va+=side*14;fx.vz=Math.min(.75,fx.vz+.75)}
-  else{fx.red=1;if(blink)fx.expo=.6;if(!calm){fx.vx+=side*900;fx.vy-=520;fx.va-=side*62;fx.vz=Math.min(1.1,fx.vz+1.1)}}
+  if(kind==='shot'){fx.haze=Math.min(1,fx.haze+.5);if(calm)return void(blink&&(fx.glow=.25));if(blink){fx.glow=1;fx.expo=.72}fx.punch=.55;fx.vy=Math.min(560,fx.vy+430+130*adr);fx.vx+=side*90;fx.va+=side*14;fx.vz=Math.min(.75,fx.vz+.75)}
+  else if(kind==='near'){if(!calm){fx.vx+=side*260;fx.va+=side*20;fx.punch=.4}}
+  else{fx.red=1;fx.daze=1;fx.punch=1;if(blink)fx.expo=.6;if(!calm){fx.vx+=side*900;fx.vy-=520;fx.va-=side*62;fx.vz=Math.min(1.1,fx.vz+1.1)}}
   return blink;
 }
 function turnRate(){const a=poses[poses.length-1],b=poses[poses.length-3];return a&&b&&a.t>b.t&&now()-a.t<120?[dot(a.f,b.x)*1000/(a.t-b.t),dot(a.f,b.y)*1000/(a.t-b.t)]:[0,0]}
@@ -193,10 +200,12 @@ function paint(id){
   const t=now(),dt=Math.min(.05,(t-fx.was)/1000||.016);fx.was=t;
   for(let i=0;i<3;i++){const h=dt/3;for(const [p,v,k,d] of [['x','vx',260,17],['y','vy',300,20],['a','va',240,15],['z','vz',220,22]]){fx[v]+=(-k*fx[p]-d*fx[v])*h;fx[p]+=fx[v]*h}}
   const out=!!st?.dead&&phase==='play',go=(n,to,s)=>fx[n]+=(to-fx[n])*(1-Math.exp(-dt/s));
-  go('expo',1,.28);go('glow',0,.075);go('haze',0,.9);go('red',0,.7);go('dead',out?1:0,out?.35:.5);go('fall',out&&!calm?1:0,out?.22:.3);go('low',st&&st.life<=25&&!out&&phase==='play'?1:0,.6);
-  const busy=fx.glow+fx.haze+fx.red>.02||Math.abs(fx.expo-1)>.01||(out?1-fx.dead:fx.dead)>.01;
-  if(fresh||busy){const [a,b]=calm?[0,0]:turnRate();View.draw(video,fresh,{expo:fx.expo,glow:fx.glow,haze:fx.haze,dead:fx.dead,fall:fx.fall,low:Math.max(fx.low*.55,fx.red),smear:[clamp(a*.016,-.05,.05),clamp(b*.016,-.05,.05)]});fresh=false}
-  $('view').style.transform=calm?'':`translate(${fx.x.toFixed(2)}px,${fx.y.toFixed(2)}px) rotate(${fx.a.toFixed(3)}deg) scale(${(1+Math.min(.06,Math.hypot(fx.x,fx.y)/260+Math.abs(fx.a)/50)+Math.max(0,fx.z)).toFixed(4)})`;
+  go('expo',1,.28);go('glow',0,.075);go('haze',0,.9);go('red',0,.7);go('beat',0,.13);go('punch',0,.075);go('daze',0,.75);go('crack',st&&!out?1:0,.12);
+  if(phase==='play'||mode==='practice'){const rest=st?.life<=25&&!out?.75:(100-(st?.life??100))/220;adr+=(rest-adr)*(1-Math.exp(-dt/(adr>rest?5:1.5)));breathT+=dt*6.283*(.26+.34*adr)}else adr=0;go('dead',out?1:0,out?.35:.5);go('fall',out&&!calm?1:0,out?.22:.3);go('low',st&&st.life<=25&&!out&&phase==='play'?1:0,.6);
+  const busy=fx.glow+fx.haze+fx.red+fx.punch>.02||Math.abs(fx.expo-1)>.01||(out?1-fx.dead:fx.dead)>.01;
+  if(fresh||busy){const [a,b]=calm?[0,0]:turnRate();View.draw(video,fresh,{expo:fx.expo,glow:fx.glow,haze:fx.haze,dead:fx.dead,fall:fx.fall,low:Math.max(fx.low*.55,fx.red),beat:fx.beat,punch:fx.punch,daze:calm?0:fx.daze,crack:fx.crack,sway:calm?[0,0]:[Math.sin(breathT*.5)*(.003+.006*adr),Math.sin(breathT)*(.004+.009*adr)],smear:[clamp(a*.016,-.05,.05),clamp(b*.016,-.05,.05)]});fresh=false}
+  const still=Math.abs(fx.x)+Math.abs(fx.y)<.15&&Math.abs(fx.a)<.02&&Math.abs(fx.z)<.001;      // leave the layer alone while nothing pushes it
+  $('view').style.transform=calm||still?'':`translate(${fx.x.toFixed(2)}px,${fx.y.toFixed(2)}px) rotate(${fx.a.toFixed(3)}deg) scale(${(1+Math.min(.06,Math.hypot(fx.x,fx.y)/260+Math.abs(fx.a)/50)+Math.max(0,fx.z)).toFixed(4)})`;
   if(late.length)settle(t);draw(t);
 }
 // ---- vibration. Shots tick through the invisible switch under your finger (#tap). Without a finger on the screen an iPhone
@@ -215,11 +224,15 @@ function hud(){
   const s=$('score');s.replaceChildren(...Object.entries(W.ps).sort((a,b)=>(b[0]===net.id)-(a[0]===net.id)||a[1].slot-b[1].slot).map(([id])=>{const e=document.createElement('span'),b=document.createElement('b');b.textContent=id===net.id?'You':nameOf(id);e.append(b);for(let i=0;i<KOS;i++){const d=document.createElement('i');if(i<(W.ko[id]||0))d.className='k';e.append(d)}return e}));
   s.hidden=W.rules.range||phase==='lobby';
 }
-setInterval(()=>{if(!mode)return;const d=new Date(),p=n=>String(n).padStart(2,'0');$('osd').textContent=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}\nBODY ${slot+1}`},500);
-const nameOf=id=>Object.keys(W.ps).length===2?'Them':NAMES[W.ps[id]?.slot]||'Someone';
+setInterval(()=>{if(!mode)return;const d=new Date(),p=n=>String(n).padStart(2,'0');$('osd').textContent=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}\nBODY ${slot+1}  ${myName()}`},500);
+const nameOf=id=>W.ps[id]?.st.name||(Object.keys(W.ps).length===2?'Them':NAMES[W.ps[id]?.slot]||'Someone');
 
 // ---- tapping
-function score(id){st.s.hit++;if(id)st.dmg[id]=(st.dmg[id]||0)+1;setTimeout(()=>{Sound.play('hit');$('mark').classList.add('go');setTimeout(()=>$('mark').classList.remove('go'),90)},55)}
+function score(id){
+  st.s.hit++;rush(.08);if(id)st.dmg[id]=(st.dmg[id]||0)+1;
+  setTimeout(()=>{Sound.play('hit');Sound.play('kick',.6);buzz([0,45,90]);$('mark').classList.add('go');setTimeout(()=>$('mark').classList.remove('go'),90);
+    const s=pool['p'+(W?.ps[id]?.slot)];if(s&&id)s.struck=now()},55);
+}
 // Shots at a light that wasn't confirmed yet. If its next blink proves it is a player, the shot counts after all.
 let late=[];
 function settle(t){
@@ -242,7 +255,7 @@ function tap(){
     st.s.dry++;Sound.play('empty');say(sky.reload?'Empty. Raise your phone to the reload circle and tap it.':'Reloading…');return;
   }
   const free=W?.rules.range;if(!free)bullets--;
-  st.s.shot++;Sound.play('shot');Sound.play('casing',1,.36+Math.random()*.2,.35);kick('shot');
+  st.s.shot++;Sound.play('shot');Sound.play('kick');rush(.05);Sound.play('casing',1,.36+Math.random()*.2,.35);kick('shot');
   const p=sky.life&&pose&&project(sky.life),q=targets(t).sort((a,b)=>a.d-b.d)[0],e={n:st.s.shot,at:Math.round(t),lights:seenLights};
   if(p&&p.ahead&&Math.hypot(p.x,p.y)<r*1.3){
     e.result='life pickup';
@@ -256,6 +269,7 @@ function tap(){
     const R=mode==='practice'?[]:rivals(),k=tracker.tracks.filter(k=>!k.ok&&k.mixed!==1&&t-k.last<450).map(k=>{const p=place2(k);return{k,d:Math.hypot(p.x,p.y),r:around(k,r)}}).filter(q=>q.d<q.r).sort((a,b)=>a.d-b.d)[0]?.k;
     e.result='miss';if(k&&tracker.possible(k,t,R)){e.result='waiting';late.push({k,e,t})}      // it may be a player who hasn't blinked yet: the next blink decides
   }
+  if(e.result==='miss'||e.result==='waiting'){const o=q?.o;if(o&&q.d<q.r*3.2)st.near[o.id]=(st.near[o.id]||0)+1}      // close enough for them to hear it go past
   log.push(e);if(e.result!=='waiting')testing?.shot(e);publish();
   if(bullets===0)setTimeout(empty,260);
   hud();return true;
@@ -267,28 +281,31 @@ function empty(){
   Sound.play('empty');say('Empty. Raise your phone to the reload circle and tap it.',3500);
 }
 function reload(){bullets=BULLETS;sky.reload=null;st.s.rel++;Sound.play('reload');tag('+'+BULLETS+' bullets','good');say('',0);publish();hud()}
-function gain(){st.life=Math.min(100,st.life+LIFE_GAIN);sky.life=null;Sound.play('pickup');tag('+'+LIFE_GAIN+' life','good');publish();hud()}
+function gain(){View.crack(-1);st.life=Math.min(100,st.life+LIFE_GAIN);sky.life=null;Sound.play('pickup');tag('+'+LIFE_GAIN+' life','good');publish();hud()}
 
 // ---- life and revival
 function hurt(from){
   st.life=Math.max(0,st.life-DAMAGE);st.s.got++;tag('-'+DAMAGE+' life','bad');if(kick('hurt'))flash('hurt',120);publish();
-  if(st.life>0){Sound.play('hurt');Sound.play('buzz');buzz([0,90]);Sound.muffle(550,1.8);return}
-  st.kod[from]=(st.kod[from]||0)+1;st.dead=net.time()+OUT;st.cut=0;st.t0=0;steady(false);sky.reload=sky.life=null;Sound.play('down');Sound.play('pulse',1,.35);buzz([0,120,550,750,1300,1500,2350,2550,3450,3650]);Sound.muffle(420);
+  rush(.45);
+  if(st.life>0){View.crack(1);Sound.play('crack',1,.03);Sound.play('hurt');Sound.play('kick');Sound.play('buzz',1,.05);buzz([0,40,80,130,190,270]);Sound.muffle(550,1.8);return}
+  st.kod[from]=(st.kod[from]||0)+1;st.dead=net.time()+OUT;st.cut=0;st.t0=0;steady(false);sky.reload=sky.life=null;Sound.play('down');Sound.play('pulse',1,.35);buzz([0,40,80,120,160,550,600,750,1300,1350,1500,2350,2550,3450,3650]);Sound.muffle(420);
   say(`${nameOf(from)==='Them'?'They':nameOf(from)} knocked you out. Shake to get up faster.`,4000);
 }
 function revive(){
-  st.dead=0;st.cut=0;st.life=100;bullets=BULLETS;setRhythm(80);st.prot=W.rules.prot?net.time()+SAFE:0;steady(true);winking();$('big').hidden=true;Sound.play('revive');Sound.muffle(420,1.6);say(st.prot?'You’re up. Safe for 2 seconds.':'You’re up.');publish();hud();
+  View.crack(0);adr=.35;st.dead=0;st.cut=0;st.life=100;bullets=BULLETS;setRhythm(80);st.prot=W.rules.prot?net.time()+SAFE:0;steady(true);winking();$('big').hidden=true;Sound.play('revive');Sound.muffle(420,1.6);say(st.prot?'You’re up. Safe for 2 seconds.':'You’re up.');publish();hud();
 }
-let beatAt=0, clothAt=0;
+let beatAt=0, clothAt=0, paceAt=0;
 function pulse(){                             // ten times a second
   if(!st)return;const t=now();
   if(st.dead){const left=st.dead-(st.cut||0)-net.time();if(phase!=='play')return;if(left<=0)revive();else{$('big').hidden=false;$('big').textContent=Math.ceil(left/1000)}}
-  if(!st.dead&&st.life<=25&&phase==='play'&&W.rules.heart&&t-beatAt>850){beatAt=t;Sound.play('heart')}
+  // Your heart: from about 60 beats a minute to 150. You hear it once you're in trouble, and feel it when you're nearly out.
+  if(!st.dead&&phase==='play'&&t-beatAt>60000/(60+90*adr)){beatAt=t;const low=st.life<=25;if(adr>.3)fx.beat=Math.min(1,adr*1.1);if(W.rules.heart&&(low||adr>.5)){Sound.play('heart',low?1:.55*adr);if(low)buzz([0,190])}}
+  if(t-paceAt>700){paceAt=t;Sound.pace(adr)}
   if(phase==='count'){const n=Math.ceil((W.at-net.time())/1000);if(n>0&&n<4&&$('big').textContent!==String(n)){$('big').hidden=false;$('big').textContent=n;Sound.play('tick')}}
   if(mode==='practice'&&!sky.life&&pose&&t>lifeSeen){lifeSeen=t+22000;const d=place(12,LIFE_AWAY);if(d){d.born=t;sky.life=d}}
   if(sky.life&&t-sky.life.born>LIFE_STAYS)sky.life=null;
   const on=mode==='practice'||phase==='play';
-  Sound.mood(!on?'off':st.dead?'down':phase==='play'&&st.life<=25&&W.rules.heart?'hard':'calm');
+  Sound.mood(!on?'off':st.dead?'down':phase==='play'&&W.rules.heart&&(st.life<=25||adr>.72)?'hard':'calm');
   if(on&&t-clothAt>650&&Math.hypot(...turnRate())>2.6){clothAt=t;Sound.play('cloth')}
   if(phase==='play'&&!st.dead){const R=rivals();seen.looks++;seen.circle+=tracker.tracks.some(k=>k.ok);seen.closing+=tracker.tracks.some(k=>tracker.closing(k,t,R)>0);seen.lights+=tracker.tracks.length>0}
   // Their light blinks but never gets a circle: this pair of phones can't manage the fast rhythm, so both slow down.
@@ -298,9 +315,9 @@ function pulse(){                             // ten times a second
 setInterval(pulse,100);
 
 // ---- the match
-const blank=(rd,t0)=>({rd,slow:slowFlash,life:startLife,dead:0,prot:0,t0,dmg:{},kod:{},again:0,s:{shot:0,hit:0,dry:0,rel:0,pick:0,shake:0,got:0}});
+const blank=(rd,t0)=>({rd,slow:slowFlash,name:myName(),near:{},life:startLife,dead:0,prot:0,t0,dmg:{},kod:{},again:0,s:{shot:0,hit:0,dry:0,rel:0,pick:0,shake:0,got:0}});
 function newRound(rd){
-  st=blank(rd,0);st.nf=quick()?0:1;setRhythm(150);roundAt=now();lockN=tracker.locks.length;late=[];bullets=BULLETS;taken={};feed={};sky.reload=sky.life=null;last=-1e4;lifeSeen=W.pick?.n||0;seenAt=hintAt=W.at-net.off;Sound.muffle(16000);$('over').hidden=true;$('sheet').hidden=true;
+  st=blank(rd,0);st.nf=quick()?0:1;setRhythm(150);roundAt=now();lockN=tracker.locks.length;late=[];View.crack(0);adr=0;bullets=BULLETS;taken={};feed={};sky.reload=sky.life=null;last=-1e4;lifeSeen=W.pick?.n||0;seenAt=hintAt=W.at-net.off;Sound.muffle(16000);$('over').hidden=true;$('sheet').hidden=true;
   steady(true);winking();publish();testing=W.rules.range?accuracyTest():null;
 }
 let roundAt=0,lockN=0;
@@ -319,7 +336,8 @@ function onWorld(w){
       const n=o.st.dmg?.[net.id]|0,p=taken[o.id]|0;taken[o.id]=n;
       for(let i=p;i<n;i++)if(!st.dead&&net.time()>st.prot&&!w.rules.range)hurt(o.id);
       const shots=o.st.s?.shot|0,k0=feed['s'+o.id];if(k0!=null&&shots>k0){const k=tracker.tracks.find(k=>k.who===o.id);Sound.play('far',1,0,k?clamp((k.x/cv.width-.5)*1.6,-.8,.8):0)}feed['s'+o.id]=shots;   // you hear them fire
-      const mine=o.st.kod?.[net.id]|0;if(mine>(feed[o.id]|0)){Sound.play('knockout');say(`${nameOf(o.id)==='Them'?'They’re':nameOf(o.id)+' is'} out`)}feed[o.id]=mine;
+      const by=o.st.near?.[net.id]|0,b0=feed['n'+o.id]??by;if(by>b0&&!st.dead){const d=(Math.random()<.5?-1:1)*(.5+Math.random()*.4);Sound.play('whiz',1,.03,d);kick('near');rush(.14);buzz([0])}feed['n'+o.id]=by;
+      const mine=o.st.kod?.[net.id]|0;if(mine>(feed[o.id]|0)){Sound.play('knockout');Sound.play('kick',1,.06);Sound.play('kick',.8,.3);buzz([60,100,140,300,340]);fx.punch=.8;$('mark').classList.add('ko');setTimeout(()=>$('mark').classList.remove('ko'),500);say(`${nameOf(o.id)==='Them'?'They’re':nameOf(o.id)+' is'} out`)}feed[o.id]=mine;
     }
     const k=w.pick;
     if(k&&k.n>lifeSeen&&!k.who&&!st.dead&&pose){lifeSeen=k.n;const d=place(12,LIFE_AWAY);d.born=now();sky.life=d;say('Life! First to shoot it gets it.')}
@@ -330,8 +348,8 @@ function onWorld(w){
   hud();
 }
 function lobby(){
-  const n=Object.keys(W.ps).length;$('sheet').hidden=false;$('showcode').textContent=net.code;
-  $('sheettext').textContent=(W.note?W.note+' ':'')+(net.host?(n<2?'Friends open the link or type this code':`${n} players in${n<MAX?'. Room for '+(MAX-n)+' more':''}`):`You're player ${NAMES[slot]}. ${n} players in. Waiting for the host to start.`);
+  const n=Object.keys(W.ps).length,crew=()=>`${n} players in: `+Object.entries(W.ps).sort((a,b)=>a[1].slot-b[1].slot).map(([id,p])=>id===net.id?'you':p.st.name||NAMES[p.slot]).join(', ');$('sheet').hidden=false;$('showcode').textContent=net.code;
+  $('sheettext').textContent=(W.note?W.note+' ':'')+(net.host?(n<2?'Friends open the link or type this code':`${crew()}${n<MAX?'. Room for '+(MAX-n)+' more':''}`):`${crew()}. Waiting for the host to start.`);
   $('go').hidden=!net.host||n<2;$('invite').hidden=!net.host||n>=MAX;
 }
 function finish(){
@@ -379,7 +397,7 @@ function hub(){
 function begin(){Object.assign(hs,{ph:'count',rd:hs.rd+1,at:net.time()+3600,win:null,pick:null,next:0,kod:{},ko:{},note:''})}
 // Only plain numbers are taken from other phones.
 function clean(s){const num=v=>Number.isFinite(+v)?+v:0,map=o=>Object.fromEntries(Object.entries(o&&typeof o==='object'?o:{}).slice(0,6).map(([k,v])=>[String(k).slice(0,12),num(v)]));
-  return{rd:num(s.rd),slow:num(s.slow),nf:num(s.nf),per:num(s.per),life:clamp(num(s.life),0,100),dead:num(s.dead),prot:num(s.prot),t0:num(s.t0),again:num(s.again),dmg:map(s.dmg),kod:map(s.kod),s:Object.fromEntries(Object.entries(s.s||{}).slice(0,10).map(([k,v])=>[String(k).slice(0,8),num(v)])),claim:s.claim?{n:num(s.claim.n),ms:num(s.claim.ms)}:null}}
+  return{name:tidy(s.name),near:map(s.near),rd:num(s.rd),slow:num(s.slow),nf:num(s.nf),per:num(s.per),life:clamp(num(s.life),0,100),dead:num(s.dead),prot:num(s.prot),t0:num(s.t0),again:num(s.again),dmg:map(s.dmg),kod:map(s.kod),s:Object.fromEntries(Object.entries(s.s||{}).slice(0,10).map(([k,v])=>[String(k).slice(0,8),num(v)])),claim:s.claim?{n:num(s.claim.n),ms:num(s.claim.ms)}:null}}
 
 // ---- accuracy test: tells you what to do for each shot, so the log can be scored
 function accuracyTest(){
@@ -442,8 +460,8 @@ $('again').onclick=()=>{st.again=W.rd;$('again').disabled=true;$('again').textCo
 $('leave').onclick=()=>leave();
 $('invite').onclick=async()=>{const url=location.href.split('#')[0]+'#'+net.code;try{if(navigator.share)await navigator.share({title:'Wink Duel',text:'Duel me. Open in Safari:',url});else{await navigator.clipboard.writeText(url);$('invite').lastElementChild.textContent='Link copied'}}catch{}};
 $('copy').onclick=async()=>{const s=track?.getSettings?.()||{};try{await navigator.clipboard.writeText(JSON.stringify({v:4,camera:[video.videoWidth,video.videoHeight,s.frameRate],analysed:cv.width,lens:View.on,sound:Sound.state,fps,torchMs,slow:slowFlash,winks,gaps,seen,clock:net?.pings?.map(p=>[Math.round(p.rtt),Math.round(p.off)]),lag:tracker.lag,confirmed:tracker.locks,shots:log,rhythm:[st?.per,st?.nf,others?.().map(o=>[o.st.per,o.st.nf])],browser:navigator.userAgent}));$('copy').textContent='Copied'}catch{$('copy').textContent="Couldn't copy"}};
-$('game').addEventListener('pointerdown',e=>{if(!e.target.closest('button,#sheet,#over')){$('tick').disabled=!tap();if(!$('tick').disabled)navigator.vibrate?.(35)}});
-window.__log=()=>({offs,winks,fps,torchMs,confirmed:tracker.locks,shots:log,tracker,rivals:W?rivals():[]});      // the same data as Copy shot log, for the tests
+$('game').addEventListener('pointerdown',e=>{if(!e.target.closest('button,#sheet,#over')){$('tick').disabled=!tap();if(!$('tick').disabled)st?.dead?buzz([0]):buzz([25,65])}});
+window.__log=()=>({feel:{adr:+adr.toFixed(2),cracks:View.cracks,near:others().reduce((n,o)=>n+(o.st.near?.[net?.id]|0),0)},offs,winks,fps,torchMs,confirmed:tracker.locks,shots:log,tracker,rivals:W?rivals():[]});      // the same data as Copy shot log, for the tests
 document.addEventListener('gesturestart',e=>e.preventDefault());
 const invited=()=>{const c=location.hash.slice(1).toUpperCase();if(/^[A-Z]{4}$/.test(c)){$('code').value=c;tell(`You're invited to duel ${c}. Tap Join a duel.`)}};
 addEventListener('hashchange',invited);invited();
