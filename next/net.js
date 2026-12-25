@@ -1,6 +1,6 @@
 // Connects 2 to 4 phones. The host's phone is the hub: each phone sends it only its own state, and the host sends everyone the whole picture.
 // Everything sent is a running total or a current value, so a lost message is repaired by the next one.
-const LETTERS='ABCDEFGHJKMNPQRSTUVWXYZ', PRE='wink-duel-v5-', MAX=4;
+const LETTERS='ABCDEFGHJKMNPQRSTUVWXYZ', PRE='wink-duel-v6-', MAX=4;
 class Net{
   constructor(){this.off=0;this.pings=[];this.members={};this.heard=performance.now();this.id=Math.random().toString(36).slice(2,10)}
   time(){return performance.now()+this.off}                       // the host's clock, on every phone

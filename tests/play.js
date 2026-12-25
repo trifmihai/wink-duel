@@ -68,7 +68,7 @@ const phone=cfg=>{
   async function chase(p,key){for(let i=0;i<120;i++){const s=await p.evaluate(k=>{const e=[...document.querySelectorAll('svg.r')].find(e=>e.dataset.key===k&&e.style.display!=='none');if(e){const b=e.children[0].getBoundingClientRect(),x=b.x+b.width/2-innerWidth/2,y=b.y+b.height/2-innerHeight/2;if(Math.hypot(x,y)<18)return 'on';SIM.turn+=Math.sign(x)*Math.min(5,Math.abs(x)*.05);SIM.up-=Math.sign(y)*Math.min(5,Math.abs(y)*.05);return}
       const a=document.getElementById('arrow');if(!a.hidden){const r=parseFloat(a.style.transform.slice(7));SIM.turn+=Math.cos(r)*5;SIM.up-=Math.sin(r)*5}},key);if(s==='on')return true;await p.waitForTimeout(45)}return false}
   const level=p=>set(p,{up:0,turn:0});
-  const reload=async p=>{const f=await chase(p,'reload');await p.waitForTimeout(80);if(f)await tapS(p);await p.waitForTimeout(150);await level(p);return f&&await ammo(p)===6};
+  const reload=async p=>{const f=await chase(p,'reload');await p.waitForTimeout(80);if(f)await tapS(p);await p.waitForTimeout(150);await level(p);return f&&await ammo(p)===20};
   const wrong=async ps=>{let w=0,r=0;for(const p of ps){const s=await p.evaluate(()=>[SIM.wrong,SIM.right,SIM.bad||[]]);if(process.env.WHY)for(const e of s[2])console.log('  wrong',JSON.stringify(e));w+=s[0];r+=s[1]}return[w,r]};
   const flashes=async p=>{const t=await p.evaluate(()=>SIM.toggles.filter(t=>!t[1]).map(t=>t[0]));let m=0;for(const a of t){const g=t.filter(u=>u>=a&&u<a+1000);if(g.length>2)console.log('  busy second, gaps',g.map(u=>u-a|0)+'');m=Math.max(m,g.length)}return m};
 
@@ -77,17 +77,18 @@ const phone=cfg=>{
       const ps=await phones(2),[p,q]=ps;if(OUT)await p.screenshot({path:OUT+'/n-home.png'});await play(ps);
       ok('a circle appears on the opponent',await locked(p,6000));ok('no fire button',await p.locator('#fire').count()===0);{const s=await p.evaluate(()=>[Sound.state,Sound.count]);ok('sound runs at the iPhone rate',/^running 48000/.test(s[0])&&s[1]>0,s.join(', '))}
       if(OUT)await p.screenshot({path:OUT+'/n-play.png'});
-      {const c=()=>p.evaluate(()=>document.getElementById('tick').checked),a=await c();await p.touchscreen.tap(200,420);await p.waitForTimeout(60);ok('a real tap fires and flips the vibration switch',await c()!==a&&await ammo(p)===5);}
-      await until(q,()=>document.querySelector('#life b').textContent==='75');ok('a hit takes 25 life',await life(q)===75&&await ammo(p)===5);
+      {const c=()=>p.evaluate(()=>document.getElementById('tick').checked),a=await c();await p.touchscreen.tap(200,420);await p.waitForTimeout(60);ok('a real tap fires and flips the vibration switch',await c()!==a&&await ammo(p)===19);}
+      await until(q,()=>document.querySelector('#life b').textContent==='75');ok('a hit takes 25 life',await life(q)===75&&await ammo(p)===19);
       if(OUT)await q.screenshot({path:OUT+'/n-hurt.png'});
       for(let i=0;i<3;i++){await p.waitForTimeout(480);await locked(p);await tapS(p)}
       ok('4 hits knock out',await until(q,()=>document.getElementById('game').classList.contains('dead')));await p.waitForTimeout(500);
       if(OUT)await q.screenshot({path:OUT+'/n-down.png'});
-      ok('flash is off while out',!(await q.evaluate(()=>SIM.mine)));ok('knockout is counted on both phones',await kos(p,0)===1&&await kos(q,1)===1);
+      ok('screen is solid red while out',await q.evaluate(()=>getComputedStyle(document.getElementById('red')).opacity)==='1');ok('flash is off while out',!(await q.evaluate(()=>SIM.mine)));ok('knockout is counted on both phones',await kos(p,0)===1&&await kos(q,1)===1);
       const b0=await ammo(q);await tapS(q);ok("can't fire while out",await ammo(q)===b0);
       const t=Date.now();await until(q,()=>!document.getElementById('game').classList.contains('dead'));const s=(Date.now()-t)/1000;ok('gets up after 8 seconds without shaking',s>6.3&&s<8.3,s.toFixed(1)+' s after the check');
-      ok('back with full life and bullets',await life(q)===100&&await ammo(q)===6);
-      for(let i=0;i<6&&await ammo(p)>0;i++){await p.waitForTimeout(480);await tapS(p)}
+      ok('back with full life and bullets',await life(q)===100&&await ammo(q)===20);
+      await set(p,{turn:60});await p.waitForTimeout(300);{const n=await ammo(p),left=await p.evaluate(async()=>{for(let i=0;i<10;i++){document.getElementById('game').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));await new Promise(r=>setTimeout(r,70))}return document.querySelectorAll('#ammo i:not(.x)').length});ok('every tap fires, even 14 a second',n-left===10,`${n} to ${left}`)}
+      for(let i=0;i<20&&await ammo(p)>0;i++)await tapS(p);await set(p,{turn:0});
       await p.waitForTimeout(500);const e0=await life(q);await tapS(p);await p.waitForTimeout(300);ok('empty gun does nothing',await life(q)===e0);
       if(OUT){await set(p,{up:32});await p.waitForTimeout(150);await p.screenshot({path:OUT+'/n-reload.png'});await level(p)}
       ok('reload by finding the circle above',await reload(p));
@@ -95,7 +96,7 @@ const phone=cfg=>{
       await until(q,()=>!document.getElementById('over').hidden);
       ok('first to 3 knockouts wins, both phones agree',await T(p,'#res')==='You win'&&await T(q,'#res')==='They win');ok('same titles on both phones',(await T(p,'#list')).replace(/You|Them/g,'')===(await T(q,'#list')).replace(/You|Them/g,''),(await T(p,'#list')).slice(0,60));
       if(OUT)await p.screenshot({path:OUT+'/n-end.png'});await p.waitForTimeout(400);ok('flashes off after the match',!(await p.evaluate(()=>SIM.mine))&&!(await q.evaluate(()=>SIM.mine)));
-      ok('under 3 flashes a second',Math.max(await flashes(p),await flashes(q))<3,'most in any second: '+Math.max(await flashes(p),await flashes(q)));
+      ok('never more than 3 flashes a second',Math.max(await flashes(p),await flashes(q))<=3,'most in any second: '+Math.max(await flashes(p),await flashes(q)));
       await p.click('#again');await q.click('#again');ok('rematch starts clean',await until(p,()=>document.getElementById('over').hidden&&document.querySelectorAll('#score .k').length===0&&document.querySelector('#life b').textContent==='100'));
       const [w,r]=await wrong(ps);ok('circles only on the opponent',w===0&&r>100,`${w} wrong of ${w+r}`);await ps.close()},
     async revive(){                                               // shaking, protection, leaving
@@ -138,7 +139,7 @@ const phone=cfg=>{
             if(!o.mark&&v.some(e=>/^[cp]/.test(e.dataset.key)&&near(e))){o.mark=n;if(tap)document.getElementById('game').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))}if(!o.ring&&v.some(e=>/^p/.test(e.dataset.key)&&near(e)))o.ring=n;if(o.ring||n>4000)return ok(o);requestAnimationFrame(f)};f()}),i%3===0);
         if(r.mark)mark.push(r.mark|0);ring.push(r.ring?r.ring|0:4000);if(i%3===0){n++;await p.waitForTimeout(700);hits=await p.evaluate(()=>__log().shots.filter(s=>s.result==='hit').length)}}
       const med=a=>[...a].sort((x,y)=>x-y)[a.length>>1];ok('back in view: marked at once',med(mark)<350,`median ${med(mark)} ms`);ok('back in view: circle quickly',med(ring)<900,`median ${med(ring)} ms, all ${ring}`);
-      ok('a shot before the circle still counts',hits===n&&await life(q)===100-25*n,`${hits} of ${n}, life ${await life(q)}`);const [w,g]=await wrong(ps);ok('circles correct',w===0,`${w} wrong of ${w+g}`);await ps.close()},
+      ok('a shot before the circle still counts',hits===n&&await life(q)===100-25*n,`${hits} of ${n}, life ${await life(q)}`);const [w,g]=await wrong(ps);ok('circles correct',w===0,`${w} wrong of ${w+g}`);const f=Math.max(await flashes(p),await flashes(q)),per=await p.evaluate(()=>__log().rivals[0]?.per);ok('fast rhythm in use, never more than 3 flashes a second',f===3&&per===380,`most ${f}, rhythm ${per}`);await ps.close()},
     async close(){                                                // 1 metre apart: a glare filling a third of the picture's width
       const ps=await phones(2,{spot:95,shake:9}),[p,q]=ps;await play(ps);const t=Date.now();ok('1 metre: a circle appears',await locked(p,6000),((Date.now()-t)/1000).toFixed(1)+' s');if(OUT)await p.screenshot({path:OUT+'/n-close.png'});
       let hits=0;for(let i=0;i<3;i++){const a=await life(q);await locked(p,4000);await tapS(p);if(await until(q,a=>+document.querySelector('#life b').textContent<a,a,1500))hits++;await p.waitForTimeout(400)}
@@ -148,7 +149,7 @@ const phone=cfg=>{
       const ps=await phones(2),[p,q]=ps;await p.click('#t-opt');await p.click('#o-range');await p.click('#t-duel');await play(ps);await locked(p,8000);let hit=0,aimed=0,fals=0,missed=0;
       await tapS(p);await p.waitForTimeout(600);
       for(let i=0;i<40;i++){const want=(await T(p,'#say')).includes('HIT');await set(p,{turn:want?0:9});await p.waitForTimeout(want?160:220);if(want)await locked(p,5000);const n=await p.evaluate(()=>Sound.count);await p.evaluate(()=>window.H=0);const m=p.waitForFunction(()=>document.getElementById('mark').classList.contains('go'),null,{timeout:330,polling:15}).then(()=>1,()=>0);await tapS(p);const got=await m;if(want&&!got&&process.env.WHY)console.log('  missed',await p.evaluate(()=>JSON.stringify(__log().shots.at(-1))+' torch '+__log().torchMs.slice(-6)+' said '+document.getElementById('say').textContent));want?(aimed++,hit+=got):(missed++,fals+=got);await p.waitForTimeout(280)}
-      ok('accuracy test: aimed shots land',hit/aimed>=.9,`${hit} of ${aimed}`);ok('accuracy test: deliberate misses miss',fals/missed<=.05,`${fals} of ${missed}`);ok('accuracy test: no damage, no bullets used',await life(q)===100&&await ammo(p)===6);
+      ok('accuracy test: aimed shots land',hit/aimed>=.9,`${hit} of ${aimed}`);ok('accuracy test: deliberate misses miss',fals/missed<=.05,`${fals} of ${missed}`);ok('accuracy test: no damage, no bullets used',await life(q)===100&&await ammo(p)===20);
       ok('moves on to 5 metres',(await T(p,'#say')).includes('5 metres'));await ps.close()},
     async pickup(){                                               // life pickup: first to shoot it gains 25
       const ps=await phones(2),[p,q]=ps;for(const x of ps)await x.evaluate(()=>{const r=Math.random;window.__r=r});
@@ -162,7 +163,7 @@ const phone=cfg=>{
       await p.click('#go');await until(q,()=>document.getElementById('sheet').hidden);await q.reload();await q.click('#join');ok('comes back after a reload',await until(q,()=>!document.getElementById('game').hidden,null,15000));await p.click('#leave');ok('told when the host leaves',await until(q,()=>document.getElementById('msg').textContent.includes('Lost'),null,14000));await ps.close();
       ps=await phones(1,{torch:false});await ps[0].click('#host');ok('no flash control explained',await until(ps[0],()=>msg.textContent.includes('17.4')));await ps.close();
       ps=await phones(1,{deny:true});await ps[0].click('#host');ok('camera refusal explained',await until(ps[0],()=>msg.textContent.includes('Safari')));await ps.close();
-      ps=await phones(1,{lamps:[{x:0,y:0}],noMotion:true,calm:true});[p]=ps;await p.click('#prac');await p.waitForTimeout(900);for(let i=0;i<6;i++){await tapS(p);await p.waitForTimeout(480)}ok('practice: 6 bullets, then empty',await ammo(p)===0);ok('without motion sensors it reloads by itself',await until(p,()=>document.querySelectorAll('#ammo i:not(.x)').length===6,null,4500));
+      ps=await phones(1,{lamps:[{x:0,y:0}],noMotion:true,calm:true});[p]=ps;await p.click('#prac');await p.waitForTimeout(900);for(let i=0;i<20;i++)await tapS(p);ok('practice: 20 bullets, then empty',await ammo(p)===0);ok('without motion sensors it reloads by itself',await until(p,()=>document.querySelectorAll('#ammo i:not(.x)').length===20,null,4500));
       await tapS(p);await p.waitForTimeout(60);ok('Reduce Motion stops the shaking',await p.evaluate(()=>document.getElementById('view').style.transform===''));await ps.close()},
   };
   const stop=setTimeout(()=>{ok('finished in time',false);process.exit(1)},105000);

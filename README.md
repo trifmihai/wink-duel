@@ -14,7 +14,7 @@ Play: https://trifmihai.github.io/wink-duel/
 
 Try it: https://trifmihai.github.io/wink-duel/next/
 
-2 to 4 players. Each phone blinks its flash at its own uneven rhythm, so the camera can tell who is who. A circle appears around a light only after its rhythm matches an opponent. Tap anywhere to fire. Life goes from 100 to 0 in steps of 25, you have 6 bullets, you reload by aiming above you, and the first to 3 knockouts wins.
+2 to 4 players. Each phone blinks its flash at its own uneven rhythm, so the camera can tell who is who. A circle appears around a light only after its rhythm matches an opponent. Tap anywhere to fire. Life goes from 100 to 0 in steps of 25, you have 20 bullets that fire as fast as you tap, you reload by aiming above you, and the first to 3 knockouts wins.
 
 ## Status
 
@@ -23,7 +23,7 @@ First version (the link at the top)
 - [x] Online with GitHub Pages
 
 New version (`next/`)
-- [x] Own flash rhythm per player, at most 2 flashes in any second (simulated)
+- [x] Own flash rhythm per player, at most 3 flashes in any second, checked in simulated matches
 - [x] Circles only on confirmed opponents, 2 to 4 players, lamps ignored (simulated)
 - [x] Life, bullets, reload circle, knockouts, revive, life pickup, first to 3 (simulated)
 - [x] Sounds, hit effects, Reduce Motion, four optional helpers (simulated)
@@ -31,10 +31,11 @@ New version (`next/`)
 - [x] Circle appears at 1 metre and half a metre (simulated, needs a real check)
 - [x] First real test found no sound and no circles. Causes fixed: room echo built at the wrong audio rate for iPhones; own flash glinting on the other phone, slow flashes and unequal clocks hid the circle (simulated, needs a real check)
 - [x] Faster circle: the light near your aim is marked at once, one on-time blink confirms a known opponent, and a shot fired just before the circle still counts (simulated, needs a real check)
-- [x] With 2 players both phones use the fastest rhythm, still at most 2 flashes in any second (simulated)
+- [x] With 2 players both phones blink 2.6 times a second. If a flash, connection or camera can't keep up, both drop to 1.9 (simulated, needs a real check)
+- [x] The screen turns solid bright red while you're out, so others can see it on your face (needs a real check)
 - [x] Phone ticks on every shot; hits and knockouts play a deep buzz (needs a real check)
 - [x] Menu, circles and lens redrawn after the game's official Steam screenshots, with our own art
-- [x] Bodycam look and sound: bent lens, recoil, camera falls when you're out, muffled hearing, room echo (simulated, needs a real check)
+- [x] Bodycam look and sound: bent lens, recoil, muffled hearing, room echo (simulated, needs a real check)
 - [ ] Accuracy at 2, 5 and 10 metres on real iPhones, see `TESTING.md`
 - [ ] Sound in silent mode on a real iPhone
 - [ ] 25 frames a second after 8 minutes on a real iPhone
@@ -48,8 +49,10 @@ New version (`next/`)
 Known limits
 - 3 and 4 players: when opponents cross in front of each other the circle hides until it is sure again. The simulated 3-player match used to put it on the wrong player now and then. The latest run was clean, but it needs a real check. With three opponents weaving nonstop it shows about a fifth of the time (target was 35%).
 - Safari can't vibrate an iPhone by itself. Only a finger on the screen can cause a tick, and only on iOS 18 or later.
-- The first circle of a match takes about 2 seconds, longer if a phone's flash is slow. After that it comes back about 0.6 seconds after an opponent steps into view (2 players, simulated).
-- A mirror image of an opponent can get a circle for a moment.
+- The first circle of a match takes about 1.5 seconds with 2 players, longer if a phone's flash is slow. After that it comes back about 0.4 seconds after an opponent steps into view (2 players, simulated).
+- A mirror image of an opponent, or a broken lamp flickering at about the same speed as a player, can get a circle for a moment.
+- Safari can only switch the flash on or off, not dim it. Paper tape over the flash softens it.
+- Each phone stays at 3 flashes a second or fewer, the WCAG 2.3.1 limit. Two phones seen together add up to more.
 - A covered flash looks the same as hiding behind a wall, so the game can't warn about it reliably.
 
 ## Files

@@ -8,7 +8,7 @@ h1{font-size:30px;line-height:1.1;margin:0}p{margin:0}button{font:600 17px syste
 <h1>Can this iPhone track bodies fast enough?</h1>
 <p>Takes 9 minutes: 1 without body tracking, then 8 with it. Point the phone at a person about 5 metres away and keep this page open. The camera picture stays on your phone. The tracking software is downloaded from Google and jsDelivr, about 20 MB.</p>
 <button id="go">Start the trial</button><video id="v" playsinline muted hidden></video><p id="now" role="status"></p><pre id="out"></pre><button id="copy" hidden>Copy result</button>
-<script src="tracker.js?v=9"></script>
+<script src="tracker.js?v=10"></script>
 <script type="module">
 const LIB='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0',MODEL='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 const $=id=>document.getElementById(id),MIN=+new URLSearchParams(location.search).get('minute')||60000,rows=[];
