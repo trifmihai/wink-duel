@@ -18,10 +18,14 @@ enum Rehearsal {
         func middle(_ from: [Double], _ to: [Double]) -> Double { let d = from.compactMap { t in to.first { $0 > t }.map { $0 - t } }.sorted(); return d.isEmpty ? 0 : d[d.count / 2] }
         return String(format: "%d flashes, lit %.0f ms, dark %.0f ms, most in one second: %d", ups.count, middle(ups, downs), middle(downs, ups), max(most(ups), most(downs)))
     }
-    /// The screen stands still for a moment, so that a short animation can be pictured.
-    private static var heldUntil = 0.0
-    static var frozen: Bool { isOn && clockMs() < heldUntil }
-    static func hold(_ name: String, after: Double) { guard isOn else { return }; once("hold " + name) { DispatchQueue.main.asyncAfter(deadline: .now() + after) { heldUntil = clockMs() + 3500; note("SHOT " + name) } } }
+    /// Pictures are taken one at a time, from outside, and that can take seconds. `still`: the screen stands still until its picture is taken.
+    private static var asked = "", askedAt = 0.0, standing = false
+    private static var waiting: Bool { !asked.isEmpty && clockMs() - askedAt < 15000 && !FileManager.default.fileExists(atPath: "\(folder)/got-\(me)-\(asked)") }
+    static var frozen: Bool { isOn && standing && waiting }
+    static func shoot(_ name: String, after: Double = 0, still: Bool = false) {
+        guard isOn, !waiting else { return }
+        once("shot " + name) { asked = name; askedAt = clockMs() + after * 1000; standing = false; DispatchQueue.main.asyncAfter(deadline: .now() + after) { standing = still; note("SHOT " + name) } }
+    }
     static func note(_ text: String) {
         let path = "\(folder)/notes-\(me)"
         if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
@@ -50,16 +54,16 @@ enum Rehearsal {
                 if let d = finder.duels.first { once("in") { note("SHOT join"); note("CHECK found nearby: \(d.name)"); DispatchQueue.main.asyncAfter(deadline: .now() + 2) { g.start(join: d) } } } else if searching > 30 { once("in") { note("NOTE nearby search found nothing here, connecting directly"); g.start(here: true) } }
             }
             guard g.screen == .game else { return }
-            if g.me.dead > 0, g.table.ph == .play { g.radar.onShake?(); if g.shaken >= 0.5 { hold("revive", after: 0.2) } }
+            if g.me.dead > 0, g.table.ph == .play { for _ in 0..<2 { g.radar.onShake?() }; if g.shaken >= 0.3 { shoot("revive") } }
             if g.table.ph == .lobby, me == "a" {
                 once("lobby") { note("SHOT lobby"); if hasPartner { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { partner = Partner() } } }
                 if !g.others.isEmpty { once("begin") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { note("CHECK joined: \(g.nameOf(1))"); g.begin() } } }
             }
-            if g.table.ph == .count { once("count") { note("SHOT count") } }
+            if g.table.ph == .count { shoot("count") }
             if g.table.ph == .play {
                 once("from") { playFrom = clockMs() + 8000 }
-                if !g.circles.isEmpty { once("circle") { note("SHOT circle") } }
-                if g.me.dead > 0 { once("dead") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { note("SHOT dead") } } } else if g.me.life < 100 { once("hurt") { note("SHOT hurt") } }
+                if !g.circles.isEmpty { shoot("circle", still: true) }
+                if g.me.dead > 0 { shoot("dead", after: 1) } else if g.me.life < 100 { shoot("hurt") }
             }
             if g.table.ph == .end { once("end") {
                 note("SHOT result")
@@ -77,7 +81,7 @@ enum Rehearsal {
     static func step(_ g: Game) {
         guard isOn, g.fighting, playFrom > 0, clockMs() > playFrom, clockMs() - lastTap > (me == "a" ? 900 : 700), !frozen, !g.circles.isEmpty else { return }
         lastTap = clockMs(); g.tap(radius: g.aimRadius(UIScreen.main.bounds.width, UIScreen.main.bounds.height))
-        if let r = g.shots.last?.result { if r == "hit" { hold("hit", after: 0.16) } else if r == "miss" { hold("miss", after: 0.08) } }
+        if let r = g.shots.last?.result { if r == "hit" { shoot("hit", after: 0.16, still: true) } else if r == "miss" { shoot("miss", after: 0.08, still: true) } }
     }
 }
 
