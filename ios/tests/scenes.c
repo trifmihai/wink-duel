@@ -156,7 +156,7 @@ static void scene(int id) {
         int best = -1; double bd = 1e9; for (int i = 0; i < z; i++) { double d = hypot(T[i].x - gx, T[i].y - gy2); if (d < RAD(T[i]) && d < bd && T[i].who != 0) bd = d, best = i; }
         if (best >= 0) { if (T[best].state == 2 && T[best].who > 0) { int w = T[best].who; if (!aim) falseHits++; else if (w == p || ON(w, gx, gy2)) landed++, seenHits += has[p]; else other++; } else if (aim && T[best].crowd) { shots--; seenShots -= has[p]; crowds++; }      /* the app tells the player this one can't count: neither a hit nor a miss */
         else if (aim && waits < 8) { for (int q = 0; q < 8; q++) wait[waits].on[q] = q > 0 && q < n && ON(q, gx, gy2);      /* who really stood there, the same rule as for a direct hit */
-          wait[waits].born = T[best].born, wait[waits].t = t, wait[waits].had = has[p], wait[waits].who = T[best].who, wait[waits++].p = p; } }
+          wait[waits].born = T[best].born, wait[waits].t = t, wait[waits].had = has[p], wait[waits].who = T[best].who < 0 ? T[best].hint : T[best].who, wait[waits++].p = p; } }
         else if (aim && mirror && glass) shots--, seenShots -= has[p];                                          // only one of the two is circled: shooting the other image isn't a miss of the recogniser
       } } next:; }
   }

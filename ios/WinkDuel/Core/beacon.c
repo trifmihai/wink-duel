@@ -388,10 +388,13 @@ int bc_targets(Beacon *b, double t, BCTarget *out) {
     out[at] = (BCTarget){x, y, (float)fmax(k->r, 8), o, how, k->t, k->born, 0};
   }
   // Someone else is right beside them, or was a moment ago: nobody can tell later which of the two a shot at this circle was meant for.
-  for (int i = 0; i < n; i++) { out[i].crowd = 0; int o = out[i].who; if (o < 0 || b->players < 3) continue; double x = (out[i].x - b->w * .5) / b->f, y = -(out[i].y - b->h * .5) / b->f, d[3]; for (int a = 0; a < 3; a++) d[a] = m[6 + a] + m[a] * x + m[3 + a] * y; unit(d);
-    for (int q = 0; q < BC_PLAYERS; q++) { if (q == o || q == b->me || !b->edges[q]) continue; if (b->close[o < q ? o : q][o < q ? q : o]) out[i].crowd = 1;
-      const Pulse *k = &b->pulse[q]; if (k->hits > 1 && t - k->t < 700 && angle(k->d, d) < CROWD + atan2(fmax(k->r, out[i].r), b->f) * 57.3) out[i].crowd = 1;
-      int w = b->owner[q]; if (w >= 0 && b->tr[w].live && t - b->tr[w].last < 700 && angle(b->tr[w].d, d) < CROWD + atan2(fmax(b->tr[w].r, out[i].r), b->f) * 57.3) out[i].crowd = 1; } }
+  // Who else is right there. For a light without a name yet: a shot at it may only ever count for the one player who was just seen there (hint), and for nobody if there were two.
+  for (int i = 0; i < n; i++) { out[i].crowd = 0; out[i].hint = -1; int o = out[i].who, there = 0; if (b->players < 3) continue; double x = (out[i].x - b->w * .5) / b->f, y = -(out[i].y - b->h * .5) / b->f, d[3]; for (int a = 0; a < 3; a++) d[a] = m[6 + a] + m[a] * x + m[3 + a] * y; unit(d);
+    for (int q = 0; q < BC_PLAYERS; q++) { if (q == o || q == b->me || !b->edges[q]) continue; int by = o >= 0 && b->close[o < q ? o : q][o < q ? q : o];
+      const Pulse *k = &b->pulse[q]; if (k->hits > 1 && t - k->t < 700 && angle(k->d, d) < CROWD + atan2(fmax(k->r, out[i].r), b->f) * 57.3) by = 1;
+      int w = b->owner[q]; if (w >= 0 && b->tr[w].live && t - b->tr[w].last < 700 && angle(b->tr[w].d, d) < CROWD + atan2(fmax(b->tr[w].r, out[i].r), b->f) * 57.3) by = 1;
+      if (by) { there++; out[i].hint = q; } }
+    if (o >= 0) { out[i].hint = -1; out[i].crowd = there > 0; } else if (there > 1) { out[i].hint = -1; out[i].crowd = 1; } }
   return n;
 }
 

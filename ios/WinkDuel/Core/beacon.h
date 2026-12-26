@@ -27,7 +27,8 @@
 #define BC_EARLY 1               // a phone that knows its flash is slow switches it that much earlier, so that dark and lit really last equally long
 enum { BC_BIG = 1, BC_STILL = 2, BC_BEFORE = 4, BC_LONG = 8, BC_SOFT = 16 };      // long: a strip of light, such as a flash reflected in a door frame. soft: fades slowly towards its edge, like a flash reflected in a door. A flash itself is burnt out almost to the edge. inside a big bright patch. Dimmer than it was, but still shining. Was already shining a moment ago
 typedef struct { float x, y, r; int big; } BCLight;              // in pixels of the picture. big: the flags above
-typedef struct { float x, y, r; int who, state; double seen, born; int twin;  int crowd; } BCTarget;     // who: player, or -1. state: 0 a light that may be a player, 1 recognised, 2 proven. twin: 1 + the player whose reflection this is, for example in a mirror. who is then -1
+typedef struct { float x, y, r; int who, state; double seen, born; int twin, crowd, hint; } BCTarget;     // crowd: another player is right there as well. hint: no name yet, but this player was just seen there, or -1.
+// who: player, or -1. state: 0 a light that may be a player, 1 recognised, 2 proven. twin: 1 + the player whose reflection this is, for example in a mirror. who is then -1
 typedef struct Beacon Beacon;
 Beacon *bc_new(void);
 void bc_free(Beacon *);

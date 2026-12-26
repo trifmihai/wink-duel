@@ -5,7 +5,7 @@ import Foundation
 /// Joins the camera, the motion sensors and the moments the other phones report, and answers one question: who is where in the picture?
 /// The recognising itself is in Core/beacon.c, which is tested on its own. Safe to use from any queue.
 final class Radar {
-    struct Light { var x: Double, y: Double, r: Double, who: Int, state: Int, born: Double, seen: Double, mirrored = false, crowd = false }
+    struct Light { var x: Double, y: Double, r: Double, who: Int, state: Int, born: Double, seen: Double, mirrored = false, crowd = false, hint = -1 }
     private let b = bc_new()!, lock = NSLock(), motion = CMMotionManager(), queue = OperationQueue()
     private var own = BCOwn(), switched = 0.0, switchedOn = true, newest = 0.0, frames = 0, lights = 0, me = -1, opened = 1.0, least = 1.0
     private var axes: (right: [Double], up: [Double], forward: [Double])?, before: (t: Double, forward: [Double])?, spin = [0.0, 0.0]
@@ -135,7 +135,7 @@ final class Radar {
         locked {
             var out = [BCTarget](repeating: BCTarget(), count: 2 * Int(BC_LIGHTS))
             let n = Int(bc_targets(b, t, &out))
-            return out.prefix(n).map { Light(x: Double($0.x) - 360, y: Double($0.y) - 640, r: Double($0.r), who: $0.twin > 0 ? Int($0.twin) - 1 : Int($0.who), state: Int($0.state), born: $0.born, seen: $0.seen, mirrored: $0.twin > 0, crowd: $0.crowd != 0) }
+            return out.prefix(n).map { Light(x: Double($0.x) - 360, y: Double($0.y) - 640, r: Double($0.r), who: $0.twin > 0 ? Int($0.twin) - 1 : Int($0.who), state: Int($0.state), born: $0.born, seen: $0.seen, mirrored: $0.twin > 0, crowd: $0.crowd != 0, hint: Int($0.hint)) }
         }
     }
     func learned(_ who: Int) -> [Double] { locked { var a = 0.0, c = 0.0, n: Int32 = 0; bc_lag(b, Int32(who), &a, &c, &n); return [a, c, Double(n)] } }

@@ -71,6 +71,7 @@ static void run(const Case *c, double secs, Score *S) {
       else if (!(hide && off < 160)) { S->wrong++; if (T[i].state == 2) S->wrongSure++; if (getenv("WHY")) printf("    %.0f ms: %s circle for %d, %.0f px away, lamp? %.0f,%.0f\n", t, T[i].state == 2 ? "PROVEN" : "early", p, off, T[i].x, T[i].y); } }
     for (int p = 1; p < n && !ghost; p++) if (see[p]) { S->seen++; S->shown += has[p]; if (has[p] && since[p] > 0) { if (S->firsts < 4000) S->first[S->firsts++] = now + 8 - since[p]; since[p] = 0; } }
   }
+  for (int p = 1; p < n && secs < 2; p++) if (since[p] > 0 && secs * 1000 - since[p] > 500 && S->firsts < 4000) S->first[S->firsts++] = 9999;      // never came in a short look
   (void)dead; bc_free(b);
 }
 int main(int argc, char **argv) {
@@ -78,7 +79,10 @@ int main(int argc, char **argv) {
   for (int i = 0; i < (int)(sizeof cases / sizeof *cases); i++) {
     const Case *c = &cases[i]; if (!strstr(c->name, only) || i % parts != part) continue; seed = 77 + i * 1000; for (int j = 0; j < W * H + 4096; j++) back[j] = fmin(235, c->bg + (c->bg > 100 ? 34 : 22) * (R() - .3) + 14 * sin(j / 90.));
     static Score S; memset(&S, 0, sizeof S); int runs = getenv("RUNS") ? atoi(getenv("RUNS")) : 24; for (int r = 0; r < runs; r++) run(c, c->path == 2 ? 12 : 6, &S);
-    double mid = pct(S.first, S.firsts, .5), late = pct(S.first, S.firsts, .95), shown = S.seen ? S.shown / S.seen : 0; int ok = shown >= c->need && late <= c->needFirst && S.wrongSure <= S.frames * .0005 && S.wrong <= S.frames * .01; all++; bad += !ok;
+    // How soon the first circle comes depends on the moment you look, so 24 looks are too few to judge the slowest 5%: many short ones.
+    static Score Q; memset(&Q, 0, sizeof Q); for (int r = 0; r < runs * 10; r++) run(c, 1.1, &Q);
+    const Score *J = S.firsts <= Q.firsts / 10. * 1.05 ? &Q : &S;      // where players come back into view later on, only the long looks show that
+    double mid = pct(J->first, J->firsts, .5), late = pct(J->first, J->firsts, .95), shown = S.seen ? S.shown / S.seen : 0; int ok = shown >= c->need && late <= c->needFirst && S.wrongSure <= S.frames * .0005 && S.wrong <= S.frames * .01; all++; bad += !ok;
     printf("%s %-36s circle after %4.0f ms, 95%% within %4.0f | shown %3.0f%% | wrong early %.2f%%, wrong proven %.2f%%\n", ok ? "PASS" : "FAIL", c->name, mid, late, shown * 100, 100 * (S.wrong - S.wrongSure) / S.frames, 100 * S.wrongSure / S.frames); fflush(stdout);
   }
   printf("%d of %d passed\n", all - bad, all); return bad > 0;
