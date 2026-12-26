@@ -35,7 +35,8 @@ jobs:
         run: ios/rehearse.sh boot shots > boot.txt 2>&1 &
       - name: Prepare
         run: |
-          curl -sSfL -o $RUNNER_TEMP/x.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip && unzip -q $RUNNER_TEMP/x.zip -d $RUNNER_TEMP
+          mkdir -p shots; exec > >(tee shots/prepare.txt) 2>&1
+          curl -sSfL --retry 6 --retry-all-errors --retry-delay 5 -o $RUNNER_TEMP/x.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip && unzip -qo $RUNNER_TEMP/x.zip -d $RUNNER_TEMP
           cd ios && node sounds.js build/sounds && $RUNNER_TEMP/xcodegen/bin/xcodegen
       - name: Build for iPhone
         run: |
