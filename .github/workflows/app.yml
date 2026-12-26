@@ -41,7 +41,7 @@ jobs:
       - name: Build for iPhone
         run: |
           cd ios && set -o pipefail
-          xcodebuild -project WinkDuel.xcodeproj -scheme WinkDuel -configuration Release -sdk iphoneos -derivedDataPath build/dd CURRENT_PROJECT_VERSION=$(cat BUILD) CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | grep -E "error:|warning: .*WinkDuel|BUILD" 
+          xcodebuild -project WinkDuel.xcodeproj -scheme WinkDuel -configuration Release -sdk iphoneos -derivedDataPath build/dd CURRENT_PROJECT_VERSION=$(cat version.txt) CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | grep -E "error:|warning: .*WinkDuel|BUILD" 
           mkdir -p build/Payload && cp -R build/dd/Build/Products/Release-iphoneos/WinkDuel.app build/Payload/
           cd build && zip -qry WinkDuel.ipa Payload && ls -la WinkDuel.ipa && plutil -p Payload/WinkDuel.app/Info.plist && lipo -info Payload/WinkDuel.app/WinkDuel && ls Payload/WinkDuel.app Payload/WinkDuel.app/sounds
       - uses: actions/upload-artifact@v4
