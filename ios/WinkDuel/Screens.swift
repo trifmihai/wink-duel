@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension Color {
-    static let ink = Color(red: 0.945, green: 0.945, blue: 0.953), dim = Color(red: 0.635, green: 0.64, blue: 0.663), hot = Color(red: 1, green: 0.26, blue: 0.27), edge = Color.white.opacity(0.25), life = Color(red: 0.33, green: 0.88, blue: 0.5)
+    static let ink = Color(red: 0.945, green: 0.945, blue: 0.953), dim = Color(red: 0.635, green: 0.64, blue: 0.663), hot = Color(red: 1, green: 0.26, blue: 0.27), edge = Color.white.opacity(0.25), life = Color(red: 0.33, green: 0.88, blue: 0.5), bang = Color(red: 1, green: 0.8, blue: 0.25)
 }
 extension Font { static func mono(_ size: CGFloat, _ weight: String = "Regular") -> Font { .custom("WinkMono-\(weight)", fixedSize: size) } }
 
@@ -133,6 +133,12 @@ struct Play: View {
         ZStack {
             FieldView(game: game).ignoresSafeArea()
             Hud(game: game).allowsHitTesting(false)
+            if game.held, game.fighting {
+                Button { game.useBang() } label: {
+                    Image(systemName: "bolt.fill").font(.system(size: 25, weight: .bold)).foregroundStyle(Color.bang).frame(width: 62, height: 62).background(.black.opacity(0.4), in: Circle()).overlay(Circle().strokeBorder(Color.bang, lineWidth: 2.5)).contentShape(Circle())
+                }.buttonStyle(.plain).opacity(game.ready ? 1 : 0.45).allowsHitTesting(game.ready).accessibilityLabel("Use the flashbang")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.leading, 20).padding(.bottom, 74)
+            }
             if !game.practice, game.table.ph == .lobby { lobby }
             if !game.practice, game.table.ph == .end { result }
             VStack(spacing: 0) {
@@ -239,7 +245,7 @@ struct Hud: View {
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(.top, 12)
             if on, !out {
                 HStack(alignment: .bottom) { life; Spacer(); ammo }.frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 16)
-                if let t = game.tag { Text(t.text).font(.mono(15 * k, "SemiBold")).padding(.horizontal, 8).padding(.vertical, 4).background(t.good ? Color(red: 0.06, green: 0.29, blue: 0.14).opacity(0.8) : Color(red: 0.35, green: 0.06, blue: 0.07).opacity(0.8)).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(t.good ? Color.life.opacity(0.6) : Color.hot.opacity(0.6))).id(t.id).transition(.opacity).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.bottom, 74 + 12 * k) }
+                if let t = game.tag { Text(t.text).font(.mono(15 * k, "SemiBold")).padding(.horizontal, 8).padding(.vertical, 4).background(t.good ? Color(red: 0.06, green: 0.29, blue: 0.14).opacity(0.8) : Color(red: 0.35, green: 0.06, blue: 0.07).opacity(0.8)).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(t.good ? Color.life.opacity(0.6) : Color.hot.opacity(0.6))).id(t.id).transition(.opacity).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.leading, game.held ? 72 : 0).padding(.bottom, 74 + 12 * k) }
             }
             if game.blind, on, !out { Text("FLASHBANG").font(.mono(34 * k, "Bold")).leaning().foregroundStyle(.black).shadow(color: .white, radius: 3) }
             if game.quiet, !game.practice { Text("CONNECTION LOST. RECONNECTING…").font(.mono(15 * k, "Bold")).padding(10).background(.black.opacity(0.75)).foregroundStyle(Color.hot).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 120) }

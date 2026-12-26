@@ -44,6 +44,7 @@ enum Rehearsal {
         g.normalSounds(); try? await Task.sleep(for: .seconds(1))
         note(n > 0 && g.sound.problem.isEmpty && Sounds.load().isEmpty ? "CHECK tried \(n) sounds for \(Sounds.slots.count) moments" : "FAIL sounds: \(n) tried, \(g.sound.problem)")
     }
+    private static var keptFrom = 0.0, bangsBefore = 0
     private static var did = Set<String>(), began = false, lastTap = 0.0, wait = 0.0, tries = 0
     private static func once(_ s: String, _ work: () -> Void) { if did.insert(s).inserted { work() } }
 
@@ -83,8 +84,9 @@ enum Rehearsal {
                 note("NUMBERS " + g.table.stats.enumerated().map { "\($0.offset):" + $0.element.map(String.init).joined(separator: "/") }.joined(separator: " "))
                 note("FLASH " + pattern + ". camera at its darkest \(g.radar.darkest)")
                 note("CHECK \(g.winner). shots \(g.shots.count), landed \(ok). \(g.speed ?? "no circle"). frames \(g.radar.count.frames), sound: \(g.sound.problem.isEmpty ? "ok" : g.sound.problem)")
-                let bangs = g.shots.filter { $0.result == "flashbang" }.count
-                note("CHECK flashbangs: set off \(bangs), blinded by \(g.blinds.count). reloads \(g.me.rel)")
+                let bangs = g.me.bang, taken = g.shots.filter { $0.result == "flashbang" }.count
+                if bangs > taken { note("FAIL \(bangs) flashbangs set off, only \(taken) taken") }
+                note("CHECK flashbangs: taken \(taken), set off \(bangs), blinded by \(g.blinds.count). reloads \(g.me.rel)")
                 note(value("-minutes") == "2" && (bangs == 0 || g.blinds.isEmpty) ? "FAIL no flashbang both ways" : g.speed == nil ? "FAIL no circle" : ok == 0 ? "FAIL no hits" : g.full == 6 && g.me.rel == 0 ? "FAIL no reload" : "PASS")
                 func finish(_ tries: Int) {
                     if let u = g.saved, let s = try? String(contentsOf: u, encoding: .utf8) { try? s.write(toFile: "\(folder)/log-\(me).txt", atomically: true, encoding: .utf8); note("DONE") } else if tries > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { finish(tries - 1) } } else { note("FAIL no log"); note("DONE") }
@@ -98,6 +100,12 @@ enum Rehearsal {
         guard isOn else { return }
         // One picture of everything that can be found or can happen.
         if g.blind { shoot("flashbang", after: 0.15, still: true) } else if g.reloadSky != nil { shoot("reload", still: true) } else if g.bangSky != nil { shoot("find-flashbang", still: true) } else if g.lifeSky != nil { shoot("life", still: true) }
+        // A flashbang that was taken: nothing may happen by itself. After 3 seconds the button is pressed.
+        if g.held {
+            if keptFrom == 0 { keptFrom = clockMs(); bangsBefore = g.me.bang }
+            if g.me.bang != bangsBefore { note("FAIL the flashbang went off by itself") }
+            if g.ready, g.fighting { shoot("have-flashbang", still: true); if !frozen, clockMs() - keptFrom > 3000 { g.useBang(); if !g.held { note("CHECK kept a flashbang \(Int((clockMs() - keptFrom) / 1000)) s, then used it"); keptFrom = 0; if g.me.bang != bangsBefore + 1 { note("FAIL the button didn't set it off") } } } }
+        } else { keptFrom = 0 }
         guard isOn, g.fighting, playFrom > 0, clockMs() > playFrom, clockMs() - lastTap > (me == "a" ? 900 : 700), !frozen, !g.circles.isEmpty else { return }
         lastTap = clockMs(); g.tap(radius: g.aimRadius(UIScreen.main.bounds.width, UIScreen.main.bounds.height))
         if let r = g.shots.last?.result { if r == "hit" { shoot("hit", after: 0.16, still: true) } else if r == "miss" { shoot("miss", after: 0.08, still: true) } }

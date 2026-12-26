@@ -37,6 +37,9 @@ final class Game: ObservableObject {
     @Published var lab = Lab.load() { didSet { if lab != oldValue { Lab.save(lab); chosen() } } }
     @Published var quiet = false                                      // nothing heard from the host for 2 seconds
     @Published var silent = Set<Int>()                                // host: players who can't be heard at the moment
+    @Published private(set) var held = false                          // you have a flashbang, to use whenever you like
+    @Published private(set) var ready = false                         // its button listens: not in the first moment, when you are still tapping to fire
+    private var heldAt = 0.0
     @Published var blind = false                                      // a flashbang went off: you see nothing and can't fire
     @Published var hidden = false                                     // other phones can't find this duel
     @Published var over = ""                                          // why nobody can play again: the others are gone
@@ -178,7 +181,7 @@ final class Game: ObservableObject {
     }
     private func enter() {
         busy = false; message = ""; screen = .game
-        clearSky(); blind = false; bangAt = 0; adrenaline = 0; late = []; met = []; ammo = full; shaken = 0; left = -1; if pick(.voice) > 0 { sound.speak(" ") }; seenAt = clockMs(); hintAt = seenAt; big = ""
+        clearSky(); blind = false; bangAt = 0; drop(); adrenaline = 0; late = []; met = []; ammo = full; shaken = 0; left = -1; if pick(.voice) > 0 { sound.speak(" ") }; seenAt = clockMs(); hintAt = seenAt; big = ""
         UIApplication.shared.isIdleTimerDisabled = true
         radar.start(); sound.start(); haptics.start(); sound.muffle(16000)
         ticker?.invalidate()
@@ -191,7 +194,7 @@ final class Game: ObservableObject {
         torch.stop(); camera.stop(); radar.stop(); haptics.stop(); sound.muffle(16000); sound.stop(); lens.show(nil, 0); lens.crack(0)
         field?.calmDown()
         UIApplication.shared.isIdleTimerDisabled = false
-        busy = false; practice = false; over = ""; quiet = false; hidden = false; silent = []; blind = false; test = nil; table = Table(); me = Player(); others = [:]; say = ""; big = ""; tag = nil; circles = []; glass = []; maybe = nil; target = nil; left = -1; shaken = 0; clearSky()
+        busy = false; practice = false; over = ""; quiet = false; hidden = false; silent = []; blind = false; drop(); test = nil; table = Table(); me = Player(); others = [:]; say = ""; big = ""; tag = nil; circles = []; glass = []; maybe = nil; target = nil; left = -1; shaken = 0; clearSky()
         screen = .home; message = why
     }
     func awake(_ on: Bool) {
@@ -291,7 +294,7 @@ final class Game: ObservableObject {
         if grab {
             e.result = "life pickup"; me.spare += 1
             if practice { gain() } else { me.claimN = seenLife; me.claimMs = (t - lifeSky!.born).rounded(); lifeSky = nil }
-        } else if bang { e.result = "flashbang"; me.spare += 1; explode() } else if let c, c.d < c.r * law.reach {
+        } else if bang { e.result = "flashbang"; me.spare += 1; pocket() } else if let c, c.d < c.r * law.reach {
             let points = on(.middle) && c.d < c.r * 0.35 ? 2 : 1
             e.off = (c.d / c.r * 100).rounded() / 100; e.size = c.light.r.rounded(); e.who = c.light.who
             if practice { e.result = "hit"; landed(1, points); strike(points) } else if (others[c.light.who]?.prot ?? 0) > time { e.result = "protected"; me.spare += 1; if t - protectedAt > 2500 { protectedAt = t; show(theyAre(c.light.who, "They", "").trimmingCharacters(in: .whitespaces) + " just got up: safe for a moment.", 1.2) } } else if c.light.state < 2 {
@@ -341,9 +344,25 @@ final class Game: ObservableObject {
     private func gain() { lens.crack(-1); me.pick += 1; badge(me.life < 100 ? "+\(Game.lifeGain) life" : "Yours. Life already full", true); me.life = min(100, me.life + Game.lifeGain); lifeSky = nil; sound.play("pickup"); haptics.play(.revive, 0.7); publish() }
 
     // ---- the flashbang
-    /// You shot it: everyone else sees white for a moment.
+    /// You shot the circle: the flashbang is yours. Nothing goes off until you press its button. You keep it when you are knocked out.
+    private func pocket() {
+        bangSky = nil; held = true; keepShut()
+        sound.play("pickup"); haptics.play(.reload); badge("Flashbang is yours", true); show("Press the lightning button when you want it.", 2.5)
+    }
+    private func drop() { held = false; ready = false }
+    /// The button waits until your thumb has left that corner for a moment, so that fast tapping never sets it off.
+    func keepShut() { heldAt = clockMs() }
+    /// The button: everyone else sees white for a moment.
+    func useBang() {
+        guard held, ready, fighting else { return }
+        if blind { return haptics.play(.dry, 0.6) }
+        if me.trouble == 1 { haptics.play(.dry); return show("Your flash doesn’t light up, so you can’t use it. Let the phone cool down.", 3) }
+        if !practice, !seats.contains(where: { s in s != slot && others[s].map { $0.dead == 0 && $0.prot <= time } ?? false }) { haptics.play(.dry); return show("Not now: it would hit nobody. You keep it.", 1.8) }
+        drop(); if me.prot > time, pick(.safe) == 3 { me.prot = 0 }
+        explode(); publish()
+    }
     private func explode() {
-        bangSky = nil; bangAt = clockMs() + .random(in: Game.bangEvery); me.bang += 1; rush(0.2)
+        bangAt = clockMs() + .random(in: Game.bangEvery); me.bang += 1; rush(0.2)
         haptics.play(.bang, 0.7)
         if practice { show("In a match, this happens to everyone else.", 3.5); return dazzled() }
         sound.play("flashbang", 0.55); badge("Flashbang", true); show("They can’t see or fire. Go!", law.blind / 1000 + 0.6)
@@ -355,10 +374,11 @@ final class Game: ObservableObject {
         let n = blinds.count; DispatchQueue.main.asyncAfter(deadline: .now() + law.blind / 1000) { if n == self.blinds.count { self.blind = false } }
     }
     private func arm(_ t: Double) {
+        if held { if !ready, t - heldAt > 700 { ready = true }; bangSky = nil; return }          // one at a time
         guard armed else { bangSky = nil; bangAt = 0; return }
         if let s = bangSky { if t - s.born > Game.bangStays { bangSky = nil; bangAt = t + .random(in: Game.bangEvery) / 2 }; return }
         if bangAt == 0 { bangAt = t + .random(in: Game.bangFirst) }
-        if t > bangAt, !blind, ammo > 0 || reloadSky == nil, let d = spot(Game.bangUp, besides: lifeSky) { bangSky = Sky(dir: d, born: t); sound.play("tick", 1.2); show("Flashbang! Shoot it to blind \(seats.count > 2 ? "everyone else" : "them").", 2.5) }
+        if t > bangAt, !blind, ammo > 0 || reloadSky == nil, let d = spot(Game.bangUp, besides: lifeSky) { bangSky = Sky(dir: d, born: t); sound.play("tick", 1.2); show("A flashbang! Shoot it to take it.", 2.5) }
     }
     /// A place in the room, not on top of the other circle.
     private func spot(_ up: Double, besides s: Sky?) -> [Double]? {
@@ -428,7 +448,7 @@ final class Game: ObservableObject {
         me = fresh(); me.rd = table.rd; round = table.rd; quick = []; hurtAt = 0; firedAt = 0; over = ""
         // Joining a match that is already going: hits from before were meant for someone else.
         late4 = table.ph == .play ? Set(0..<4) : []; if table.ph == .play { me.prot = time + Game.safe }
-        radar.reset(players: max(2, table.seats.filter { $0 }.count), me: slot); flashFrom = [:]; met = []; late = []; lens.crack(0); adrenaline = 0; ammo = full; taken = [0, 0, 0, 0]; fed = [:]; clearSky(); bangAt = 0; blind = false; blinds = []; protectedAt = 0
+        radar.reset(players: max(2, table.seats.filter { $0 }.count), me: slot); flashFrom = [:]; met = []; late = []; lens.crack(0); adrenaline = 0; ammo = full; taken = [0, 0, 0, 0]; fed = [:]; clearSky(); bangAt = 0; drop(); blind = false; blinds = []; protectedAt = 0
         seenLife = table.pickN; seenAt = clockMs() + 4000; hintAt = seenAt; waiting = false; sound.muffle(16000)
         camera.start { _ in }                                             // takes over another number of pictures a second, if chosen
         test = law.range ? Accuracy { [weak self] s in self?.show(s, 0) } : nil
@@ -484,9 +504,9 @@ final class Game: ObservableObject {
             if t.pickWho == -2, lifeSky != nil { lifeSky = nil }
             if t.pickWho >= 0, fed["pick"] != t.pickN { fed["pick"] = t.pickN; lifeSky = nil; if t.pickWho == slot { if me.dead == 0 { gain() } } else { show(theyAre(t.pickWho, "They got the life", "got the life")) } }
         }
-        if t.ph == .lobby, before.ph != .lobby { torch.stop(); link?.clearChanges(); me = fresh(); over = ""; big = ""; ammo = full; clearSky(); blind = false; lens.crack(0); sound.muffle(16000); publish() }
+        if t.ph == .lobby, before.ph != .lobby { torch.stop(); link?.clearChanges(); me = fresh(); over = ""; big = ""; ammo = full; clearSky(); drop(); blind = false; lens.crack(0); sound.muffle(16000); publish() }
         if t.ph == .end, before.ph != .end {
-            torch.stop(); link?.clearChanges(); me.dead = 0; clearSky(); blind = false; big = ""; say = ""; sound.muffle(16000)
+            torch.stop(); link?.clearChanges(); me.dead = 0; clearSky(); drop(); blind = false; big = ""; say = ""; sound.muffle(16000)
             guard me.rd == t.rd else { return }                               // you only just came in: this was not your match
             sound.play(t.win == slot || t.win < 0 ? "pickup" : "down"); haptics.play(t.win == slot || t.win < 0 ? .knockout : .hurt); write()
             changes = Lab.words(Lab.shared(t.rules.lab)) + Lab.words(lab.filter { Opt(rawValue: $0.key)?.shared == false })

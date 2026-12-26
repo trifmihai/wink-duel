@@ -62,7 +62,11 @@ final class Field: UIView {
         for l in [rings, eyes, dot, cross, slip, arrow] { l.position = m }
         CATransaction.commit()
     }
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { holding += touches.count; for _ in touches { fire() } }
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        holding += touches.count
+        if game.held, !game.ready, touches.contains(where: { let p = $0.location(in: self); return p.x < 130 && p.y > bounds.height - 200 }) { game.keepShut() }
+        for _ in touches { fire() }
+    }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { holding = max(0, holding - touches.count) }
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { holding = max(0, holding - touches.count) }
     private func fire() { tappedAt = CACurrentMediaTime(); game.tap(radius: game.aimRadius(bounds.width, bounds.height)) }

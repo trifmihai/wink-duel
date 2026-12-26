@@ -41,7 +41,7 @@ enum Opt: String, CaseIterable, Identifiable {
         case .up: return Info(title: "Get up faster by", names: ["Shaking", "Tapping", "Both", "Just wait"], normal: 0)
         case .safe: return Info(title: "Safe after getting up", names: ["No", "2 s", "4 s", "Until you fire"], normal: 1, note: "Until you fire: at most 5 seconds.")
         case .life: return Info(title: "Life circles", names: ["Never", "Sometimes", "Often"], normal: 1)
-        case .bang: return Info(title: "Flashbangs", names: ["Never", "After 2 kills or deaths", "From the start"], normal: 1, note: "Shoot the lightning circle: everyone else’s screen goes white and they can’t fire. It is one single flash, softer when Reduce Motion is on.")
+        case .bang: return Info(title: "Flashbangs", names: ["Never", "After 2 kills or deaths", "From the start"], normal: 1, note: "Shoot the lightning circle to take one. Its button, bottom left, sets it off when you want: everyone else’s screen goes white and they can’t fire. It is one single flash, softer when Reduce Motion is on.")
         case .blind: return Info(title: "A flashbang blinds for", names: ["1 s", "2 s", "3 s"], normal: 0)
         case .heal: return box("Life slowly returns if nobody hits you", false)
         case .prize: return Info(title: "A knockout gives you", names: ["Nothing", "25 life", "Full bullets"], normal: 0)

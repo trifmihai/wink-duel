@@ -40,7 +40,7 @@ Do this in a lit room first. Stand 3 metres apart.
 4. **Shots.** Tap as fast as you like. Hits should sound, shake, and take 25 life each.
 5. **Reload.** After 20 shots, raise the phone. The reload circle is always straight above you, and reloads by itself when you point at it.
 6. **Out.** At 0 life the whole screen turns red for 8 seconds. Shake to get up faster.
-7. **Flashbang.** After 2 knockouts, or after being knocked out twice, look for the yellow lightning circle and shoot it. The other screen turns white for a second and can’t fire.
+7. **Flashbang.** After 2 knockouts, or after being knocked out twice, look for the yellow lightning circle and shoot it. Now you have a flashbang. Nothing happens until you press the lightning button at the bottom left. Then the other screen turns white for a second and can’t fire.
 8. **Finish.** First to 3 knockouts. The result screen shows how fast the circles came, for example "Circle after 0.15 s".
 9. **Send the log.** Both phones: **Share the match log**. It has no pictures and no names.
 
