@@ -13,8 +13,8 @@ Do steps 1 to 3 once on the laptop.
 3. Download `WinkDuel.ipa` with the link above.
 4. Connect the iPhone with a cable. Tap **Trust** on the iPhone.
 5. Open Sideloadly, drag `WinkDuel.ipa` into it, type an Apple account's email and press **Start**. It asks for the password and the code that appears on your iPhone. Apple needs them to sign the app. If you would rather not type your own, make a second free Apple account just for this.
-6. On the iPhone: **Settings, General, VPN & Device Management**, tap your account, then **Trust**.
-7. On the iPhone: **Settings, Privacy & Security, Developer Mode**, turn it on. The iPhone restarts. This switch only appears after step 5.
+6. On the iPhone: **Settings, General, VPN & Device Management**, tap your account, then **Trust**. Tap the Wink Duel icon once.
+7. On the iPhone: **Settings, Privacy & Security**, at the very bottom, turn on **Developer Mode**. The iPhone restarts. The switch only appears after step 5. Apple says it lowers the iPhone's security a little. You can turn it off after playing; the app then won't open until you turn it on again.
 8. Open Wink Duel. Allow the camera, and allow it to find devices on your local network.
 
 Do steps 4 to 8 for the second iPhone too. Both iPhones need iOS 17 or later.
@@ -49,6 +49,6 @@ Then play again at 1 metre, at 8 metres, in the dark, and outside. For sunlight,
 
 Every phone sends the others the exact moment its flash went dark or came back. The camera sees 60 pictures a second. When a light changes at the moment a phone said it changed, that light is that player. There are almost 6 such moments a second, with fewer than 3 flashes a second. Motion sensors keep the circle on the light while you turn.
 
-- `WinkDuel/Core/beacon.c` does the recognising. `tests/beacon.c` draws camera pictures of 30 situations and checks every circle against the truth.
+- `WinkDuel/Core/beacon.c` does the recognising. `tests/beacon.c` draws camera pictures of 33 situations and checks every circle against the truth.
 - After a match, **Share the match log** gives a text file with where bright spots were, how the phone moved and when flashes changed. It has no pictures and no names. `tests/replay.c` runs it through the same code again.
 - `rehearse.sh` lets two simulated iPhones play a whole duel. It runs on GitHub's Mac on every change.

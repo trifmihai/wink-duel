@@ -22,15 +22,18 @@ A real app in `ios/`, not a web page. Free to install from a Windows laptop: see
 
 It recognises a player by the exact moments their flash goes dark and comes back, which the phones tell each other. The web versions stay as they are.
 
-- [x] Red circle about 0.05 to 0.25 seconds after their flash comes into view, 2 to 4 players (30 simulated situations, 27 meet their target)
+- [x] Red circle usually about 0.05 to 0.25 seconds after their flash comes into view, 2 to 4 players (33 simulated situations, 28 meet their target)
+- [x] After a player gets back up, the circle returns within 0.3 seconds (simulated)
 - [x] Shots at a lamp that imitates a flash never count (simulated)
+- [x] Two simulated iPhones find each other and play a full duel (build 10; build 11 played one against a simulated opponent)
+- [x] Installs and opens on a real iPhone
 - [ ] Circle time on real iPhones: the result screen shows it, and the match log can be replayed
-- [ ] Flash, vibration, sound and phone-to-phone connection on real iPhones
+- [ ] Full duel between two real iPhones: flash, vibration, sound, connection
 - [ ] Accuracy at 2, 5 and 10 metres on real iPhones
 
 Misses its target in simulation
-- An opponent sprinting sideways: the circle can trail them during the dark half of a flash.
-- A lamp that blinks like a flash: it can delay the first circle to about 0.6 seconds, and can get a dashed, unproven circle for a moment.
+- Lamps that blink or buzz: they can delay the first circle to about 0.6 seconds, and can get a dashed, unproven circle for a moment.
+- 1 metre and 30 pictures a second: the slowest circles are at or just over the limit (0.26 and 0.30 seconds).
 
 ## Status
 
