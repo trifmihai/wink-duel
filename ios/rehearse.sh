@@ -10,7 +10,7 @@ if [ "$APP" = boot ]; then      # called first, so the phone starts while the ap
   A=$(xcrun simctl create wink-a "$(type 'iPhone (\d+) Pro')" "$RT"); B=$(xcrun simctl create wink-b "$(type 'iPhone SE \((\d)rd generation\)')" "$RT")
   echo "$A $B" > "$OUT/phones"; say "$RT, starting the first phone"; xcrun simctl boot "$A"; say "asked it to start"; exit 0
 fi
-ready(){ on "$1" "$2" || return 1; sim 90 install "$1" "$APP"; sim 20 privacy "$1" grant camera $ID 2>/dev/null; sim 20 privacy "$1" grant motion $ID 2>/dev/null; }
+ready(){ on "$1" "$2" || return 1; sim 240 install "$1" "$APP" || sim 240 install "$1" "$APP" || { say "$2: the app could not be installed"; return 1; }; say "$2 has the app"; sim 60 privacy "$1" grant camera $ID 2>/dev/null; sim 60 privacy "$1" grant motion $ID 2>/dev/null; true; }
 play(){      # play <folder> <seconds> <minutes, 0: first to 3> <phone:role>...: runs the app on each phone, takes the pictures it asks for, and waits for the end
   O="$OUT/$1"; mkdir -p "$O"; T=$(mktemp -d /tmp/wink.XXXX); chmod 777 "$T"; SECS=$2; MIN=$3; PAGE=$4; LAB=$5; shift 5; seen=""; extra=""; [ $# = 1 ] && extra="-partner 1"
   for x in "$@"; do sim 60 terminate "${x%:*}" $ID 2>/dev/null; sim 120 launch "${x%:*}" $ID -rehearse "${x#*:}" -folder "$T" -minutes $MIN -page "$PAGE" ${LAB:+-lab $LAB} $extra $MORE; done

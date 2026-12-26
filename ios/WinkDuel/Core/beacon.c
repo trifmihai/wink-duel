@@ -130,6 +130,8 @@ static void learn(Beacon *b, int o, const Edge *e, const Turn *u) {
   if (n < 3) { b->lag[o][on] = (b->lag[o][on] * n + v) / (n + 1); b->dev[o][on] = 9; } else { double d = v - b->lag[o][on]; b->lag[o][on] += .15 * d; b->dev[o][on] += .1 * (fabs(d) - b->dev[o][on]); }
   b->lags[o][on]++;
 }
+// With three or more players: whether this light's last change was at one of player o's own moments. If not, someone may have walked past, and it could be another player's light by now.
+static int ownTurn(const Beacon *b, const Track *k, int o) { if (!k->turns) return 1; const Turn *u = &k->turn[(k->turns - 1) % TURNS]; for (int j = 0; j < EDGES; j++) { const Edge *e = &b->edge[o][j]; if (e->k >= 0 && e->on == u->on && gap(u, e->t + expect(b, o, e->on)) <= slack(b, o, e->on) + 8) return 1; } return 0; }
 static void judge(Beacon *b, double t) {
   for (int i = 0; i < TRACKS; i++) {
     Track *k = &b->tr[i]; if (!k->live) continue;
@@ -358,7 +360,7 @@ int bc_targets(Beacon *b, double t, BCTarget *out) {
     if (b->me >= 0 && b->owner[b->me] == i) continue;
     for (int o = 0; o < BC_PLAYERS; o++) if (b->owner[o] == i) { int calm = b->strict < 2 && (t - b->unrest > BC_UNREST || !b->strict) && k->blinks == 0; if (k->score[o] < 2.4 && (!calm || k->lost[o] || t - k->shaky < 400 || k->r > 150)) { q.who = b->players > 2 ? -2 : -3; break; }
       if (!k->lit && t - fmax(k->last, k->back) > BC_DARK + 50 + fmax(0, expect(b, o, 1) - expect(b, o, 0))) { q.who = -2; break; }      // their flash should be back by now: they went behind something
-      q.who = o; q.state = k->score[o] >= (b->players > 2 || b->strict == 2 ? 4.4 : calm ? 2.4 : 3.4) ? 2 : 1; for (int p = 0; p < BC_PLAYERS; p++) if (p != o && b->close[o < p ? o : p][o < p ? p : o]) q.state = 1; }
+      q.who = o; q.state = k->score[o] >= (b->players > 2 || b->strict == 2 ? 4.4 : calm ? 2.4 : 3.4) ? 2 : 1; if (b->players > 2 && !ownTurn(b, k, o)) q.state = 1; for (int p = 0; p < BC_PLAYERS; p++) if (p != o && b->close[o < p ? o : p][o < p ? p : o]) q.state = 1; }
     if (q.who == -1) for (int o = 0; o < BC_PLAYERS; o++) if (o != b->me && b->owner[o] >= 0 && b->tr[b->owner[o]].score[o] >= 2.4 && k->score[o] >= 3.4 && k->won[o] > 2 && k->lost[o] * 3 < k->won[o] && k->blinks == 0 && k->strip < .5) { int two = 0; for (int p = 0; p < BC_PLAYERS; p++) if (p != o && k->score[p] > 0) two = 1; if (!two && (k->lit || t - k->last < BC_DARK + 50)) q.twin = 1 + o; }
     if (q.twin) { q.state = 2; out[n++] = q; continue; }
     if (q.who == -2) continue; int held = q.who == -3; if (held) q.who = -1;
@@ -378,7 +380,7 @@ int bc_targets(Beacon *b, double t, BCTarget *out) {
     if (since > (k->r >= 40 ? 60 : 35) || k->hits < (k->keptT > 0 && k->born - k->keptT < 1500 ? 4 : 6) || k->miss || sqrt(dot(k->v, k->v)) * 57.3 > 8 || doubtful(b, k, o, t)) how = 1;
     // A neat light close by knows better where it is, also while they move: take its place. Without one, someone who moves fast isn't where they were at their last change any more.
     double own = atan2(k->r, b->f) * 57.3, near = 1.2 + own * .8; const Track *l = 0; for (int i = 0; i < TRACKS; i++) { const Track *q = &b->tr[i]; double a = angle(q->d, kd); if (!q->live || q->away || t - q->last > BC_DARK + 60 || q->lost[o] > q->won[o] + 1 || a > near) continue; near = a; l = q; }
-    if (!l && b->players > 2) how = 1;
+    if (b->players > 2 && (!l || l->score[o] < 1 || !ownTurn(b, l, o))) how = 1;      // a neat light only vouches for them if it has already changed when they did
     if (l) { double s = fmin(fmax(t - l->last, 0), 250) / 1000 * (l->run < 5 ? l->run / 5. : 1); for (int a = 0; a < 3; a++) kd[a] = l->d[a] + l->v[a] * s; unit(kd); if (!place(b, m, kd, &x, &y)) continue; }
     else if (sqrt(dot(k->v, k->v)) * 57.3 > 10 + own) continue;
     int at = -1; for (int i = 0; i < n; i++) if (out[i].who == o && !out[i].twin) at = i; double wide = atan2(fmax(k->r, at < 0 ? 0 : out[at].r), b->f) * 57.3;
@@ -394,7 +396,7 @@ int bc_targets(Beacon *b, double t, BCTarget *out) {
       const Pulse *k = &b->pulse[q]; if (k->hits > 1 && t - k->t < 700 && angle(k->d, d) < CROWD + atan2(fmax(k->r, out[i].r), b->f) * 57.3) by = 1;
       int w = b->owner[q]; if (w >= 0 && b->tr[w].live && t - b->tr[w].last < 700 && angle(b->tr[w].d, d) < CROWD + atan2(fmax(b->tr[w].r, out[i].r), b->f) * 57.3) by = 1;
       if (by) { there++; out[i].hint = q; } }
-    if (o >= 0) { out[i].hint = -1; out[i].crowd = there > 0; } else if (there > 1) { out[i].hint = -1; out[i].crowd = 1; } }
+    if (o >= 0) { out[i].hint = -1; out[i].crowd = there > 0; if (there && !out[i].twin) out[i].state = 1; } else if (there > 1) { out[i].hint = -1; out[i].crowd = 1; } }
   return n;
 }
 
