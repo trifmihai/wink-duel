@@ -119,7 +119,7 @@ struct Home: View {
             Text("Each phone flashes just under 3 times a second, and several phones together flash more. Don’t play if flashing lights can affect you or anyone near you. Keep the room lights on.")
             Text("Stay at least a metre apart, and don’t stare into a flash up close.")
             Text("Watch your step, and grip the phone when you shake it.")
-        }.lineSpacing(5)
+        }.lineSpacing(5).fixedSize(horizontal: false, vertical: true)
     }
 }
 
