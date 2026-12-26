@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   recognise:
-    runs-on: macos-26
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -19,9 +19,14 @@ jobs:
         run: |
           cd ios/tests && cc -O3 -o /tmp/beacon beacon.c ../WinkDuel/Core/beacon.c -lm
           for i in 0 1 2; do RUNS=4 /tmp/beacon $i/3 > /tmp/part$i & done; wait; cat /tmp/part*
+  # Free Macs are sometimes scarce, so three kinds are asked at once. One success is enough.
   build:
-    runs-on: macos-26
-    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-26-intel, macos-15-intel, macos-26]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Prepare
@@ -36,16 +41,16 @@ jobs:
           cd build && zip -qry WinkDuel.ipa Payload && ls -la WinkDuel.ipa && plutil -p Payload/WinkDuel.app/Info.plist && lipo -info Payload/WinkDuel.app/WinkDuel && ls Payload/WinkDuel.app Payload/WinkDuel.app/sounds
       - uses: actions/upload-artifact@v4
         with:
-          name: WinkDuel
+          name: WinkDuel-${{ matrix.mac }}
           path: ios/build/WinkDuel.ipa
       - name: Build for simulated iPhones
         run: |
           cd ios && set -o pipefail
-          xcodebuild -project WinkDuel.xcodeproj -scheme WinkDuel -configuration Release -sdk iphonesimulator -derivedDataPath build/dd ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD"
+          xcodebuild -project WinkDuel.xcodeproj -scheme WinkDuel -configuration Release -sdk iphonesimulator -derivedDataPath build/dd ARCHS=$(uname -m) CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD"
       - name: Two simulated iPhones play a duel
         run: ios/rehearse.sh ios/build/dd/Build/Products/Release-iphonesimulator/WinkDuel.app shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pictures
+          name: pictures-${{ matrix.mac }}
           path: shots
