@@ -227,7 +227,7 @@ void bc_frame(Beacon *b, double t, const BCLight *L, int n, int w, int h, float 
   }
   for (int j = 0; j < n; j++) if (of[j] < 0 && !(L[j].big & BC_STILL)) {
     int i = 0; while (i < TRACKS && b->tr[i].live) i++; if (i == TRACKS) break;
-    Track *k = &b->tr[i]; memset(k, 0, sizeof *k); k->live = k->lit = k->shots = 1; memcpy(k->d, D[j], 24); k->r = L[j].r; k->born = k->last = k->change = k->from = t; k->fast = k->odd = k->shaky = -1e12; for (int o = 0; o < BC_PLAYERS; o++) k->done[o] = -1;
+    Track *k = &b->tr[i]; memset(k, 0, sizeof *k); k->live = k->lit = k->shots = 1; memcpy(k->d, D[j], 24); k->r = L[j].r; k->born = k->last = k->change = k->from = t; k->born += i * 1e-4; k->fast = k->odd = k->shaky = -1e12; for (int o = 0; o < BC_PLAYERS; o++) k->done[o] = -1;
     // Nothing was here in the last pictures, and we were looking: it has just switched on.
     float x, y; if (gapless && !(L[j].big & BC_BEFORE) && place(b, b->m, D[j], &x, &y) && inside(b, x, y, 30 + L[j].r)) { turned(k, b->last, t, 1, turn < 140 && b->last - b->before < 60, turn < 70); k->turn[0].judged = 1; }      // can prove a player, but a light that merely appears isn't blinking
     for (int o = 0; o < BC_PLAYERS; o++) for (int e = 0; e < EDGES; e++) { const Edge *q = &b->edge[o][e]; if (b->edges[o] && q->k > k->done[o] && q->t + expect(b, o, q->on) + slack(b, o, q->on) < b->last) k->done[o] = q->k; }
@@ -249,6 +249,7 @@ void bc_frame(Beacon *b, double t, const BCLight *L, int n, int w, int h, float 
   for (int o = 0; o < BC_PLAYERS; o++) { int i = b->owner[o]; if (i >= 0 && b->tr[i].lit && b->tr[i].score[o] >= 2.4) { memcpy(b->mem[o].d, b->tr[i].d, 24); b->mem[o].t = t; b->mem[o].r = b->tr[i].r; b->mem[o].ok = 1; } }
 }
 void bc_mine(Beacon *b, int who) { b->me = who; }
+void bc_players(Beacon *b, int n) { b->players = n; }
 double bc_careful(const Beacon *b, double t) { return fmax(0, fmin(20000, b->unrest + 20000 - t)); }
 double bc_glare(Beacon *b, const uint8_t *p, int w, int h, int row) {
   int white = 0, bright = 0, n = 0; for (int y = 4; y < h; y += 8) for (int x = 4; x < w; x += 8) { int v = p[(long)y * row + x]; n++; white += v >= 250; bright += v >= 205; }
@@ -261,7 +262,7 @@ int bc_targets(Beacon *b, double t, BCTarget *out) {
     Track *k = &b->tr[i]; if (!k->live) continue; double p[3], s = fmin(fmax(t - k->last, 0), 250) / 1000 * (k->run < 5 ? k->run / 5. : 1); for (int a = 0; a < 3; a++) p[a] = k->d[a] + k->v[a] * s; unit(p);
     BCTarget q = {0, 0, (float)k->r, -1, 0, k->last, k->born}; if (k->away || !place(b, m, p, &q.x, &q.y) || !inside(b, q.x, q.y, -(float)k->r)) continue;
     if (b->me >= 0 && b->owner[b->me] == i) continue;
-    for (int o = 0; o < BC_PLAYERS; o++) if (b->owner[o] == i) { int calm = b->strict < 2 && (t - b->unrest > 20000 || !b->strict) && k->blinks == 0; if (k->score[o] < 2.4 && (!calm || k->lost[o] || t - k->shaky < 400 || k->r > 150)) { q.who = -3; break; }
+    for (int o = 0; o < BC_PLAYERS; o++) if (b->owner[o] == i) { int calm = b->strict < 2 && (t - b->unrest > 20000 || !b->strict) && k->blinks == 0; if (k->score[o] < 2.4 && (!calm || k->lost[o] || t - k->shaky < 400 || k->r > 150)) { q.who = b->players > 2 ? -2 : -3; break; }
       if (!k->lit && t - fmax(k->last, k->back) > BC_DARK + 50 + fmax(0, expect(b, o, 1) - expect(b, o, 0))) { q.who = -2; break; }      // their flash should be back by now: they went behind something
       q.who = o; q.state = k->score[o] >= (b->players > 2 || b->strict == 2 ? 4.4 : calm ? 2.4 : 3.4) ? 2 : 1; for (int p = 0; p < BC_PLAYERS; p++) if (p != o && b->close[o < p ? o : p][o < p ? p : o]) q.state = 1; }
     if (q.who == -1) for (int o = 0; o < BC_PLAYERS; o++) if (o != b->me && b->owner[o] >= 0 && b->tr[b->owner[o]].score[o] >= 2.4 && k->score[o] >= 3.4 && k->won[o] > 2 && k->lost[o] * 3 < k->won[o] && k->blinks == 0) { int two = 0; for (int p = 0; p < BC_PLAYERS; p++) if (p != o && k->score[p] > 0) two = 1; if (!two && (k->lit || t - k->last < BC_DARK + 50)) q.twin = 1 + o; }
@@ -276,6 +277,7 @@ int bc_targets(Beacon *b, double t, BCTarget *out) {
 // ---------------------------------------------------------------- this phone's own flash
 double bc_brightness(const uint8_t *p, int w, int h, int row) { long sum = 0; int n = 0; for (int y = 8; y < h; y += 16) for (int x = 8; x < w; x += 16) { sum += p[(long)y * row + x]; n++; } return n ? (double)sum / n : 0; }
 void bc_own(BCOwn *o, double t, double v, double sw, int on) {
+  if (o->n && t - o->t[0] < 12) return;                     // at 120 pictures a second every other one is enough, or the 8 kept here would cover too little time
   for (int i = 7; i > 0; i--) { o->t[i] = o->t[i - 1]; o->v[i] = o->v[i - 1]; }
   o->t[0] = t; o->v[0] = v; if (o->n < 8) { o->n++; return; }
   if (t < sw + 100 || o->t[1] >= sw + 100) return;           // look back once, 100 ms after each switch

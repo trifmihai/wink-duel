@@ -15,7 +15,9 @@ final class Torch {
     private let queue = DispatchQueue(label: "torch", qos: .userInteractive)
     private var timer: DispatchSourceTimer?
     private var level = Float(BC_LEVEL), lit = false, darkAt: [Double] = [], litAt: [Double] = [], failed = 0, slot = 0, start = 0.0, next = 0, turn = 0
-    private(set) var took: [Double] = []                    // how long the last switches took, for the log
+    private var took: [Double] = []
+    /// How long the last switches took, for the log.
+    var times: [Double] { queue.sync { took } }
 
     func setLevel(_ v: Float) { queue.async { self.level = v } }
 

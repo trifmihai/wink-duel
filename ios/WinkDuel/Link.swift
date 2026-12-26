@@ -194,7 +194,7 @@ final class Link {
             let best = pings.min { $0.rtt < $1.rtt }!.off
             lock.lock(); off = best; lock.unlock()
         case "w":
-            guard var t = m.table, let s = m.slot, (1...3).contains(s), t.ko.count == 4, t.seats.count == 4, t.at.isFinite, t.stop.isFinite, t.stats.allSatisfy({ $0.isEmpty || $0.count == 3 }) else { return }
+            guard var t = m.table, let s = m.slot, (1...3).contains(s), t.ko.count == 4, t.seats.count == 4, abs(t.at) < 1e12, abs(t.stop) < 1e12, (-1...3).contains(t.win), (-2...3).contains(t.pickWho), t.stats.count <= 4, t.stats.allSatisfy({ $0.isEmpty || $0.count == 3 }) else { return }
             t.rules = t.rules.clean(); slot = s; table = t
             let first = !joined; joined = true
             DispatchQueue.main.async { if first { self.onJoined?() }; self.onTable?(t) }

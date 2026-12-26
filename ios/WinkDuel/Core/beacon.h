@@ -21,6 +21,7 @@ typedef struct Beacon Beacon;
 Beacon *bc_new(void);
 void bc_free(Beacon *);
 #define BC_STRICT 1
+void bc_players(Beacon *, int n);                                   // someone joined or left in the middle of a match
 void bc_strict(Beacon *, int);                                      // how much proof a circle needs: 0 little, so it comes sooner, 1 normal, 2 always two matching changes. Stays set after bc_reset
 void bc_reset(Beacon *, int players);                               // players: how many are in the match, this phone included
 // When player `slot` should change its flash. k counts changes: even is dark, odd is light again.

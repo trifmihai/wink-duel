@@ -137,6 +137,7 @@ struct Play: View {
         }
         .sheet(item: $share) { u in ShareSheet(url: u) }
         .fullScreenCover(isPresented: $lab) { LabView(game: game) { lab = false } }
+        .onChange(of: game.table.ph) { _, p in if p == .count { lab = false; share = nil } }          // nobody misses the start
         .confirmationDialog("Leave the match?", isPresented: $asking, titleVisibility: .visible) {
             Button(host ? "End the match for everyone" : "Leave the match", role: .destructive) { game.leave() }
             Button("Look and feel") { lab = true }

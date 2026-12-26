@@ -80,6 +80,7 @@ final class Radar {
             return opened
         }
     }
+    func players(_ n: Int) { locked { bc_players(b, Int32(n)) } }
     /// 0 circles come quickly, 1 normal, 2 only after more proof.
     func strict(_ v: Int) { locked { guard v != care else { return }; care = v; bc_strict(b, Int32(v)); note("S", clockMs(), [Double(v)]) } }
     /// Every bright spot in the newest picture, from its middle, and for how many more seconds circles need more proof.
