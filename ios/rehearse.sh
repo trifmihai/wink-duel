@@ -12,8 +12,8 @@ if [ "$APP" = boot ]; then      # called first, so the phone starts while the ap
 fi
 ready(){ on "$1" "$2"; sim 90 install "$1" "$APP"; sim 20 privacy "$1" grant camera $ID 2>/dev/null; sim 20 privacy "$1" grant motion $ID 2>/dev/null; }
 play(){      # play <folder> <seconds> <minutes, 0: first to 3> <phone:role>...: runs the app on each phone, takes the pictures it asks for, and waits for the end
-  O="$OUT/$1"; mkdir -p "$O"; T=$(mktemp -d /tmp/wink.XXXX); chmod 777 "$T"; SECS=$2; MIN=$3; shift 3; seen=""; extra=""; [ $# = 1 ] && extra="-partner 1"
-  for x in "$@"; do sim 60 terminate "${x%:*}" $ID 2>/dev/null; sim 120 launch "${x%:*}" $ID -rehearse "${x#*:}" -folder "$T" -minutes $MIN $extra; done
+  O="$OUT/$1"; mkdir -p "$O"; T=$(mktemp -d /tmp/wink.XXXX); chmod 777 "$T"; SECS=$2; MIN=$3; PAGE=$4; LAB=$5; shift 5; seen=""; extra=""; [ $# = 1 ] && extra="-partner 1"
+  for x in "$@"; do sim 60 terminate "${x%:*}" $ID 2>/dev/null; sim 120 launch "${x%:*}" $ID -rehearse "${x#*:}" -folder "$T" -minutes $MIN -page "$PAGE" ${LAB:+-lab $LAB} $extra; done
   sleep 6; sim 20 io "${1%:*}" screenshot "$O/a-home.png" >/dev/null 2>&1; touch "$T/go"; say "$O: go"
   END=$(( $(date +%s) + SECS )); while [ $(date +%s) -lt $END ]; do
     for x in "$@"; do w=${x#*:}; while read -r line; do k="$w $line"; case "$seen" in *"|$k|"*) continue;; esac; seen="$seen|$k|"
@@ -30,10 +30,13 @@ play(){      # play <folder> <seconds> <minutes, 0: first to 3> <phone:role>...:
 read -r A B < "$OUT/phones"
 if [ "$3" = one ]; then
   say "app is ready, waiting for the first phone"; ready "$A" a
-  play one 300 2 "$A:a" && say "one phone, a 2-minute match with a simulated opponent: PASSED" || { say "one phone with a simulated opponent: FAILED"; exit 1; }
+  play one 300 2 Match "" "$A:a"; R=$?; say "one phone, a 2-minute match with a simulated opponent: $([ $R = 0 ] && echo PASSED || echo FAILED)"
+  # Many choices of the Lab at once, to see that they work together.
+  play lab 300 0 Seeing end=3,hits=1,bullets=1,reload=2,middle=1,help=1,life=2,heal=1,prize=2,proof=2,early=1,sun=2,speed=2,smooth=2,eyes=1,hold=1,ring=2,dot=2,view=2,dead=1,text=1,voice=2 "$A:a"; Q=$?; say "one phone with many choices changed: $([ $Q = 0 ] && echo PASSED || echo FAILED)"
+  exit $(( R + Q ))
 else
   say "starting the second phone"; sim 120 boot "$B"; ready "$B" b
-  play small 300 0 "$B:a"; R=$?; say "small phone with a simulated opponent: $([ $R = 0 ] && echo PASSED || echo FAILED)"
-  play two 330 2 "$A:a" "$B:b"; Q=$?; say "two phones: $([ $Q = 0 ] && echo PASSED || echo FAILED)"
+  play small 300 0 "Look and feel" "" "$B:a"; R=$?; say "small phone with a simulated opponent: $([ $R = 0 ] && echo PASSED || echo FAILED)"
+  play two 330 2 Match "" "$A:a" "$B:b"; Q=$?; say "two phones: $([ $Q = 0 ] && echo PASSED || echo FAILED)"
   exit $(( R + Q ))
 fi

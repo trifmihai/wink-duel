@@ -20,6 +20,8 @@ typedef struct { float x, y, r; int who, state; double seen, born; int twin; } B
 typedef struct Beacon Beacon;
 Beacon *bc_new(void);
 void bc_free(Beacon *);
+#define BC_STRICT 1
+void bc_strict(Beacon *, int);                                      // how much proof a circle needs: 0 little, so it comes sooner, 1 normal, 2 always two matching changes. Stays set after bc_reset
 void bc_reset(Beacon *, int players);                               // players: how many are in the match, this phone included
 // When player `slot` should change its flash. k counts changes: even is dark, odd is light again.
 double bc_due(int slot, double start, long k);
@@ -32,6 +34,7 @@ int bc_check(Beacon *, double t, BCLight *, int n, int w, int h, float focal);  
 void bc_frame(Beacon *, double t, const BCLight *, int n, int w, int h, float focal);      // focal in pixels
 void bc_mine(Beacon *, int who);                                    // this phone's own number. Give its own changes to bc_edge too: its light in a mirror is then never an opponent
 double bc_glare(Beacon *, const uint8_t *luma, int w, int h, int row);     // how much darker the camera should be so that windows don't burn out: 1 normal to 0.2
+double bc_careful(const Beacon *, double t);                          // how much longer every circle needs more proof, because something here blinks on its own. In ms
 int bc_targets(Beacon *, double t, BCTarget *out);                 // where every light is at time t, out holds 2 * BC_LIGHTS
 int bc_place(Beacon *, double t, const double dir[3], float *x, float *y);     // where a direction in the room is in the picture, 0 if behind you
 void bc_lag(Beacon *, int who, double *off, double *on, int *n);    // learned delay between a switch and seeing it

@@ -4,12 +4,16 @@ import CoreMedia
 /// The back camera at 60 pictures a second, upright. Every picture is handed on the moment it arrives.
 final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     enum Problem: Error { case denied, missing }
-    static let width = 720, height = 1280
+    static let width = 720, height = 1280, dark = 0.35
     /// On the camera's own queue: the picture, when it was taken (ms on this phone's clock), and the focal length in pixels.
     var onPicture: ((CVPixelBuffer, Double, Double) -> Void)?
     private var bias: Float = Camera.normal, biasAt = 0.0
     private static let normal: Float = -0.7                    // a little darker than normal, so that lights stand out from white walls
     private(set) var device: AVCaptureDevice?
+    /// Facing bright light: 0 darkens itself, 1 never, 2 always dark. See Lab.swift.
+    var sun = 0
+    /// Pictures a second. Used from the next start on.
+    var speed = 60
     private let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "camera", qos: .userInteractive)
     private let control = DispatchQueue(label: "camera.control")
@@ -25,7 +29,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         AVCaptureDevice.requestAccess(for: .video) { ok in
             self.control.async {
                 var answer: Problem? = ok ? .missing : .denied
-                if ok, self.ready || self.prepare() { if !self.session.isRunning { self.session.startRunning() }; answer = nil }
+                if ok, self.ready || self.prepare() { self.pace(); if !self.session.isRunning { self.session.startRunning() }; answer = nil }
                 DispatchQueue.main.async { done(answer) }
             }
         }
@@ -54,22 +58,12 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         output.alwaysDiscardsLateVideoFrames = true
         output.setSampleBufferDelegate(self, queue: queue)
 
-        let formats = device.formats.filter {
-            let size = CMVideoFormatDescriptionGetDimensions($0.formatDescription)
-            return size.width == Self.height && size.height == Self.width && CMFormatDescriptionGetMediaSubType($0.formatDescription) == kind
-        }
-        let fast = formats.filter { $0.videoSupportedFrameRateRanges.contains { $0.maxFrameRate >= 60 } }
-        guard let format = fast.min(by: { top($0) < top($1) }) ?? formats.first, (try? device.lockForConfiguration()) != nil else { return false }
-        device.activeFormat = format
-        let rate = CMTime(value: 1, timescale: CMTimeScale(min(60, top(format))))
-        device.activeVideoMinFrameDuration = rate
-        device.activeVideoMaxFrameDuration = rate
+        guard format(device, 60) != nil, (try? device.lockForConfiguration()) != nil else { return false }
         device.setExposureTargetBias(max(device.minExposureTargetBias, Self.normal)); bias = Self.normal
         if device.isExposureModeSupported(.continuousAutoExposure) { device.exposureMode = .continuousAutoExposure }
         if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
         if device.isSmoothAutoFocusSupported { device.isSmoothAutoFocusEnabled = true }
         device.unlockForConfiguration()
-        focal = 0.5 / tan(Double(format.videoFieldOfView) * .pi / 360)
         if let link = output.connection(with: .video) {
             if link.isVideoRotationAngleSupported(90) { link.videoRotationAngle = 90 }
             if link.isVideoStabilizationSupported { link.preferredVideoStabilizationMode = .off }
@@ -78,8 +72,32 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         ready = true
         return true
     }
+    /// The simplest 1280 x 720 format that is fast enough, or the fastest there is.
+    private func format(_ device: AVCaptureDevice, _ speed: Int) -> AVCaptureDevice.Format? {
+        let all = device.formats.filter {
+            let size = CMVideoFormatDescriptionGetDimensions($0.formatDescription)
+            return size.width == Self.height && size.height == Self.width && CMFormatDescriptionGetMediaSubType($0.formatDescription) == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+        }
+        return all.filter { top($0) >= Double(speed) }.min { top($0) < top($1) } ?? all.max { top($0) < top($1) }
+    }
+    private var paced = 0
+    private func pace() {
+        let want = speed
+        guard want != paced, let device, let f = format(device, max(60, want)), (try? device.lockForConfiguration()) != nil else { return }
+        session.beginConfiguration()
+        device.activeFormat = f
+        let rate = CMTime(value: 1, timescale: CMTimeScale(min(Double(want), top(f))))
+        device.activeVideoMinFrameDuration = rate
+        device.activeVideoMaxFrameDuration = rate
+        device.setExposureTargetBias(max(device.minExposureTargetBias, Self.normal)); bias = Self.normal
+        device.unlockForConfiguration()
+        session.commitConfiguration()
+        focal = 0.5 / tan(Double(f.videoFieldOfView) * .pi / 360)
+        paced = want
+    }
     /// Sunglasses for the camera: 1 normal, 0.5 half the light. In front of a burnt-out window a flash can't be seen at all.
-    func open(_ x: Double) {
+    func open(_ opening: Double) {
+        let x = sun == 1 ? 1 : sun == 2 ? Camera.dark : opening
         let want = Self.normal + Float(log2(max(0.1, min(1, x)))), now = clockMs()
         control.async {
             guard abs(want - self.bias) > 0.2, now - self.biasAt > 60, let device = self.device, (try? device.lockForConfiguration()) != nil else { return }

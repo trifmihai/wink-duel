@@ -4,6 +4,9 @@ import CoreHaptics
 final class Haptics {
     enum Kind { case shot, dry, hit, near, hurt, beat, out, knockout, reload, revive, tick }
     private var engine: CHHapticEngine?
+    /// 0 off, 1 only when it matters, 2 light, 3 full. See Lab.swift.
+    var level = 3
+    private static let matters: Set<Kind> = [.hit, .hurt, .out, .knockout, .reload, .revive]
     private let queue = DispatchQueue(label: "haptics", qos: .userInteractive)
 
     func start() {
@@ -22,6 +25,8 @@ final class Haptics {
 
     /// power: 0 to 1, for sensations that grow, such as your heart.
     func play(_ kind: Kind, _ power: Float = 1) {
+        guard level > 1 || (level == 1 && Self.matters.contains(kind)) else { return }
+        let power = level == 2 ? power * 0.45 : power
         var events: [CHHapticEvent] = []
         func tap(_ at: Double, _ p: Float, _ sharp: Float) {
             events.append(CHHapticEvent(eventType: .hapticTransient, parameters: [.init(parameterID: .hapticIntensity, value: min(1, p * power)), .init(parameterID: .hapticSharpness, value: sharp)], relativeTime: at))

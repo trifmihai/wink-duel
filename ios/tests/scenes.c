@@ -59,7 +59,12 @@ static void scene(int id) {
   double shake = lrnd(.1, 1.2), lagOff = rnd(3, 30), lagOn = rnd(8, 65), jit = rnd(2, 8), speed = rnd(.6, 1.4), fps = R() < .06 ? 30 : 60, lost = R() < .1 ? rnd(0, .1) : 0, clock = rnd(-7, 7);
   // mirror 1: their light twice. 2: also your own flash in the mirror. 3: only their reflection and your own flash.
   double mx = rnd(5, 14) * (R() < .5 ? 1 : -1), my = rnd(-2, 2), ox = rnd(-8, 8), oy = rnd(-4, 6);
-  const double F = 1000, SECS = 4500; Beacon *b = bc_new(); bc_reset(b, n);
+  const double F = 1000, SECS = 4500; Beacon *b = bc_new();
+#ifdef BC_STRICT
+  if (getenv("FPS")) fps = atof(getenv("FPS"));                      // the "Pictures a second" option
+  if (getenv("STRICT")) bc_strict(b, atoi(getenv("STRICT")));      // the "Proof" option in the app
+#endif
+  bc_reset(b, n);
   static double real[4][MAXK], cmd[4][MAXK], arrive[4][MAXK]; int told[4][MAXK]; memset(told, 0, sizeof told); double start = rnd(-1500, -900); int K = (SECS + 1500) / 175 + 6;
   double myOff = rnd(3, 30), myOn = rnd(8, 65);
   for (int p = 0; p < n; p++) for (int k = 0; k < K; k++) { double late = stall && R() < .05 ? rnd(80, 200) : 0; cmd[p][k] = bc_due(p, start, k) + rnd(0, 6) + late;

@@ -9,6 +9,8 @@ final class Radar {
     private let b = bc_new()!, lock = NSLock(), motion = CMMotionManager(), queue = OperationQueue()
     private var own = BCOwn(), switched = 0.0, switchedOn = true, newest = 0.0, frames = 0, lights = 0, me = -1, opened = 1.0, least = 1.0
     private var axes: (right: [Double], up: [Double], forward: [Double])?, before: (t: Double, forward: [Double])?, spin = [0.0, 0.0]
+    private var care = 1
+    private var newestLights: [(x: Double, y: Double, r: Double)] = []
     private var log: [(Character, Double, [Double])] = []
     var onShake: (() -> Void)?
     private var shookAt = 0.0
@@ -16,7 +18,7 @@ final class Radar {
     init() { queue.maxConcurrentOperationCount = 1; queue.qualityOfService = .userInteractive }
     deinit { bc_free(b) }
     private func locked<T>(_ work: () -> T) -> T { lock.lock(); defer { lock.unlock() }; return work() }
-    private func note(_ kind: Character, _ t: Double, _ v: [Double]) { log.append((kind, t, v)); if log.count > 40000 { log.removeFirst(8000) } }
+    private func note(_ kind: Character, _ t: Double, _ v: [Double]) { log.append((kind, t, v)); if log.count > 40000 { let start = ["R", "S"].compactMap { k in log.prefix(8000).last { $0.0 == k } }; log.removeFirst(8000); log.insert(contentsOf: start, at: 0) } }
 
     // ---- which way the phone points
     func start() {
@@ -72,15 +74,23 @@ final class Radar {
             bc_frame(b, t, found, n, w, h, Float(focal))
             if switched > 0 { bc_own(&own, t, bright, switched, switchedOn ? 1 : 0) }
             newest = t; frames += 1; lights = Int(n)
+            newestLights = found.prefix(Int(n)).map { (Double($0.x) - 360, Double($0.y) - 640, Double($0.r)) }
             note("F", t, [focal, bright] + found.prefix(Int(n)).flatMap { [Double($0.x), Double($0.y), Double($0.r), Double($0.big)] })
             opened = bc_glare(b, luma, w, h, row); least = min(least, opened)
             return opened
         }
     }
+    /// 0 circles come quickly, 1 normal, 2 only after more proof.
+    func strict(_ v: Int) { locked { guard v != care else { return }; care = v; bc_strict(b, Int32(v)); note("S", clockMs(), [Double(v)]) } }
+    /// Every bright spot in the newest picture, from its middle, and for how many more seconds circles need more proof.
+    var spots: [(x: Double, y: Double, r: Double)] { locked { newestLights } }
+    var careful: Double { locked { bc_careful(b, newest) / 1000 } }
+    /// Up (1), level (0) or down (-1). nil: no motion sensors.
+    var tilt: Double? { locked { axes?.forward[2] } }
     /// 1 normal, less while the camera is darkened because of bright windows.
     var opening: Double { locked { opened } }
     var darkest: Double { locked { least } }
-    func reset(players: Int, me slot: Int) { locked { me = slot; least = 1; bc_reset(b, Int32(players)); bc_mine(b, Int32(slot)); note("R", clockMs(), [Double(players), Double(slot)]) } }
+    func reset(players: Int, me slot: Int) { locked { me = slot; least = 1; bc_reset(b, Int32(players)); bc_mine(b, Int32(slot)); note("R", clockMs(), [Double(players), Double(slot)]); note("S", clockMs(), [Double(care)]) } }
     func gone(_ who: Int) { locked { bc_gone(b, Int32(who)); note("G", clockMs(), [Double(who)]) } }
     /// Another phone's flash changed at `t` on this phone's clock.
     func changed(_ who: Int, _ k: Int, _ t: Double, _ on: Bool) { locked { bc_edge(b, Int32(who), k, t, on ? 1 : 0); note("E", clockMs(), [Double(who), Double(k), t, on ? 1 : 0]) } }
@@ -110,5 +120,6 @@ final class Radar {
     func learned(_ who: Int) -> [Double] { locked { var a = 0.0, c = 0.0, n: Int32 = 0; bc_lag(b, Int32(who), &a, &c, &n); return [a, c, Double(n)] } }
     /// Everything the recogniser was given: where bright spots were, how the phone was held, when flashes changed. No pictures.
     /// tests/replay.c runs it through the same code again.
-    func recording() -> String { locked { log.map { "\($0.0) " + ([$0.1] + $0.2).map { String(format: "%.4f", $0) }.joined(separator: " ") }.joined(separator: "\n") } }
+    /// Takes a second or so after a long match: not on the main queue.
+    func recording() -> String { let all = locked { log }; return all.map { "\($0.0) " + ([$0.1] + $0.2).map { String(format: "%.4f", $0) }.joined(separator: " ") }.joined(separator: "\n") }
 }

@@ -8,6 +8,8 @@ import SwiftUI
 enum Rehearsal {
     static func value(_ name: String) -> String? { let a = ProcessInfo.processInfo.arguments; return a.firstIndex(of: name).flatMap { $0 + 1 < a.count ? a[$0 + 1] : nil } }
     static let me = value("-rehearse") ?? "", isOn = !me.isEmpty, folder = value("-folder") ?? NSTemporaryDirectory()
+    static var go: Bool { FileManager.default.fileExists(atPath: "\(folder)/go") }
+    static var labShown = false
     static func file(_ who: String) -> String { "\(folder)/flash-\(who)" }
     static func flash(_ on: Bool) { if isOn { changes.append((clockMs(), on)); FileManager.default.createFile(atPath: file(me), contents: Data((on ? "1" : "0").utf8)) } }
     private static var changes: [(t: Double, on: Bool)] = []
@@ -42,11 +44,14 @@ enum Rehearsal {
         guard isOn, !began else { return }
         began = true; flash(false); note("READY")
         g.name = me == "a" ? "Host" : "Guest"
-        g.rules.minutes = Int(value("-minutes") ?? "") ?? 0
+        // "-lab hits=1,view=2" tries the choices of the Lab.
+        var picks = Int(value("-minutes") ?? "") == 2 ? ["end": 4] : [:]
+        for p in (value("-lab") ?? "").split(separator: ",") { let q = p.split(separator: "="); if q.count == 2, let n = Int(q[1]) { picks[String(q[0])] = n } }
+        g.lab = Lab.clean(picks); note("LAB " + (Lab.words(g.lab).joined(separator: ". ")))
         var searching = 0
         Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
             if g.screen != .game, !g.message.isEmpty { once("m" + g.message) { note("SAYS " + g.message) } }
-            if FileManager.default.fileExists(atPath: "\(folder)/go"), g.screen == .home, !did.contains("in") {
+            if go, g.screen == .home, !did.contains("in") {
                 if me == "a" { once("in") { g.start(host: true) } } else { g.screen = .seek; finder.start() }
             }
             if g.screen == .seek, !g.busy {
@@ -71,9 +76,11 @@ enum Rehearsal {
                 note("NUMBERS " + g.table.stats.enumerated().map { "\($0.offset):" + $0.element.map(String.init).joined(separator: "/") }.joined(separator: " "))
                 note("FLASH " + pattern + ". camera at its darkest \(g.radar.darkest)")
                 note("CHECK \(g.winner). shots \(g.shots.count), landed \(ok). \(g.speed ?? "no circle"). frames \(g.radar.count.frames), sound: \(g.sound.problem.isEmpty ? "ok" : g.sound.problem)")
-                note(g.quick.isEmpty || ok == 0 ? "FAIL no hits" : "PASS")
-                if let u = g.log(), let s = try? String(contentsOf: u, encoding: .utf8) { try? s.write(toFile: "\(folder)/log-\(me).txt", atomically: true, encoding: .utf8) }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { note("DONE") }
+                note(!did.contains("shot circle") ? "FAIL no circle" : ok == 0 ? "FAIL no hits" : "PASS")
+                func finish(_ tries: Int) {
+                    if let u = g.saved, let s = try? String(contentsOf: u, encoding: .utf8) { try? s.write(toFile: "\(folder)/log-\(me).txt", atomically: true, encoding: .utf8); note("DONE") } else if tries > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { finish(tries - 1) } } else { note("FAIL no log"); note("DONE") }
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { finish(20) }
             } }
         }
     }
@@ -90,7 +97,7 @@ final class Partner {
     private let link = Link(host: false)
     private var p = Player(), table = Table(), host = Player(), taken = 0, k = 0, flashing = false, told = false, firedAt = 0.0, timer: Timer?
     init() {
-        p.name = "Guest"
+        p.name = "Guest"; p.id = 7
         link.onTable = { [weak self] t in self?.on(t) }
         link.onPlayer = { [weak self] s, h in if s == 0 { self?.felt(h) } }
         link.onEnd = { Rehearsal.note("PARTNER " + $0) }
@@ -99,7 +106,7 @@ final class Partner {
     }
     private func on(_ t: Table) {
         table = t
-        if t.ph == .count || t.ph == .play, p.rd != t.rd { p = Player(); p.name = "Guest"; p.rd = t.rd; taken = 0; light(true); link.tell(p) }
+        if t.ph == .count || t.ph == .play, p.rd != t.rd { p = Player(); p.name = "Guest"; p.id = 7; p.rd = t.rd; taken = 0; light(true); link.tell(p) }
         if t.ph == .end || t.ph == .lobby, flashing { light(false) }
         if t.ph == .end, !told { told = true; Rehearsal.note("NUMBERS " + t.stats.enumerated().map { "\($0.offset):" + $0.element.map(String.init).joined(separator: "/") }.joined(separator: " ")); Rehearsal.note(t.stats[link.slot] == [t.ko[link.slot], p.hit, p.miss] ? "PARTNER counted the same itself" : "FAIL partner counted \(p.hit) hits and \(p.miss) misses itself") }
     }
@@ -114,8 +121,8 @@ final class Partner {
         while taken < h.dmg[link.slot] {
             taken += 1
             guard p.dead == 0, link.time > p.prot else { continue }
-            p.life -= Game.damage; p.got += 1
-            if p.life <= 0 { p.life = 0; p.kod[0] += 1; p.dead = link.time + Game.out; light(false) }
+            p.life -= table.rules.damage; p.got += 1
+            if p.life <= 0 { p.life = 0; p.kod[0] += 1; p.dead = link.time + table.rules.out; light(false) }
             link.tell(p)
         }
     }
@@ -123,7 +130,7 @@ final class Partner {
         let now = link.time
         if flashing, now >= bc_due(Int32(link.slot), 0, k) { let on = k % 2 == 1; Rehearsal.partnerLit = on; link.changed(k, clockMs(), on, nil); k += 1 }
         guard table.ph == .play else { return }
-        if p.dead > 0, now > p.dead { p.dead = 0; p.life = 100; p.prot = now + Game.safe; light(true); link.tell(p) }
+        if p.dead > 0, now > p.dead { p.dead = 0; p.life = 100; p.prot = now + table.rules.safe; light(true); link.tell(p) }
         if Rehearsal.playFrom > 0, clockMs() > Rehearsal.playFrom, p.dead == 0, host.dead == 0, now > host.prot, now - firedAt > 1600, table.stop == 0 || now < table.stop { firedAt = now; p.shot += 1; if p.shot % 4 != 0 { p.hit += 1; p.dmg[0] += 1 } else { p.near[0] += 1 }; link.tell(p) }
     }
 }

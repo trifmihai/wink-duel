@@ -6,13 +6,15 @@ final class Torch {
     var device: AVCaptureDevice?
     /// On the torch's own queue: change number, when it was done (ms on this phone's clock), and whether the light is now on.
     var onChange: ((Int, Double, Bool) -> Void)?
+    /// true: the flash refuses to light up, for example because the phone is too hot. false: it works again.
+    var onTrouble: ((Bool) -> Void)?
     /// This phone's clock + offset() = the host's clock.
     var offset: () -> Double = { 0 }
     /// How long this phone's flash takes to really go dark and to really light up, once that is known. It is switched that much earlier.
     var lag: () -> (off: Double, on: Double)? = { nil }
     private let queue = DispatchQueue(label: "torch", qos: .userInteractive)
     private var timer: DispatchSourceTimer?
-    private var level = Float(BC_LEVEL), lit = false, darkAt: [Double] = [], litAt: [Double] = [], slot = 0, start = 0.0, next = 0, turn = 0
+    private var level = Float(BC_LEVEL), lit = false, darkAt: [Double] = [], litAt: [Double] = [], failed = 0, slot = 0, start = 0.0, next = 0, turn = 0
     private(set) var took: [Double] = []                    // how long the last switches took, for the log
 
     func setLevel(_ v: Float) { queue.async { self.level = v } }
@@ -21,6 +23,7 @@ final class Torch {
     func run(slot: Int, start: Double) {
         queue.async {
             self.turn += 1; self.slot = slot; self.start = start
+            if self.failed >= 3 { self.onTrouble?(false) }; self.failed = 0          // try again from the start
             let rest = self.lit ? 0 : self.rest(self.litAt), mine = self.turn
             if rest > 0 { self.queue.asyncAfter(deadline: .now() + rest) { if self.turn == mine { self.run(slot: slot, start: start) } }; return }
             var up = 0.0
@@ -63,9 +66,10 @@ final class Torch {
         if apply(on) {
             let done = clockMs()
             if on { litAt.append(done / 1000) } else { darkAt.append(done / 1000) }
+            if on { if failed >= 3 { onTrouble?(false) }; failed = 0 }
             lit = on; took.append(done - now * 1000); if took.count > 60 { took.removeFirst() }
             onChange?(next, done, on)
-        }
+        } else if on { failed += 1; if failed == 3 { onTrouble?(true) } }
         next += 1
         // After a hold-up, skip whole flashes rather than rushing them. The light always comes back.
         if next % 2 == 0 { while when(next) < clockMs() - 40 { next += 2 } }

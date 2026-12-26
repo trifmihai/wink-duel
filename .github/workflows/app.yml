@@ -56,7 +56,7 @@ jobs:
           cd ios && set -o pipefail
           xcodebuild -project WinkDuel.xcodeproj -scheme WinkDuel -configuration Release -sdk iphonesimulator -derivedDataPath build/dd ARCHS=$(uname -m) CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD"
       - name: One simulated iPhone plays a duel against a simulated opponent
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: ios/rehearse.sh ios/build/dd/Build/Products/Release-iphonesimulator/WinkDuel.app shots one
       - name: Keep its pictures
         if: always() && !cancelled()

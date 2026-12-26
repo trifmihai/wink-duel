@@ -6,7 +6,7 @@ final class Lens: NSObject, MTKViewDelegate {
     /// How much of each effect, mostly 0 to 1. move, turn and size push the whole picture around.
     struct Look {
         var expo: Float = 1, dead: Float = 0, glow: Float = 0, haze: Float = 0, low: Float = 0, fall: Float = 0, beat: Float = 0, punch: Float = 0, daze: Float = 0, crack: Float = 0
-        var smear = SIMD2<Float>(), sway = SIMD2<Float>(), move = SIMD2<Float>(), turn: Float = 0, size: Float = 1
+        var smear = SIMD2<Float>(), sway = SIMD2<Float>(), move = SIMD2<Float>(), turn: Float = 0, size: Float = 1, clear: Float = 0          // clear: 0 bodycam, 1 the plain camera
     }
     static let bulge = 0.34, zoom = 1.27             // how much straight lines bend, and how much the middle is magnified
     let view: MTKView
@@ -19,7 +19,7 @@ final class Lens: NSObject, MTKViewDelegate {
     private struct Values {
         var fit = SIMD2<Float>(), smear = SIMD2<Float>(), size = SIMD2<Float>(), move = SIMD2<Float>(), half = SIMD2<Float>(), sway = SIMD2<Float>()
         var asp: Float = 1, t: Float = 0, expo: Float = 1, dead: Float = 0, glow: Float = 0, haze: Float = 0, low: Float = 0, fall: Float = 0
-        var beat: Float = 0, punch: Float = 0, daze: Float = 0, crack: Float = 0, turn: Float = 0, zoom: Float = 1
+        var beat: Float = 0, punch: Float = 0, daze: Float = 0, crack: Float = 0, turn: Float = 0, zoom: Float = 1, clear: Float = 0
     }
 
     override init() {
@@ -130,6 +130,7 @@ final class Lens: NSObject, MTKViewDelegate {
         v.half = [w / 2, h / 2]
         (v.expo, v.dead, v.glow, v.haze, v.low, v.fall) = (look.expo, look.dead, look.glow, look.haze, look.low, look.fall)
         (v.beat, v.punch, v.daze, v.crack, v.turn, v.zoom) = (look.beat, look.punch, look.daze, look.crack, look.turn, max(0.2, look.size))
+        v.clear = look.clear
         (v.smear, v.sway, v.move) = (look.smear, look.sway, look.move)
         e.setRenderPipelineState(pipeline)
         e.setFragmentBytes(&v, length: MemoryLayout<Values>.stride, index: 0)
@@ -159,7 +160,7 @@ final class Lens: NSObject, MTKViewDelegate {
 
     """
     private static let source = """
-    struct Values { float2 fit, smear, size, move, half_, sway; float asp, t, expo, dead, glow, haze, low, fall, beat, punch, daze, crack, turn, zoom; };
+    struct Values { float2 fit, smear, size, move, half_, sway; float asp, t, expo, dead, glow, haze, low, fall, beat, punch, daze, crack, turn, zoom, clear; };
     struct Cam { texture2d<float> y, c; float2 fit;
       float3 at(float2 p) { constexpr sampler s(filter::linear, address::clamp_to_edge); float2 u = float2(.5 + p.x * fit.x, .5 - p.y * fit.y);
         float l = y.sample(s, u).r; float2 q = c.sample(s, u).rg - .5; return saturate(float3(l + 1.5748 * q.y, l - .1873 * q.x - .4681 * q.y, l + 1.8556 * q.x)); } };
@@ -185,14 +186,14 @@ final class Lens: NSObject, MTKViewDelegate {
       float l = dot(c, float3(.3, .59, .11));
       c = mix(float3(l), c, .46 - .4 * u.dead);
       c = min(c * 1.16, 1.); c = c * c * (3. - 2. * c) * .85 + c * .15;
-      c += float3(-.012, .002, .02) * (1. - l) + float3(.022, .012, -.014) * l; c = mix(c, float3(l * 1.05 + .05, l * .42, l * .27), u.low * .62);
+      c += float3(-.012, .002, .02) * (1. - l) + float3(.022, .012, -.014) * l; c = mix(c, min(cam.at(q) * u.expo * 1.18, 1.), u.clear); c = mix(c, float3(l * 1.05 + .05, l * .42, l * .27), u.low * .62);
       c = c * (1. - k.g * .7 * u.crack) + k.r * u.crack * (.1 + .5 * l);                                         // cracks catch the light
       c = max(c, float3(.018, .022, .026));
-      float f = noise(p * 2.3 + float2(u.t * .13, -u.t * .35), .017); c = mix(c, float3(.52, .5, .47), u.haze * (.25 + .5 * f) * smoothstep(1.3, -.9, p.y) * .55);
+      float f = noise(p * 2.3 + float2(u.t * .13, -u.t * .35), .017); c = mix(c, float3(.52, .5, .47), u.haze * (1. - u.clear) * (.25 + .5 * f) * smoothstep(1.3, -.9, p.y) * .55);
       float m = length((p - float2(.1, -.95)) * float2(1., .8)); c += float3(1., .66, .3) * u.glow * exp(-m * m * 3.2);
-      float g = rnd(in.at.xy * .0131 + fract(u.t * 7.13)) - .5; c += g * (.045 + .045 * (1. - l));
-      c *= 1. - .5 * smoothstep(.34, 1.2, r) - (u.low * .25 + u.beat * .34) * smoothstep(.2, 1., r);
-      c *= smoothstep(float3(1.2, 1.165, 1.15), float3(1.11, 1.055, 1.045), float3(m0)) * (1. - .4 * u.dead);
+      float g = rnd(in.at.xy * .0131 + fract(u.t * 7.13)) - .5; c += g * (.045 + .045 * (1. - l)) * (1. - u.clear);
+      c *= 1. - .5 * (1. - u.clear) * smoothstep(.34, 1.2, r) - (u.low * .25 + u.beat * .34) * smoothstep(.2, 1., r);
+      c *= max(float3(u.clear), smoothstep(float3(1.2, 1.165, 1.15), float3(1.11, 1.055, 1.045), float3(m0))) * (1. - .4 * u.dead);
       return float4(c, 1.);
     }
     """
