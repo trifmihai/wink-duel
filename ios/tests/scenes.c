@@ -84,7 +84,7 @@ static void scene(int id) {
 #endif
   double az[4], el[4]; for (int p = 1; p < n; p++) az[p] = (p - n / 2.0) * 9 + rnd(-2, 2), el[p] = rnd(-3, 3);
   double ph = rnd(0, 6), t = rnd(0, 16), pose = -200, gy = 0, since[4] = {0}, first = -1, gain = 1, goal = 1, all[64]; int alls = 0, seen0 = 0;
-  int farOff = 0, seenShots = 0, seenHits = 0; int red = 0, white = 0, sure = 0, frames = 0, wrongFrames = 0, shots = 0, landed = 0, other = 0, tries = 0, falseHits = 0; double inView = 0, shown = 0, nextShot = rnd(700, 1100); struct { double born, t; int p, had, who; } wait[8]; int waits = 0; char why[160] = "";
+  int farOff = 0, seenShots = 0, seenHits = 0; int red = 0, white = 0, sure = 0, frames = 0, wrongFrames = 0, shots = 0, landed = 0, other = 0, tries = 0, falseHits = 0; double inView = 0, shown = 0, nextShot = rnd(700, 1100); struct { double born, t; int p, had, who, on[8]; } wait[8]; int waits = 0, crowds = 0; char why[160] = "";
   while (t < SECS) {
     t += 1000 / fps; if (R() < lost) continue;
 #define YAW(q) (path == 1 ? 24 * sin((q) / 1000 * 4.6 * speed + ph) : path == 2 ? 60 * pow(sin((q) / 1000 * 1.1 * speed + ph), 2) : path == 3 ? 9 * sin((q) / 1000 * 2 * speed + ph) : 0) + shake * (sin((q) / 160 + ph) + .5 * sin((q) / 61))
@@ -147,12 +147,14 @@ static void scene(int id) {
     for (int p = 1; p < n && !alone; p++) if (see[p]) { inView++; shown += has[p]; if (has[p] && since[p] > 0) { double v = now + 8 - since[p]; if (alls < 64) all[alls++] = v; if (first < 0) first = v; since[p] = -1; } }
     // Shots: at an opponent with a hand that isn't perfectly steady, or on purpose beside them. Unproven circles are decided by the next change.
 #define RAD(T) fmax(BC_AIM * W, fmin(W * .28, (T).r * 1.7))
-    for (int i = 0; i < waits; i++) { int done = t - wait[i].t > 1300; for (int j = 0; j < z; j++) if (T[j].born == wait[i].born && T[j].state == 2 && T[j].who > 0) { done = 1; if (SAME && wait[i].who > 0 && wait[i].who != T[j].who) continue; if (T[j].who == wait[i].p) landed++, seenHits += wait[i].had; else other++; } if (done) wait[i--] = wait[--waits]; }
+    for (int i = 0; i < waits; i++) { int done = t - wait[i].t > 1300; for (int j = 0; j < z; j++) if (T[j].born == wait[i].born && T[j].state == 2 && T[j].who > 0) { done = 1; if (SAME && wait[i].who > 0 && wait[i].who != T[j].who) continue; if (T[j].who == wait[i].p || (T[j].who < 8 && wait[i].on[T[j].who])) landed++, seenHits += wait[i].had; else other++; } if (done) wait[i--] = wait[--waits]; }
     if (t > nextShot && !alone) { nextShot = t + rnd(180, 420); int p = 1 + (int)(R() * (n - 1)); if (see[p] && (since[p] < 0 || t - since[p] > 300)) {
       int glass = mirror == 3 || (mirror && R() < .15), aim = R() < .7; double gx = glass ? ux[p] : tx[p], gy2 = glass ? uy[p] : ty[p]; if (IN(gx, gy2)) {
         if (aim) { gx += gauss() * 13; gy2 += gauss() * 13; shots++; seenShots += has[p]; } else { double a = rnd(0, 6.283), d = fmax(BC_AIM * W, rr * 1.7) + rnd(40, 200); gx += cos(a) * d; gy2 += sin(a) * d; int close = 0; for (int o = 1; o < n; o++) if (ON(o, gx, gy2) || hypot(gx - tx[o], gy2 - ty[o]) < BC_AIM * W + 36 || (mirror && hypot(gx - ux[o], gy2 - uy[o]) < BC_AIM * W + 36)) close = 1; if (close) goto next; tries++; }
         int best = -1; double bd = 1e9; for (int i = 0; i < z; i++) { double d = hypot(T[i].x - gx, T[i].y - gy2); if (d < RAD(T[i]) && d < bd && T[i].who != 0) bd = d, best = i; }
-        if (best >= 0) { if (T[best].state == 2 && T[best].who > 0) { int w = T[best].who; if (!aim) falseHits++; else if (w == p || ON(w, gx, gy2)) landed++, seenHits += has[p]; else other++; } else if (aim && waits < 8) wait[waits].born = T[best].born, wait[waits].t = t, wait[waits].had = has[p], wait[waits].who = T[best].who, wait[waits++].p = p; }
+        if (best >= 0) { if (T[best].state == 2 && T[best].who > 0) { int w = T[best].who; if (!aim) falseHits++; else if (w == p || ON(w, gx, gy2)) landed++, seenHits += has[p]; else other++; } else if (aim && T[best].crowd) { shots--; seenShots -= has[p]; crowds++; }      /* the app tells the player this one can't count: neither a hit nor a miss */
+        else if (aim && waits < 8) { for (int q = 0; q < 8; q++) wait[waits].on[q] = q > 0 && q < n && ON(q, gx, gy2);      /* who really stood there, the same rule as for a direct hit */
+          wait[waits].born = T[best].born, wait[waits].t = t, wait[waits].had = has[p], wait[waits].who = T[best].who, wait[waits++].p = p; } }
         else if (aim && mirror && glass) shots--, seenShots -= has[p];                                          // only one of the two is circled: shooting the other image isn't a miss of the recogniser
       } } next:; }
   }

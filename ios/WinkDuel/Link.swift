@@ -60,11 +60,12 @@ struct Table: Codable, Equatable {
     var stats: [[Int]] = [], titles: [String] = []
 }
 /// One change of a flash: number, moment on the host's clock, light on.
-struct Change: Codable { var k: Int, t: Double, on: Bool }
+/// p 1: announced, it hasn't happened yet.
+struct Change: Codable { var k: Int, t: Double, on: Bool, p: Int? = nil }
 private struct Message: Codable {
     var v = Message.version, k = "", id: String? = nil, slot: Int? = nil, t: Double? = nil, h: Double? = nil
     var player: Player? = nil, table: Table? = nil, changes: [Change]? = nil, delay: [Double]? = nil
-    static let version = 4
+    static let version = 5
 }
 private struct Version: Decodable { var v: Int }
 
@@ -92,7 +93,7 @@ final class Link {
     private struct Guest { var slot: Int, line: NWConnection, heard: Double }
     private var guests: [String: Guest] = [:]
     private var door: NWEndpoint?, line: NWConnection?, heard = clockMs(), dialled = 0.0, joined = false
-    private var mine = Player(), table: Table?, others: [Int: Player] = [:], recent: [Change] = [], delay: [Double] = []
+    private var mine = Player(), table: Table?, others: [Int: Player] = [:], recent: [Change] = [], coming: [Change] = [], delay: [Double] = []
     private var ranAt = clockMs(), wasQuiet = false, wasSilent = Set<Int>(), scout: NWBrowser?
     /// Marks this phone in the list of duels, so that a duel it closed a moment ago isn't shown next to its new one. Says nothing about who you are.
     private static let mark: String = { let d = UserDefaults.standard; if let m = d.string(forKey: "mark") { return m }; let m = String(UUID().uuidString.prefix(6)); d.set(m, forKey: "mark"); return m }()
@@ -102,7 +103,10 @@ final class Link {
     #else
     private let deaf = false
     #endif
-    private var reopened = 0.0
+    private var reopened = 0.0, port: NWEndpoint.Port?
+    /// Is this phone's Wi-Fi on and connected? Watched only to be able to say what is wrong.
+    private(set) var wifi = true
+    private let watch = NWPathMonitor(requiredInterfaceType: .wifi)
     private static let patience = 25000.0
     private var pings: [(rtt: Double, off: Double)] = []
     private let lock = NSLock()
@@ -132,7 +136,8 @@ final class Link {
         #if targetEnvironment(simulator)
         let made = try? NWListener(using: Self.ways, on: 45871)
         #else
-        let made = try? NWListener(using: Self.ways)
+        // Opened again: behind the same door as before, so that the way the others remember still leads here.
+        let made = port.flatMap { try? NWListener(using: Self.ways, on: $0) } ?? (try? NWListener(using: Self.ways))
         #endif
         guard let l = made else { DispatchQueue.main.async { self.onEnd?("This phone couldn't open a duel. Turn Wi-Fi on and try again.") }; return }
         l.service = NWListener.Service(name: "\(name)~\(Self.mark)~\(opened)", type: Self.service)
@@ -141,7 +146,8 @@ final class Link {
         l.newConnectionHandler = { [weak self] c in guard let self else { return }; c.start(queue: self.queue); self.hear(c) }
         l.stateUpdateHandler = { [weak self, weak l] s in
             guard let self, self.listener === l else { return }
-            if case .failed = s { l?.cancel(); self.queue.asyncAfter(deadline: .now() + 0.5) { self.listen() } }
+            if case .ready = s { self.port = l?.port }
+            if case .failed = s { self.port = nil; l?.cancel(); self.queue.asyncAfter(deadline: .now() + 0.5) { self.listen() } }
         }
         l.start(queue: queue); listener = l
     }
@@ -154,6 +160,12 @@ final class Link {
         line?.cancel(); dialled = clockMs()
         let c = NWConnection(to: door, using: Self.ways)
         line = c
+        // The phone found a better way, or this one stopped working: use the new one at once instead of waiting for silence.
+        c.betterPathUpdateHandler = { [weak self, weak c] better in guard let self, better, self.line === c, clockMs() - self.heard > 400 else { return }; self.dial() }
+        c.viabilityUpdateHandler = { [weak self, weak c] ok in
+            guard !ok else { return }
+            self?.queue.asyncAfter(deadline: .now() + 0.4) { guard let self, self.line === c, clockMs() - self.heard > 700, clockMs() - self.dialled > 700 else { return }; self.dial() }
+        }
         c.start(queue: queue); hear(c)
         for i in 0..<10 { queue.asyncAfter(deadline: .now() + Double(i) * 0.09) { if self.line === c { self.ping() } } }
     }
@@ -249,17 +261,19 @@ final class Link {
     func changed(_ k: Int, _ t: Double, _ on: Bool, _ own: (off: Double, on: Double)?) {
         let shared = t + offset
         queue.async {
-            self.recent = self.recent.suffix(5) + [Change(k: k, t: shared, on: on)]
+            self.recent = self.recent.suffix(2) + [Change(k: k, t: shared, on: on)]
             self.delay = own.map { [$0.off, $0.on] } ?? []
             self.sendChanges()
         }
     }
+    /// What this phone's flash will do next. Goes out with the next change.
+    func planned(_ all: [(k: Int, t: Double, on: Bool)]) { let o = offset; queue.async { self.coming = all.prefix(5).map { Change(k: $0.k, t: $0.t + o, on: $0.on, p: 1) } } }
     private func sendChanges() {
         guard !recent.isEmpty else { return }
-        let m = Message(k: "e", id: host ? nil : me, slot: slot, changes: recent, delay: delay)
+        let m = Message(k: "e", id: host ? nil : me, slot: slot, changes: recent + coming, delay: delay)
         host ? tellAll(m) : send(m, line)
     }
-    func clearChanges() { queue.async { self.recent = [] } }
+    func clearChanges() { queue.async { self.recent = []; self.coming = [] } }
     func tell(_ p: Player) { queue.async { self.mine = p; self.sendMine() } }
     private func sendMine() { host ? tellAll(Message(k: "o", slot: 0, player: mine)) : send(Message(k: "s", id: me, player: mine), line) }
     func share(_ t: Table) { queue.async { self.table = t; for g in self.guests.values { self.send(Message(k: "w", slot: g.slot, table: t), g.line) } } }
@@ -267,6 +281,7 @@ final class Link {
     /// Four times a second: everything is repeated, silent phones are dropped, and lost lines are dialled again.
     private func keepUp() {
         guard timer == nil else { return }
+        watch.pathUpdateHandler = { [weak self] p in let ok = p.status == .satisfied; DispatchQueue.main.async { self?.wifi = ok } }; watch.start(queue: queue)
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now() + 0.05, repeating: 0.25)
         t.setEventHandler { [weak self] in self?.upkeep() }
@@ -295,7 +310,7 @@ final class Link {
             let quiet = clockMs() - heard
             if joined, (quiet > 2000) != wasQuiet { wasQuiet = quiet > 2000; let q = wasQuiet; DispatchQueue.main.async { self.onQuiet?(q) } }
             if quiet > 5000, joined { search() }
-            if quiet > (joined ? Self.patience : 12000) { end(joined ? "Lost the connection to the host." : "Couldn't reach that phone. Keep both phones close, with Wi-Fi and Bluetooth on, and the same build of Wink Duel on both."); heard = clockMs() } else if quiet > 1800, clockMs() - dialled > 2500 { dial() }
+            if quiet > (joined ? Self.patience : 12000) { end(joined ? "Lost the connection to the host." : "Couldn't reach that phone. Keep both phones close, with Wi-Fi and Bluetooth on, and the same build of Wink Duel on both."); heard = clockMs() } else if quiet > 1800, clockMs() - dialled > (quiet > 6000 ? 5000 : 2500) { dial() }          // later on more patiently: joining without a network takes a few seconds
         }
     }
     func close() {
@@ -303,7 +318,7 @@ final class Link {
             guard !self.closed else { return }
             let bye = Message(k: "bye", id: self.host ? nil : self.me)
             self.host ? self.tellAll(bye) : self.send(bye, self.line)
-            self.closed = true; self.timer?.cancel(); self.scout?.cancel()
+            self.closed = true; self.watch.cancel(); self.timer?.cancel(); self.scout?.cancel()
             self.queue.asyncAfter(deadline: .now() + 0.3) { self.listener?.cancel(); self.line?.cancel(); for g in self.guests.values { g.line.cancel() } }
         }
     }

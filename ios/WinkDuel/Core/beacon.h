@@ -6,7 +6,18 @@
 #define BC_PLAYERS 4
 #define BC_LIGHTS 32
 #define BC_PERIOD 350.0          // dark once every 350 ms: at most 3 times in any second, for everyone
-#define BC_DARK 175.0            // dark for this long, then lit for as long. Every flash gives two moments to recognise it by. Uneven halves make the longest wait longer
+#ifndef BC_DARK
+#define BC_DARK 175.0            // dark for this long, then lit for as long. Every flash gives two moments to recognise it by. Uneven halves make the longest wait longer: shorter flashes were better close up and cooler, but slower far away and with moving players
+#endif
+#ifndef BC_SPREAD
+#define BC_SPREAD 0             // 0: by the number of players. 4: always a quarter of the period, as up to build 19
+#endif
+#ifndef BC_WAIT
+#define BC_WAIT 1100            // ms to wait for late news before a change counts as nobody's
+#endif
+#ifndef BC_UNREST
+#define BC_UNREST 20000         // ms of extra care after a light that blinks by itself
+#endif
 #define BC_HALF 175.0            // a change every 175 ms on average
 #define BC_LEVEL 0.2              // how bright the flash is, 0 to 1
 #define BC_AIM 0.056              // radius of a circle that isn't close, as a part of the picture's width
@@ -16,7 +27,7 @@
 #define BC_EARLY 1               // a phone that knows its flash is slow switches it that much earlier, so that dark and lit really last equally long
 enum { BC_BIG = 1, BC_STILL = 2, BC_BEFORE = 4, BC_LONG = 8, BC_SOFT = 16 };      // long: a strip of light, such as a flash reflected in a door frame. soft: fades slowly towards its edge, like a flash reflected in a door. A flash itself is burnt out almost to the edge. inside a big bright patch. Dimmer than it was, but still shining. Was already shining a moment ago
 typedef struct { float x, y, r; int big; } BCLight;              // in pixels of the picture. big: the flags above
-typedef struct { float x, y, r; int who, state; double seen, born; int twin; } BCTarget;     // who: player, or -1. state: 0 a light that may be a player, 1 recognised, 2 proven. twin: 1 + the player whose reflection this is, for example in a mirror. who is then -1
+typedef struct { float x, y, r; int who, state; double seen, born; int twin;  int crowd; } BCTarget;     // who: player, or -1. state: 0 a light that may be a player, 1 recognised, 2 proven. twin: 1 + the player whose reflection this is, for example in a mirror. who is then -1
 typedef struct Beacon Beacon;
 Beacon *bc_new(void);
 void bc_free(Beacon *);
@@ -28,6 +39,7 @@ void bc_reset(Beacon *, int players);                               // players: 
 double bc_due(int slot, double start, long k);
 int bc_find(const uint8_t *luma, int w, int h, int row, BCLight *out);     // out holds BC_LIGHTS
 void bc_pose(Beacon *, double t, const double m[9]);                // how the phone is held: rows are the picture's right, up and forward directions in the room
+void bc_plan(Beacon *, int who, long k, double t, int on);          // announced, but not done yet: bc_edge replaces it with what really happened
 void bc_edge(Beacon *, int who, long k, double t, int on);          // player `who` really switched its flash at t. Repeats are ignored.
 void bc_prior(Beacon *, int who, double off, double on);       // the delay player `who` measured on their own flash. 0, 0: not known
 void bc_gone(Beacon *, int who);                                    // player is out: their light means nothing now

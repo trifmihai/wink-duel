@@ -114,5 +114,8 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         if let clock = session.synchronizationClock { time = CMSyncConvertTime(time, from: clock, to: CMClockGetHostTimeClock()) }
         handle(picture, CMTimeGetSeconds(time) * 1000)
     }
+    /// Pictures the phone was too busy to hand over, since the app started.
+    private(set) var lost = 0
+    func captureOutput(_ output: AVCaptureOutput, didDrop sample: CMSampleBuffer, from connection: AVCaptureConnection) { lost += 1 }
     private func handle(_ picture: CVPixelBuffer, _ taken: Double) { onPicture?(picture, taken, focal * Double(Self.height)) }
 }

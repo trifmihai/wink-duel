@@ -5,7 +5,7 @@ import Foundation
 /// Joins the camera, the motion sensors and the moments the other phones report, and answers one question: who is where in the picture?
 /// The recognising itself is in Core/beacon.c, which is tested on its own. Safe to use from any queue.
 final class Radar {
-    struct Light { var x: Double, y: Double, r: Double, who: Int, state: Int, born: Double, seen: Double, mirrored = false }
+    struct Light { var x: Double, y: Double, r: Double, who: Int, state: Int, born: Double, seen: Double, mirrored = false, crowd = false }
     private let b = bc_new()!, lock = NSLock(), motion = CMMotionManager(), queue = OperationQueue()
     private var own = BCOwn(), switched = 0.0, switchedOn = true, newest = 0.0, frames = 0, lights = 0, me = -1, opened = 1.0, least = 1.0
     private var axes: (right: [Double], up: [Double], forward: [Double])?, before: (t: Double, forward: [Double])?, spin = [0.0, 0.0]
@@ -111,6 +111,10 @@ final class Radar {
     func gone(_ who: Int) { locked { bc_gone(b, Int32(who)); note("G", clockMs(), [Double(who)]) } }
     /// Another phone's flash changed at `t` on this phone's clock.
     func changed(_ who: Int, _ k: Int, _ t: Double, _ on: Bool) { locked { bc_edge(b, Int32(who), k, t, on ? 1 : 0); note("E", clockMs(), [Double(who), Double(k), t, on ? 1 : 0]) } }
+    /// Another phone will change its flash at `t`, unless it says otherwise.
+    func planned(_ who: Int, _ k: Int, _ t: Double, _ on: Bool) { locked { bc_plan(b, Int32(who), k, t, on ? 1 : 0); note("N", clockMs(), [Double(who), Double(k), t, on ? 1 : 0]) } }
+    /// One line a second about how the phone is doing, for the log.
+    func health(_ v: [Double]) { locked { note("H", clockMs(), v) } }
     func delay(_ who: Int, _ off: Double, _ on: Double) { locked { bc_prior(b, Int32(who), off, on); note("D", clockMs(), [Double(who), off, on]) } }
     /// This phone's own flash changed. The recogniser is told as well: its light in a mirror or a window is then never taken for an opponent.
     func mine(_ k: Int, _ t: Double, _ on: Bool) {
@@ -131,7 +135,7 @@ final class Radar {
         locked {
             var out = [BCTarget](repeating: BCTarget(), count: 2 * Int(BC_LIGHTS))
             let n = Int(bc_targets(b, t, &out))
-            return out.prefix(n).map { Light(x: Double($0.x) - 360, y: Double($0.y) - 640, r: Double($0.r), who: $0.twin > 0 ? Int($0.twin) - 1 : Int($0.who), state: Int($0.state), born: $0.born, seen: $0.seen, mirrored: $0.twin > 0) }
+            return out.prefix(n).map { Light(x: Double($0.x) - 360, y: Double($0.y) - 640, r: Double($0.r), who: $0.twin > 0 ? Int($0.twin) - 1 : Int($0.who), state: Int($0.state), born: $0.born, seen: $0.seen, mirrored: $0.twin > 0, crowd: $0.crowd != 0) }
         }
     }
     func learned(_ who: Int) -> [Double] { locked { var a = 0.0, c = 0.0, n: Int32 = 0; bc_lag(b, Int32(who), &a, &c, &n); return [a, c, Double(n)] } }

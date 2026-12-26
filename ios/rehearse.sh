@@ -31,10 +31,10 @@ play(){      # play <folder> <seconds> <minutes, 0: first to 3> <phone:role>...:
 read -r A B < "$OUT/phones"
 if [ "$3" = one ]; then
   say "app is ready, waiting for the first phone"; ready "$A" a
-  play one 300 2 Sounds "" "$A:a"; R=$?; say "one phone, a 2-minute match with a simulated opponent: $([ $R = 0 ] && echo PASSED || echo FAILED)"
+  MORE="-try last=1"; play one 300 2 New "" "$A:a"; R=$?; MORE="-try miss=1"; say "one phone, a 2-minute match with a simulated opponent: $([ $R = 0 ] && echo PASSED || echo FAILED)"
   # Many choices of the Lab at once, to see that they work together.
-  play lab 300 0 Seeing end=3,hits=1,bullets=1,reload=2,middle=1,help=1,life=2,heal=1,prize=2,proof=2,early=1,sun=2,speed=2,smooth=2,eyes=1,hold=1,ring=2,dot=2,view=2,dead=1,text=1,voice=2 "$A:a"; Q=$?; say "one phone with many choices changed: $([ $Q = 0 ] && echo PASSED || echo FAILED)"
-  say "starting the second phone"; sim 60 boot "$B"      # now, so it starts while the pictures are being kept
+  play lab 300 0 "Look and feel" end=3,hits=1,bullets=1,reload=2,middle=1,help=1,life=2,heal=1,prize=2,proof=2,early=1,sun=2,speed=2,smooth=2,eyes=1,hold=1,ring=2,dot=2,view=2,dead=1,text=1,voice=2 "$A:a"; Q=$?; say "one phone with many choices changed: $([ $Q = 0 ] && echo PASSED || echo FAILED)"
+  MORE=""; say "starting the second phone"; sim 60 boot "$B"      # now, so it starts while the pictures are being kept
   exit $(( R + Q ))
 else
   sim 60 boot "$B" 2>/dev/null; ready "$B" b || { say "FAIL no second phone, so the small phone and the two-phone match were not tested"; exit 1; }

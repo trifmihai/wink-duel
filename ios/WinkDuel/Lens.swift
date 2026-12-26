@@ -31,7 +31,7 @@ final class Lens: NSObject, MTKViewDelegate {
         view.enableSetNeedsDisplay = false              // drawn by the field, in step with the circles
         view.delegate = self
         view.isUserInteractionEnabled = false
-        view.contentScaleFactor = 2
+        view.autoResizeDrawable = false                  // fit() decides how many pixels are drawn
         guard let device else { return }
         (view.layer as? CAMetalLayer)?.presentsWithTransaction = true
         commands = device.makeCommandQueue()
@@ -116,7 +116,30 @@ final class Lens: NSObject, MTKViewDelegate {
     }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+
+    // ---- never slower than the screen
+    // The recordings showed a 13 Pro Max drawing 10 to 30 pictures a second once it was warm: the graphics chip had slowed itself down. So: fewer pixels to begin with,
+    // and fewer still when a picture takes too long. The camera picture has 720 across, so this is hard to see.
+    private var fine = 1.5, busy = 0, work = 0.0, drawnN = 0, leftOut = 0, calmSince = 0.0, checkedAt = 0.0
+    private func fit() {
+        let s = CGSize(width: (view.bounds.width * fine).rounded(), height: (view.bounds.height * fine).rounded())
+        if s.width > 8, view.drawableSize != s { view.drawableSize = s }
+    }
+    /// How the last second went: milliseconds of work for each picture, pictures drawn, pictures left out, how finely it draws.
+    func report() -> (work: Double, drawn: Int, left: Int, fine: Double) {
+        lock.lock(); defer { work = 0; drawnN = 0; leftOut = 0; lock.unlock() }
+        return (drawnN > 0 ? work / Double(drawnN) : 0, drawnN, leftOut, fine)
+    }
+    /// Once a second: adapts to how warm and how slow the phone is. Slowly back up, so that it doesn't go back and forth.
+    func adapt(_ ms: Double, _ hot: ProcessInfo.ThermalState) {
+        let now = CACurrentMediaTime(), most = hot == .critical ? 1.0 : hot == .serious ? 1.25 : 1.5
+        if ms > 9 || fine > most { fine = max(1, min(most, fine - 0.25)); calmSince = now } else if ms < 5, fine < most, now - calmSince > 20 { fine += 0.25; calmSince = now }
+    }
     func draw(in view: MTKView) {
+        // Two pictures are still being worked on: leave this one out, rather than making everything else wait.
+        lock.lock(); let full = busy >= 2; if full { leftOut += 1 }; lock.unlock()
+        guard !full else { return }
+        fit()
         guard let p = held?.0, let cache, let pipeline, let glass, let light = texture(cache, p, 0, .r8Unorm), let colour = texture(cache, p, 1, .rg8Unorm),
               let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
               let buffer = commands?.makeCommandBuffer(), let e = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
@@ -139,7 +162,8 @@ final class Lens: NSObject, MTKViewDelegate {
         e.setFragmentTexture(glass, index: 2)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         e.endEncoding()
-        buffer.addCompletedHandler { _ in withExtendedLifetime((light, colour, p)) {} }      // keep the picture until it is drawn
+        lock.lock(); busy += 1; lock.unlock()
+        buffer.addCompletedHandler { [weak self] b in withExtendedLifetime((light, colour, p)) {}; guard let self else { return }; self.lock.lock(); self.busy -= 1; self.drawnN += 1; self.work += (b.gpuEndTime - b.gpuStartTime) * 1000; self.lock.unlock() }      // keep the picture until it is drawn
         // Shown in the same moment as the circles, so a circle never trails its light.
         buffer.commit(); buffer.waitUntilScheduled(); drawable.present()
     }
@@ -162,6 +186,7 @@ final class Lens: NSObject, MTKViewDelegate {
     private static let source = """
     struct Values { float2 fit, smear, size, move, half_, sway; float asp, t, expo, dead, glow, haze, low, fall, beat, punch, daze, crack, turn, zoom, clear, lift; };
     struct Cam { texture2d<float> y, c; float2 fit;
+      float light(float2 p) { constexpr sampler s(filter::linear, address::clamp_to_edge); return y.sample(s, float2(.5 + p.x * fit.x, .5 - p.y * fit.y)).r; }
       float3 at(float2 p) { constexpr sampler s(filter::linear, address::clamp_to_edge); float2 u = float2(.5 + p.x * fit.x, .5 - p.y * fit.y);
         float l = y.sample(s, u).r; float2 q = c.sample(s, u).rg - .5; return saturate(float3(l + 1.5748 * q.y, l - .1873 * q.x - .4681 * q.y, l + 1.8556 * q.x)); } };
     fragment float4 lens(Out in [[stage_in]], constant Values &u [[buffer(0)]], texture2d<float> ty [[texture(0)]], texture2d<float> tc [[texture(1)]], texture2d<float> tg [[texture(2)]]) {
@@ -174,23 +199,23 @@ final class Lens: NSObject, MTKViewDelegate {
       constexpr sampler gs(filter::linear, address::clamp_to_edge); float3 k = tg.sample(gs, float2(v.x * .5 + .5, .5 - v.y * .5)).rgb;
       q += (float2(k.b, fract(k.b * 7.3)) - float2(.502, .665)) * step(.02, abs(k.b - .502)) * .05 * u.crack; q += u.sway;      // broken glass: each splinter shows the room a little shifted
       float m0 = pow(pow(abs(v.x), 3.) + pow(abs(v.y), 3.), 1. / 3.);
-      float rim = smoothstep(.55, 1.15, m0); float2 fringe = q * (r * .009 + rim * .02); float3 c = 0;
-      for (int i = 0; i < 6; i++) { float f = float(i) / 5. - .5; float2 s = q * (1. + f * (rim * .085 + u.punch * (.05 + .16 * r))) + u.smear * f; c += float3(cam.at(s - fringe).r, cam.at(s).g, cam.at(s + fringe).b); }
-      c /= 6.;
+      float rim = smoothstep(.55, 1.15, m0); float2 fringe = q * (r * .009 + rim * .02); float3 c = 0; int n = u.punch > .03 || length(u.smear) > .006 ? 6 : 3;      // standing still, three are enough
+      for (int i = 0; i < n; i++) { float f = float(i) / float(n - 1) - .5; float2 s = q * (1. + f * (rim * .085 + u.punch * (.05 + .16 * r))) + u.smear * f; c += float3(cam.at(s - fringe).r, cam.at(s).g, cam.at(s + fringe).b); }
+      c /= float(n);
       if (u.daze > .01) { float2 d = float2(sin(u.t * 1.9), .35 * cos(u.t * 1.3)) * .05 * u.daze; c = mix(c, (cam.at(q + d) + cam.at(q - d)) * .5, .6 * min(1., u.daze * 1.4)); }      // seeing double after a hit
       float2 e = 1.6 / u.size;
-      float3 soft = (cam.at(q + float2(e.x, 0)) + cam.at(q - float2(e.x, 0)) + cam.at(q + float2(0, e.y)) + cam.at(q - float2(0, e.y))) * .25;
-      c += (c - soft) * .55 * (1. - u.dead) * (1. - rim);
-      c = mix(c, soft, u.dead * .7);
+      float near = (cam.light(q + float2(e.x, 0)) + cam.light(q - float2(e.x, 0)) + cam.light(q + float2(0, e.y)) + cam.light(q - float2(0, e.y))) * .25;
+      c += (dot(c, float3(.2126, .7152, .0722)) - near) * .55 * (1. - u.dead) * (1. - rim);
+      c = mix(c, float3(near), u.dead * .7);
       c = c * (1. + u.lift) / (1. + u.lift * c);                     // in the dark: raises what is dim, and leaves bright lights as they are
       c *= u.expo * 1.18;                                            // the app's camera is set a little darker
       float l = dot(c, float3(.3, .59, .11));
       c = mix(float3(l), c, .46 - .4 * u.dead);
       c = min(c * 1.16, 1.); c = c * c * (3. - 2. * c) * .85 + c * .15;
-      c += float3(-.012, .002, .02) * (1. - l) + float3(.022, .012, -.014) * l; float3 raw = cam.at(q); raw = raw * (1. + u.lift) / (1. + u.lift * raw); c = mix(c, min(raw * u.expo * 1.18, 1.), u.clear); c = mix(c, float3(l * 1.05 + .05, l * .42, l * .27), u.low * .62);
+      c += float3(-.012, .002, .02) * (1. - l) + float3(.022, .012, -.014) * l; if (u.clear > 0.) { float3 raw = cam.at(q); raw = raw * (1. + u.lift) / (1. + u.lift * raw); c = mix(c, min(raw * u.expo * 1.18, 1.), u.clear); } c = mix(c, float3(l * 1.05 + .05, l * .42, l * .27), u.low * .62);
       c = c * (1. - k.g * .7 * u.crack) + k.r * u.crack * (.1 + .5 * l);                                         // cracks catch the light
       c = max(c, float3(.018, .022, .026));
-      float f = noise(p * 2.3 + float2(u.t * .13, -u.t * .35), .017); c = mix(c, float3(.52, .5, .47), u.haze * (1. - u.clear) * (.25 + .5 * f) * smoothstep(1.3, -.9, p.y) * .55);
+      if (u.haze > .01) { float f = noise(p * 2.3 + float2(u.t * .13, -u.t * .35), .017); c = mix(c, float3(.52, .5, .47), u.haze * (1. - u.clear) * (.25 + .5 * f) * smoothstep(1.3, -.9, p.y) * .55); }
       float m = length((p - float2(.1, -.95)) * float2(1., .8)); c += float3(1., .66, .3) * u.glow * exp(-m * m * 3.2);
       float g = rnd(in.at.xy * .0131 + fract(u.t * 7.13)) - .5; c += g * (.045 + .045 * (1. - l)) * (1. - u.clear);
       c *= 1. - .5 * (1. - u.clear) * smoothstep(.34, 1.2, r) - (u.low * .25 + u.beat * .34) * smoothstep(.2, 1., r);

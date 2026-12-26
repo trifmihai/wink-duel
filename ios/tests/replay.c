@@ -18,6 +18,7 @@ int main(int argc, char **argv) {
     else if (line[0] == 'S') bc_strict(b, who);
     else if (line[0] == 'G') { bc_gone(b, who); from[who] = 0; }
     else if (line[0] == 'D' && c >= 4) bc_prior(b, who, v[2], v[3]);
+    else if (line[0] == 'N' && c >= 5) bc_plan(b, who, (long)v[2], v[3], (int)v[4]);
     else if (line[0] == 'E' && c >= 5) { bc_edge(b, who, (long)v[2], v[3], (int)v[4]); if (!from[who]) from[who] = v[3]; }
     else if (line[0] == 'F' && c >= 3) {
       BCLight L[BC_LIGHTS]; int m = 0; for (int i = 3; i + 3 < c && m < BC_LIGHTS; i += 4) L[m++] = (BCLight){v[i], v[i + 1], v[i + 2], (int)v[i + 3]};

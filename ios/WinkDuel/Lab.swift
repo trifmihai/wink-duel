@@ -3,6 +3,7 @@ import SwiftUI
 /// Everything about the game that can be switched, for trying out different ways of doing it. The first version of each choice is what the game normally does.
 enum Opt: String, CaseIterable, Identifiable {
     // the match: the host decides for everyone
+    case last, revenge, steal, sense, finale          // ideas: all off unless you want them. The page "New"
     case end, hits, bullets, reload, rate, size, help, middle, out, up, safe, life, bang, blind, heal, prize, start, secret, arrow, titles, range
     // seeing each other: only this phone
     case proof, early, flash, sun, speed, smooth, mirror, eyes
@@ -10,17 +11,18 @@ enum Opt: String, CaseIterable, Identifiable {
     case hold, ring, dot, hit, miss, recoil, view, night, hurt, dead, text, touch, voice, heart
     var id: String { rawValue }
 
-    enum Group: String, CaseIterable, Identifiable { case match = "Match", seeing = "Seeing", feel = "Look and feel"; var id: String { rawValue } }
+    enum Group: String, CaseIterable, Identifiable { case match = "Match", seeing = "Seeing", feel = "Look and feel", new = "New"; var id: String { rawValue } }
     struct Info { let title: String, names: [String], normal: Int; var note = "" }
     var group: Group {
         switch self {
         case .end, .hits, .bullets, .reload, .rate, .size, .help, .middle, .out, .up, .safe, .life, .bang, .blind, .heal, .prize, .start, .secret, .arrow, .titles, .range: return .match
+        case .last, .revenge, .steal, .sense, .finale: return .new
         case .proof, .early, .flash, .sun, .speed, .smooth, .mirror, .eyes: return .seeing
         default: return .feel
         }
     }
     /// The host's choice counts for everyone.
-    var shared: Bool { group == .match }
+    var shared: Bool { group == .match || group == .new && self != .sense }
     var normal: Int { info.normal }
     /// Only on or off: a checkbox.
     var box: Bool { info.names == Opt.offOn }
@@ -29,6 +31,11 @@ enum Opt: String, CaseIterable, Identifiable {
     var info: Info {
         func box(_ t: String, _ on: Bool, _ note: String = "") -> Info { Info(title: t, names: Opt.offOn, normal: on ? 1 : 0, note: note) }
         switch self {
+        case .last: return box("The last bullet counts double", false, "Fun because an almost empty gun becomes a choice: reload now, or risk the big one.")
+        case .revenge: return box("Revenge: the first hit on whoever knocked you out counts double", false, "Fun because being knocked out gives you someone to hunt.")
+        case .steal: return box("Every hit gives you 10 life", false, "Fun because attacking is the way out when you’re nearly out.")
+        case .sense: return box("Feel a soft tick when your aim is on someone", false, "Fun because you can look at the room instead of the screen. Only this phone.")
+        case .finale: return box("Last 30 seconds: one hit knocks out", false, "Fun because nobody is safe until the end. Only when the match ends by time.")
         case .end: return Info(title: "The match ends", names: ["First to 1", "First to 3", "First to 5", "1 minute", "2 minutes", "3 minutes", "5 minutes"], normal: 1)
         case .hits: return Info(title: "Hits to knock someone out", names: ["1", "2", "3", "4"], normal: 3)
         case .bullets: return Info(title: "Bullets", names: ["6", "10", "20", "Endless"], normal: 2)
@@ -109,33 +116,38 @@ struct LabView: View {
     @ObservedObject var game: Game
     let close: () -> Void
     @State private var group = Opt.Group.match
+    @State private var tried: Try?
     /// A guest sees the host's choices, and nobody changes the rules in the middle of a match.
     private var locked: Bool { !game.mayChangeRules }
     var body: some View {
         VStack(spacing: 0) {
             HStack { Text("LAB").font(.mono(24, "Bold")).leaning().padding(.leading, 5); Spacer(); Button("Done", action: close).font(.mono(16, "SemiBold")).frame(minWidth: 64, minHeight: 44) }.padding(.horizontal, 20).padding(.top, 10)
-            HStack(spacing: 20) {
+            HStack(spacing: 16) {
                 ForEach(Opt.Group.allCases) { g in
-                    Button { group = g } label: { Text(g.rawValue.uppercased()).font(.mono(14, "SemiBold")).foregroundStyle(group == g ? Color.hot : .ink).frame(minHeight: 44).overlay(alignment: .bottom) { Rectangle().fill(group == g ? Color.hot : .clear).frame(height: 3) } }.accessibilityAddTraits(group == g ? .isSelected : [])
+                    Button { group = g } label: { Text(g.rawValue.uppercased()).font(.mono(13, "SemiBold")).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(group == g ? Color.hot : .ink).frame(minHeight: 44).overlay(alignment: .bottom) { Rectangle().fill(group == g ? Color.hot : .clear).frame(height: 3) } }.accessibilityAddTraits(group == g ? .isSelected : [])
                 }
                 Spacer(minLength: 0)
             }.padding(.horizontal, 20)
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    if group == .match { top }
+                    if group == .match { top } else if group == .new { Text(locked ? "The host chooses these for everyone, except the soft tick." : "Ideas to try. All off, until you want them.").foregroundStyle(Color.dim) } else { EmptyView() }
                     ForEach(Opt.allCases.filter { $0.group == group }) { o in row(o) }
                     if group == .match { history }
                 }.padding(.horizontal, 20).padding(.vertical, 16).frame(maxWidth: 560, alignment: .leading).frame(maxWidth: .infinity)
-            }
+            }.id(group)
+            if let tried { TryView(t: tried) { self.tried = nil } }
         }
+        .onAppear { game.listen(true) }.onDisappear { game.listen(false) }
         .font(.mono(14)).foregroundStyle(Color.ink).background(Color(red: 0.03, green: 0.03, blue: 0.036).ignoresSafeArea()).preferredColorScheme(.dark)
         #if targetEnvironment(simulator)
-        .onAppear { if let g = Opt.Group.allCases.first(where: { $0.rawValue == Rehearsal.value("-page") }) { group = g } }
+        .onAppear { if let g = Opt.Group.allCases.first(where: { $0.rawValue == Rehearsal.value("-page") }) { group = g }; if let q = Rehearsal.value("-try")?.split(separator: "="), q.count == 2, let o = Opt(rawValue: String(q[0])), let v = Int(q[1]) { choose(o, v) } }
         #endif
     }
+    /// Picks it, and shows, plays and shakes at once what that changes.
+    private func choose(_ o: Opt, _ v: Int) { let was = game.pick(o); game.lab[o.rawValue] = v; tried = Try(o: o, was: was == v ? o.normal : was, now: v); game.demo(o, v) }
     @ViewBuilder private var top: some View {
         if locked {
-            Text(game.link?.host == false ? "The host chose these for everyone. The other two pages are yours, and work at once." : "The match can be changed again when this one is over. The other two pages work at once.").foregroundStyle(Color.dim).lineSpacing(4)
+            Text(game.link?.host == false ? "The host chose these for everyone. “Seeing” and “Look and feel” are yours, and work at once." : "The match can be changed again when this one is over. “Seeing” and “Look and feel” work at once.").foregroundStyle(Color.dim).lineSpacing(4)
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 Text("START FROM").font(.mono(12, "SemiBold")).foregroundStyle(Color.dim)
@@ -145,7 +157,7 @@ struct LabView: View {
                         HStack(spacing: 12) { mark(on, round: true); VStack(alignment: .leading, spacing: 3) { Text(p.name).font(.mono(15, "SemiBold")); Text(p.note).font(.mono(12)).foregroundStyle(Color.dim) }; Spacer(minLength: 0) }.frame(minHeight: 48).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                 }
-                Text("This replaces everything on all three pages. Then change what you like.").font(.mono(12)).foregroundStyle(Color.dim).lineSpacing(4)
+                Text("This replaces everything on all pages. Then change what you like.").font(.mono(12)).foregroundStyle(Color.dim).lineSpacing(4)
             }
         }
     }
@@ -156,12 +168,12 @@ struct LabView: View {
         let i = o.info, v = game.pick(o), off = o.shared && locked
         return VStack(alignment: .leading, spacing: 8) {
             if o.box {
-                Button { game.lab[o.rawValue] = 1 - v } label: { HStack(spacing: 12) { mark(v == 1); Text(i.title); Spacer(minLength: 0); if v != i.normal { changed } }.frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityValue(v == 1 ? "On" : "Off")
+                Button { choose(o, 1 - v) } label: { HStack(spacing: 12) { mark(v == 1); Text(i.title); Spacer(minLength: 0); if v != i.normal { changed } }.frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityValue(v == 1 ? "On" : "Off")
             } else {
                 HStack { Text(i.title); Spacer(minLength: 8); if v != i.normal { changed } }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 6)], alignment: .leading, spacing: 6) {
                     ForEach(Array(i.names.enumerated()), id: \.0) { n, name in
-                        Button { game.lab[o.rawValue] = n } label: { Text(name).font(.mono(13, "SemiBold")).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8).padding(.horizontal, 6).frame(maxWidth: .infinity, minHeight: 44).foregroundStyle(v == n ? Color.black : .ink).background(v == n ? Color.ink : .clear).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.edge)).clipShape(RoundedRectangle(cornerRadius: 3)).contentShape(Rectangle()) }
+                        Button { choose(o, n) } label: { Text(name).font(.mono(13, "SemiBold")).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8).padding(.horizontal, 6).frame(maxWidth: .infinity, minHeight: 44).foregroundStyle(v == n ? Color.black : .ink).background(v == n ? Color.ink : .clear).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.edge)).clipShape(RoundedRectangle(cornerRadius: 3)).contentShape(Rectangle()) }
                             .buttonStyle(.plain).accessibilityLabel("\(i.title): \(name)").accessibilityAddTraits(v == n ? .isSelected : [])
                     }
                 }

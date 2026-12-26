@@ -210,6 +210,7 @@ struct Play: View {
                 }.accessibilityElement(children: .ignore).accessibilityLabel("\(r.name): \(r.ko) kills, \(r.hit) hits, \(r.miss) misses").padding(.horizontal, 12).padding(.vertical, 10).background(Color(red: 0.04, green: 0.04, blue: 0.047)).overlay(Rectangle().strokeBorder(i == 0 ? Color.ink : .edge, lineWidth: i == 0 ? 2 : 1))
             }
             if let s = game.speed { Text(s).font(.mono(12)).foregroundStyle(Color.dim) }
+            if let s = game.steadiness { Text(s).font(.mono(12)).foregroundStyle(Color.dim) }
             if !game.over.isEmpty { Text(game.over).foregroundStyle(Color.hot); Key(icon: "chevron.left", text: "Back to the menu", main: true) { game.leave() } }
             else if host, game.others.isEmpty { Text("Everyone else left."); Key(icon: "chevron.left", text: "Back to the lobby", main: true) { game.again() } }
             else if host, game.waiting { Key(icon: "play.fill", text: "Start without waiting", main: true) { game.begin() } }

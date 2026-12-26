@@ -6,6 +6,8 @@ final class Torch {
     var device: AVCaptureDevice?
     /// On the torch's own queue: change number, when it was done (ms on this phone's clock), and whether the light is now on.
     var onChange: ((Int, Double, Bool) -> Void)?
+    /// Called just before onChange: when the next changes will be done if nothing gets in the way. The others then never have to wait for a message.
+    var onPlan: (([(k: Int, t: Double, on: Bool)]) -> Void)?
     /// true: the flash refuses to light up, for example because the phone is too hot. false: it works again.
     var onTrouble: ((Bool) -> Void)?
     /// This phone's clock + offset() = the host's clock.
@@ -35,7 +37,7 @@ final class Torch {
             while k % 2 != 0 || bc_due(Int32(slot), start, k) < now + 60 { k += 1 }
             self.next = k
             // Lighting up is a moment to be recognised by as well. It takes the number of the change just before the first dark one.
-            if up > 0, k > 0 { self.onChange?(k - 1, up, true) }
+            self.plan(from: k); if up > 0, k > 0 { self.onChange?(k - 1, up, true) }
             self.wait()
         }
     }
@@ -51,6 +53,7 @@ final class Torch {
     /// Seconds to wait so that this doesn't become the fourth time within one second.
     private func rest(_ times: [Double], ahead: Double = 0) -> Double { times.count < 3 ? 0 : max(0, times[times.count - 3] + 1.01 - CACurrentMediaTime() - ahead) }
     private func when(_ k: Int) -> Double { let l = lag(); return bc_due(Int32(slot), start, k) - offset() - max(0, min(80, (k % 2 == 1 ? l?.on : l?.off) ?? 0)) }
+    private func plan(from k: Int) { let usual = took.isEmpty ? 3 : took.sorted()[took.count / 2]; onPlan?((k..<k + 5).map { (k: $0, t: when($0) + usual, on: $0 % 2 == 1) }) }
     private func wait() {
         timer?.cancel()
         let mine = turn, due = when(next)
@@ -70,7 +73,7 @@ final class Torch {
             if on { litAt.append(done / 1000) } else { darkAt.append(done / 1000) }
             if on { if failed >= 3 { onTrouble?(false) }; failed = 0 }
             lit = on; took.append(done - now * 1000); if took.count > 60 { took.removeFirst() }
-            onChange?(next, done, on)
+            plan(from: next + 1); onChange?(next, done, on)
         } else if on { failed += 1; if failed == 3 { onTrouble?(true) } }
         next += 1
         // After a hold-up, skip whole flashes rather than rushing them. The light always comes back.
