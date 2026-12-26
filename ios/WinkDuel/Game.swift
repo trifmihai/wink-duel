@@ -9,6 +9,7 @@ final class Game: ObservableObject {
     static let aim = 0.09                                            // aiming circle radius / short side of the picture
     static let skyUp = 45.0, skyAway = 50.0, lifeAway = 45.0         // degrees: reload circle height above the horizon, and its distance from where you aim
     static let lifeStays = 9000.0, lifeEvery = 20000.0...34000.0
+    static let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
     static let names = ["Host", "Two", "Three", "Four"]
 
     enum Screen { case home, seek, game }
@@ -374,7 +375,7 @@ final class Game: ObservableObject {
     /// A text file with every shot and everything the recogniser was given. No pictures and no names.
     func log() -> URL? {
         let c = radar.count, info = UIDevice.current
-        struct Head: Codable { var app = 1, phone = "", ios = "", players = 0, slot = 0, frames = 0, quick: [Double] = [], torch: [Double] = [], clock: [Double] = [], delay: [Double] = [], shots: [Shot] = [] }
+        struct Head: Codable { var app = 1, build = Game.build, phone = "", ios = "", players = 0, slot = 0, frames = 0, quick: [Double] = [], torch: [Double] = [], clock: [Double] = [], delay: [Double] = [], shots: [Shot] = [] }
         var model = utsname(); uname(&model)
         let phone = withUnsafeBytes(of: &model.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
         let head = Head(phone: phone, ios: info.systemVersion, players: seats.count, slot: slot, frames: c.frames, quick: quick.map { $0.rounded() }, torch: torch.took.map { ($0 * 10).rounded() / 10 }, clock: link?.clock ?? [], delay: radar.ownDelay.map { [$0.off, $0.on] } ?? [], shots: shots)

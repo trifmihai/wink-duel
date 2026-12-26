@@ -65,7 +65,7 @@ struct Home: View {
             VStack(alignment: .leading, spacing: 10) {
                 Bar(text: game.screen == .seek ? "Join a duel" : "Main menu").padding(.top, 14)
                 Text("WINK DUEL").font(.mono(42, "Bold")).tracking(-1.2).leaning().shadow(color: .black, radius: 14).padding(.leading, 8).lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
-                Text("2 to 4 iPhones, in real life").font(.mono(11.5)).foregroundStyle(Color(white: 0.82)).padding(.horizontal, 8).padding(.vertical, 4).background(.black.opacity(0.5)).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.edge))
+                Text("2 to 4 iPhones, in real life. Build \(Game.build)").font(.mono(11.5)).foregroundStyle(Color(white: 0.82)).padding(.horizontal, 8).padding(.vertical, 4).background(.black.opacity(0.5)).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.edge))
                 Spacer(minLength: 20)
                 if !game.message.isEmpty { Text(game.message).lineSpacing(5).padding(.leading, 12).padding(.vertical, 3).frame(maxWidth: .infinity, alignment: .leading).background(LinearGradient(colors: [.black.opacity(0.75), .clear], startPoint: .leading, endPoint: .trailing)).overlay(alignment: .leading) { Rectangle().fill(Color.hot).frame(width: 3) } }
                 if game.screen == .seek { seek } else { menu }
