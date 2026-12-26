@@ -1,0 +1,2 @@
+20:37:46 com.apple.CoreSimulator.SimRuntime.iOS-26-5, starting the first phone
+20:38:01 asked it to start

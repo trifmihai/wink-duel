@@ -1,0 +1,135 @@
+20:37:46 com.apple.CoreSimulator.SimRuntime.iOS-26-5, starting the first phone
+20:38:01 asked it to start
+20:43:20 app is ready, waiting for the first phone
+20:46:55 a is on
+20:47:19 a has the app
+20:47:55 /Users/runner/work/wink-duel/wink-duel/shots/one: go
+20:48:07 a: READY
+20:48:07 a: LAB The match ends: 2 minutes
+20:49:16 a: SHOT lobby
+20:49:25 a: CHECK joined: Guest
+20:50:17 a: SHOT count
+20:50:23 a: SHOT hit
+20:50:24 a: SHOT circle
+20:50:24 a: SHOT revive
+20:50:26 a: SHOT hurt
+20:50:27 a: CHECK kept a flashbang 3 s, then used it
+20:50:27 a: PARTNER blinded
+20:50:27 a: PARTNER connection broken
+20:50:36 a: SHOT life
+20:50:36 a: PARTNER connection back
+20:50:41 a: SHOT miss
+20:50:46 a: SHOT dead
+20:50:46 a: NUMBERS 0:2/8/15 1:7/30/9 2: 3:
+20:50:46 a: PARTNER counted the same itself
+20:50:50 a: SHOT result
+20:50:50 a: FLASH 272 flashes, lit 175 ms, dark 175 ms, most in one second: 3. camera at its darkest 1.0
+20:50:50 a: CHECK Guest wins. shots 24, landed 8. Circle after 0.23 s, middle of 6. frames 4534, sound: ok
+20:50:50 a: CHECK flashbangs: taken 1, set off 1, blinded by 3. reloads 0
+20:50:50 a: PASS
+20:50:55 a, read at the end: DONE
+20:50:57 final numbers, knockouts/hits/misses: NUMBERS 0:2/8/15 1:7/30/9 2: 3: NUMBERS 0:2/8/15 1:7/30/9 2: 3: 
+20:50:58 one phone, a 2-minute match with a simulated opponent: PASSED
+20:51:39 /Users/runner/work/wink-duel/wink-duel/shots/lab: go
+20:51:41 a: READY
+20:51:41 a: LAB The match ends: 1 minute. Hits to knock someone out: 2. Bullets: 10. Reload: by itself, 3 s. Shots just beside the circle: count if close. The middle of the circle counts double: on. Life circles: often. Life slowly returns if nobody hits you: on. A knockout gives you: full bullets. Proof before a circle shows: careful. A circle that isn’t proven yet: same as proven. Camera facing bright light: always dark. Pictures a second: 120. How the circle moves: smoother. Show what the game sees: on. Hold your finger down to keep firing: on. Circle: corners. Aim mark: cross. Camera picture: clear. While you’re out: dark red camera. Text during a match: large. Voice: more
+20:51:53 a: SHOT lobby
+20:51:53 a: CHECK joined: Guest
+20:51:57 a: SHOT count
+20:52:00 a: SHOT revive
+20:52:02 a: SHOT life
+20:52:11 a: SHOT hurt
+20:52:13 a: SHOT dead
+20:52:14 a: SHOT circle
+20:52:16 a: SHOT hit
+20:52:25 a: SHOT miss
+20:52:41 a: SHOT find-flashbang
+20:52:44 a: SHOT have-flashbang
+20:52:45 a: NUMBERS 0:3/6/8 1:4/9/2 2: 3:
+20:52:45 a: PARTNER counted the same itself
+20:52:47 a: SHOT result
+20:52:47 a: FLASH 141 flashes, lit 175 ms, dark 175 ms, most in one second: 3. camera at its darkest 1.0
+20:52:47 a: CHECK Guest wins. shots 16, landed 6. Circle after 0.17 s, middle of 3. frames 2171, sound: ok
+20:52:48 a: CHECK flashbangs: taken 1, set off 0, blinded by 1. reloads 0
+20:52:48 a: PASS
+20:52:51 a: DONE
+20:53:02 final numbers, knockouts/hits/misses: NUMBERS 0:3/6/8 1:4/9/2 2: 3: NUMBERS 0:3/6/8 1:4/9/2 2: 3: 
+20:53:02 one phone with many choices changed: PASSED
+20:53:02 starting the second phone
+20:58:25 b is on
+20:58:51 b has the app
+21:02:47 /Users/runner/work/wink-duel/wink-duel/shots/small: go
+21:02:50 a: READY
+21:02:50 a: LAB The match ends: 2 minutes. Bullets: 6
+21:02:50 a: CHECK tried 51 sounds for 17 moments
+21:03:18 a: SHOT lobby
+21:03:19 a: CHECK joined: Guest
+21:03:20 a: SHOT count
+21:03:20 a: SHOT miss
+21:03:22 a: SHOT circle
+21:03:37 a: SHOT hurt
+21:03:40 a: SHOT find-flashbang
+21:03:51 a: SHOT dead
+21:03:58 a: SHOT reload
+21:04:22 a: SHOT revive
+21:04:22 a: PARTNER connection broken
+21:04:22 a: PARTNER connection back
+21:04:34 a: SHOT hit
+21:04:56 a: SHOT life
+21:04:57 a: CHECK kept a flashbang 9 s, then used it
+21:05:06 a: SHOT have-flashbang
+21:05:06 a: PARTNER blinded
+21:05:15 a, read at the end: NUMBERS 0:2/9/29 1:7/30/10 2: 3:
+21:05:15 a, read at the end: PARTNER counted the same itself
+21:05:15 a, read at the end: SHOT result
+21:05:15 a, read at the end: NUMBERS 0:2/9/29 1:7/30/10 2: 3:
+21:05:15 a, read at the end: FLASH 271 flashes, lit 175 ms, dark 175 ms, most in one second: 3. camera at its darkest 1.0
+21:05:15 a, read at the end: CHECK Guest wins. shots 39, landed 9. Circle after 0.00 s, middle of 3. frames 3992, sound: ok
+21:05:15 a, read at the end: CHECK flashbangs: taken 1, set off 1, blinded by 3. reloads 3
+21:05:15 a, read at the end: PASS
+21:05:15 a, read at the end: DONE
+21:05:18 final numbers, knockouts/hits/misses: NUMBERS 0:2/9/29 1:7/30/10 2: 3: NUMBERS 0:2/9/29 1:7/30/10 2: 3: 
+21:05:18 small phone with a simulated opponent: PASSED
+21:05:49 /Users/runner/work/wink-duel/wink-duel/shots/two: go
+21:05:58 a: READY
+21:05:59 a: LAB The match ends: 2 minutes
+21:06:23 a: SHOT lobby
+21:06:23 a: CHECK joined: Them
+21:06:38 a: SHOT count
+21:06:42 b: READY
+21:06:42 b: LAB The match ends: 2 minutes
+21:06:58 b: SHOT join
+21:06:58 b: CHECK found nearby: Host
+21:06:59 b: SAYS Connecting…
+21:07:11 b: SHOT count
+21:07:25 b: SHOT circle
+21:07:30 b: SHOT life
+21:07:49 a: SHOT circle
+21:08:06 a: SHOT hurt
+21:08:31 a: SHOT miss
+21:09:11 a: SHOT hit
+21:09:44 a: SHOT revive
+21:10:10 a: SHOT dead
+21:10:27 b: SHOT miss
+21:10:41 b: SHOT hit
+21:10:45 b: SHOT hurt
+21:10:47 b: SHOT flashbang
+21:10:48 b: SHOT find-flashbang
+21:10:49 b: SHOT result
+21:10:50 b: NUMBERS 0:3/14/33 1:3/12/18 2: 3:
+21:10:50 b: FLASH 318 flashes, lit 175 ms, dark 175 ms, most in one second: 3. camera at its darkest 1.0
+21:10:50 b: CHECK Host wins. shots 31, landed 12. Circle after 0.10 s, middle of 3. frames 3872, sound: ok
+21:10:50 b: CHECK flashbangs: taken 0, set off 0, blinded by 1. reloads 0
+21:10:50 b: FAIL no flashbang both ways
+21:10:50 b: DONE
+21:10:52 a, read at the end: CHECK kept a flashbang 4 s, then used it
+21:10:52 a, read at the end: SHOT reload
+21:10:52 a, read at the end: SHOT result
+21:10:52 a, read at the end: NUMBERS 0:3/14/33 1:3/12/18 2: 3:
+21:10:52 a, read at the end: FLASH 319 flashes, lit 175 ms, dark 175 ms, most in one second: 3. camera at its darkest 1.0
+21:10:52 a, read at the end: CHECK You win. shots 49, landed 14. Circle after 0.17 s, middle of 4. frames 3987, sound: ok
+21:10:52 a, read at the end: CHECK flashbangs: taken 1, set off 1, blinded by 0. reloads 0
+21:10:53 a, read at the end: FAIL no flashbang both ways
+21:10:53 a, read at the end: DONE
+21:11:02 final numbers, knockouts/hits/misses: NUMBERS 0:3/14/33 1:3/12/18 2: 3: NUMBERS 0:3/14/33 1:3/12/18 2: 3: 
+21:11:02 two phones: FAILED
