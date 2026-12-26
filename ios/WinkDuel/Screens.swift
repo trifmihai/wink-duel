@@ -99,7 +99,7 @@ struct Home: View {
             Key(icon: "plus", text: "Start a duel", main: true) { typing = false; game.start(host: true) }
             Key(icon: "arrow.right", text: "Join a duel") { typing = false; game.message = ""; game.screen = .seek; finder.start() }
             Key(icon: "scope", text: "Practise alone") { typing = false; game.start() }
-            Text("This game uses flashing lights. If they can affect you, read Safety first.").font(.mono(11.5)).foregroundStyle(Color.dim).lineSpacing(4)
+            Text("This game uses flashing lights. If they can affect you, read Safety first.").font(.mono(12)).foregroundStyle(Color.white.opacity(0.85)).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
         }.disabled(game.busy)
     }
     private func option(_ t: String, _ v: Binding<Bool>) -> some View {
