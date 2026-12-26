@@ -16,25 +16,25 @@ final class Torch {
     var lag: () -> (off: Double, on: Double)? = { nil }
     private let queue = DispatchQueue(label: "torch", qos: .userInteractive)
     private var timer: DispatchSourceTimer?
-    private var level = Float(BC_LEVEL), lit = false, darkAt: [Double] = [], litAt: [Double] = [], failed = 0, slot = 0, start = 0.0, next = 0, turn = 0
+    private var level = Float(BC_LEVEL), lit = false, darkAt: [Double] = [], litAt: [Double] = [], failed = 0, slot = 0, players = 2, start = 0.0, next = 0, turn = 0
     private var took: [Double] = []
     /// How long the last switches took, for the log.
     var times: [Double] { queue.sync { took } }
 
     func setLevel(_ v: Float) { queue.async { self.level = v } }
 
-    /// Light up now, and keep flashing until stop(). `start` is on the host's clock.
-    func run(slot: Int, start: Double) {
+    /// Light up now, and keep flashing until stop(). `slot`: the how-manieth of `players`, counted without empty seats. `start` is on the host's clock.
+    func run(slot: Int, players: Int, start: Double) {
         queue.async {
-            self.turn += 1; self.slot = slot; self.start = start
+            self.turn += 1; self.slot = slot; self.players = players; self.start = start
             if self.failed >= 3 { self.onTrouble?(false) }; self.failed = 0          // try again from the start
             let rest = self.lit ? 0 : self.rest(self.litAt), mine = self.turn
-            if rest > 0 { self.queue.asyncAfter(deadline: .now() + rest) { if self.turn == mine { self.run(slot: slot, start: start) } }; return }
+            if rest > 0 { self.queue.asyncAfter(deadline: .now() + rest) { if self.turn == mine { self.run(slot: slot, players: players, start: start) } }; return }
             var up = 0.0
             if !self.lit { self.lit = self.apply(true); if self.lit { up = clockMs(); self.litAt.append(up / 1000) } }
             let now = clockMs() + self.offset()
             var k = max(0, Int(((now - start) / BC_HALF).rounded(.down)) - 2)
-            while k % 2 != 0 || bc_due(Int32(slot), start, k) < now + 60 { k += 1 }
+            while k % 2 != 0 || bc_when(Int32(slot), Int32(players), start, k) < now + 60 { k += 1 }
             self.next = k
             // Lighting up is a moment to be recognised by as well. It takes the number of the change just before the first dark one.
             self.plan(from: k); if up > 0, k > 0 { self.onChange?(k - 1, up, true) }
@@ -52,7 +52,7 @@ final class Torch {
 
     /// Seconds to wait so that this doesn't become the fourth time within one second.
     private func rest(_ times: [Double], ahead: Double = 0) -> Double { times.count < 3 ? 0 : max(0, times[times.count - 3] + 1.01 - CACurrentMediaTime() - ahead) }
-    private func when(_ k: Int) -> Double { let l = lag(); return bc_due(Int32(slot), start, k) - offset() - max(0, min(80, (k % 2 == 1 ? l?.on : l?.off) ?? 0)) }
+    private func when(_ k: Int) -> Double { let l = lag(); return bc_when(Int32(slot), Int32(players), start, k) - offset() - max(0, min(80, (k % 2 == 1 ? l?.on : l?.off) ?? 0)) }
     private func plan(from k: Int) { let usual = took.isEmpty ? 3 : took.sorted()[took.count / 2]; onPlan?((k..<k + 5).map { (k: $0, t: when($0) + usual, on: $0 % 2 == 1) }) }
     private func wait() {
         timer?.cancel()

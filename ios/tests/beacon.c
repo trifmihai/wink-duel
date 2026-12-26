@@ -31,6 +31,7 @@ static double pct(double *v, int n, double p) { if (!n) return 0; qsort(v, n, 8,
 // One phone filming `players - 1` opponents for `secs` seconds.
 static void run(const Case *c, double secs, Score *S) {
   const double F = 1000; Beacon *b = bc_new(); int ghost = c->players == 1; int n = ghost ? 2 : c->players; bc_reset(b, n);
+  static int ahead = -1; if (ahead < 0) ahead = !getenv("AHEAD") || atoi(getenv("AHEAD"));      // as the app does: every message also says when the next five changes should be. AHEAD=0: without
   enum { MAXK = 400 }; static double real[4][MAXK], cmd[4][MAXK], arrive[4][MAXK]; int K = secs * 1000 / BC_HALF + 12; if (K > MAXK) K = MAXK;
   double start = rnd(-1500, -900);      // the flashes were already going
   for (int p = 1; p < n; p++) { double late = 0; for (int k = 0; k < K; k++) {
@@ -63,7 +64,7 @@ static void run(const Case *c, double secs, Score *S) {
     }
     double now = t + rnd(18, 32);       // the picture is handled this much later
     if (c->down && !wiped && now > downA + 40) { wiped = 1; bc_gone(b, 1); }
-    for (int p = 1; p < n; p++) for (int k = 0; k < K; k++) if (!told[p][k] && arrive[p][k] <= now) { told[p][k] = 1; bc_edge(b, p, k, cmd[p][k] + c->clock, k & 1); }
+    for (int p = 1; p < n; p++) for (int k = 0; k < K; k++) if (!told[p][k] && arrive[p][k] <= now) { told[p][k] = 1; bc_edge(b, p, k, cmd[p][k] + c->clock, k & 1); if (ahead) for (int q = k + 1; q < K && q <= k + 5; q++) bc_plan(b, p, q, bc_due(p, start, q) + 3 + c->clock, q & 1); }
     BCLight L[BC_LIGHTS]; int q = bc_find(px, W, H, W, L); q = bc_check(b, t, L, q, W, H, F); bc_frame(b, t, L, q, W, H, F);
     BCTarget T[2 * BC_LIGHTS]; int z = bc_targets(b, t, T); int has[4] = {0}; S->frames++;
     for (int i = 0; i < z; i++) if (T[i].who >= 0) { int p = T[i].who; double off = ghost || p == 0 || p >= n ? 1e9 : hypot(T[i].x - tx[p], T[i].y - ty[p]); if (off < fmax(64, c->r * 1.3)      /* the ring's own size, as in the web game's test */) has[p] = 1; else if (T[i].state == 1 && ((n > 2 && !ghost && hypot(T[i].x - tx[3 - p], T[i].y - ty[3 - p]) < 64))) has[p] = 1;      // on an opponent, name not certain yet: the game shows no name and waits

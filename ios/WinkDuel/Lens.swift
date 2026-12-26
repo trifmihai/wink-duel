@@ -121,6 +121,8 @@ final class Lens: NSObject, MTKViewDelegate {
     // The recordings showed a 13 Pro Max drawing 10 to 30 pictures a second once it was warm: the graphics chip had slowed itself down. So: fewer pixels to begin with,
     // and fewer still when a picture takes too long. The camera picture has 720 across, so this is hard to see.
     private var fine = 1.5, busy = 0, work = 0.0, drawnN = 0, leftOut = 0, calmSince = 0.0, checkedAt = 0.0
+    /// Whether another picture can be drawn now. If not, that one is left out.
+    var free: Bool { lock.lock(); defer { lock.unlock() }; if busy >= 2 { leftOut += 1 }; return busy < 2 }
     private func fit() {
         let s = CGSize(width: (view.bounds.width * fine).rounded(), height: (view.bounds.height * fine).rounded())
         if s.width > 8, view.drawableSize != s { view.drawableSize = s }
@@ -137,7 +139,7 @@ final class Lens: NSObject, MTKViewDelegate {
     }
     func draw(in view: MTKView) {
         // Two pictures are still being worked on: leave this one out, rather than making everything else wait.
-        lock.lock(); let full = busy >= 2; if full { leftOut += 1 }; lock.unlock()
+        lock.lock(); let full = busy >= 2; lock.unlock()
         guard !full else { return }
         fit()
         guard let p = held?.0, let cache, let pipeline, let glass, let light = texture(cache, p, 0, .r8Unorm), let colour = texture(cache, p, 1, .rg8Unorm),

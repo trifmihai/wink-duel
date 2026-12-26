@@ -52,6 +52,9 @@ struct Rules: Codable, Equatable {
 }
 /// What the host decides for everyone.
 struct Table: Codable, Equatable {
+    /// How many are in, and the how-manieth of them someone is. Everyone goes dark at their own moment by this.
+    var count4: Int { max(2, seats.filter { $0 }.count) }
+    func place(_ s: Int) -> Int { seats.prefix(max(0, s)).filter { $0 }.count }
     enum Phase: Int, Codable { case lobby, count, play, end }
     var ph = Phase.lobby, rd = 0, at = 0.0, win = -1, rules = Rules(), pickN = 0, pickWho = -1, ko = [0, 0, 0, 0], note = "", seats = [true, false, false, false]
     /// When firing stops, on the host's clock. 0: not known yet.
@@ -105,7 +108,7 @@ final class Link {
     #endif
     private var reopened = 0.0, port: NWEndpoint.Port?
     /// Is this phone's Wi-Fi on and connected? Watched only to be able to say what is wrong.
-    private(set) var wifi = true
+    private(set) var wifi = true, hadWifi = false
     private let watch = NWPathMonitor(requiredInterfaceType: .wifi)
     private static let patience = 25000.0
     private var pings: [(rtt: Double, off: Double)] = []
@@ -161,10 +164,10 @@ final class Link {
         let c = NWConnection(to: door, using: Self.ways)
         line = c
         // The phone found a better way, or this one stopped working: use the new one at once instead of waiting for silence.
-        c.betterPathUpdateHandler = { [weak self, weak c] better in guard let self, better, self.line === c, clockMs() - self.heard > 400 else { return }; self.dial() }
+        c.betterPathUpdateHandler = { [weak self, weak c] better in guard let self, better, self.line === c, clockMs() - self.heard > 400, clockMs() - self.dialled > 2000 else { return }; self.dial() }
         c.viabilityUpdateHandler = { [weak self, weak c] ok in
             guard !ok else { return }
-            self?.queue.asyncAfter(deadline: .now() + 0.4) { guard let self, self.line === c, clockMs() - self.heard > 700, clockMs() - self.dialled > 700 else { return }; self.dial() }
+            self?.queue.asyncAfter(deadline: .now() + 0.6) { guard let self, self.line === c, clockMs() - self.heard > 550, clockMs() - self.dialled > 1500 else { return }; self.dial() }
         }
         c.start(queue: queue); hear(c)
         for i in 0..<10 { queue.asyncAfter(deadline: .now() + Double(i) * 0.09) { if self.line === c { self.ping() } } }
@@ -281,7 +284,7 @@ final class Link {
     /// Four times a second: everything is repeated, silent phones are dropped, and lost lines are dialled again.
     private func keepUp() {
         guard timer == nil else { return }
-        watch.pathUpdateHandler = { [weak self] p in let ok = p.status == .satisfied; DispatchQueue.main.async { self?.wifi = ok } }; watch.start(queue: queue)
+        watch.pathUpdateHandler = { [weak self] p in let ok = p.status == .satisfied; DispatchQueue.main.async { self?.wifi = ok; if ok { self?.hadWifi = true } } }; watch.start(queue: queue)
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now() + 0.05, repeating: 0.25)
         t.setEventHandler { [weak self] in self?.upkeep() }

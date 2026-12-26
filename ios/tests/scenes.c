@@ -70,6 +70,7 @@ static void scene(int id) {
   if (getenv("STRICT")) bc_strict(b, atoi(getenv("STRICT")));      // the "Proof" option in the app
 #endif
   bc_reset(b, n);
+  static int ahead = -1; if (ahead < 0) ahead = !getenv("AHEAD") || atoi(getenv("AHEAD"));      // as the app does: every message also says when the next five changes should be. AHEAD=0: without
   static double real[4][MAXK], cmd[4][MAXK], arrive[4][MAXK]; int told[4][MAXK]; memset(told, 0, sizeof told); double start = rnd(-1500, -900); int K = (SECS + 1500) / 175 + 6;
   double myOff = rnd(3, 30), myOn = rnd(8, 65);
   for (int p = 0; p < n; p++) for (int k = 0; k < K; k++) { double late = stall && R() < .05 ? rnd(80, 200) : 0; cmd[p][k] = bc_due(p, start, k) + rnd(0, 6) + late;
@@ -117,7 +118,8 @@ static void scene(int id) {
 #ifndef BC_OWN_LIGHT
       if (!p) continue;
 #endif
-      bc_edge(b, p, k, cmd[p][k] + (p ? clock : 0), k & 1); }
+      bc_edge(b, p, k, cmd[p][k] + (p ? clock : 0), k & 1);
+      if (ahead) for (int q = k + 1; q < K && q <= k + 5; q++) bc_plan(b, p, q, bc_due(p, start, q) + 3 + (p ? clock : 0) - (known ? q & 1 ? (p ? lagOn : myOn) : (p ? lagOff : myOff) : 0), q & 1); }
     BCLight L[BC_LIGHTS]; int q = bc_find(px, W, H, W, L);
 #ifdef BC_OWN_LIGHT
     q = bc_check(b, t, L, q, W, H, F);

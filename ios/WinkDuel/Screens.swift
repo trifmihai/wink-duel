@@ -272,7 +272,7 @@ struct Hud: View {
             ForEach([game.slot] + game.seats.filter { $0 != game.slot }, id: \.self) { s in
                 VStack(alignment: .leading, spacing: 4) {
                     Text((s == game.slot ? "You" : game.nameOf(s)).uppercased()).font(.mono(13 * k, "SemiBold"))
-                    if game.silent.contains(s) { Text("RECONNECTING").font(.mono(12 * k, "Bold")).foregroundStyle(Color.hot) } else if let t = game.others[s]?.trouble, t > 0, s != game.slot { Text(t == 1 ? "NO FLASH" : "AWAY").font(.mono(12 * k, "Bold")).foregroundStyle(Color.hot) }
+                    if game.silent.contains(s), !game.quiet { Text("RECONNECTING").font(.mono(12 * k, "Bold")).foregroundStyle(Color.hot) } else if let t = game.others[s]?.trouble, t > 0, s != game.slot { Text(t == 1 ? "NO FLASH" : "AWAY").font(.mono(12 * k, "Bold")).foregroundStyle(Color.hot) }
                     if game.law.minutes > 0 { Text("\(game.table.ko[s])").font(.mono(20 * k, "Bold")) } else { HStack(spacing: 4) { ForEach(0..<game.law.kos, id: \.self) { i in Rectangle().strokeBorder(i < game.table.ko[s] ? (out ? Color.ink : .hot) : .ink, lineWidth: 1.5).background(i < game.table.ko[s] ? (out ? Color.ink : .hot) : .clear).frame(width: 8, height: 8) } } }
                 }.accessibilityElement(children: .ignore).accessibilityLabel("\(s == game.slot ? "You" : game.nameOf(s)), \(game.table.ko[s]) knockouts")
             }

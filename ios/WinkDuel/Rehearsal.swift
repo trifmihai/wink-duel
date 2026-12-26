@@ -132,7 +132,7 @@ final class Partner {
     }
     private func light(_ on: Bool) {
         flashing = on; Rehearsal.partnerLit = on; if !on { link.clearChanges() }
-        k = max(0, Int(link.time / BC_HALF) - 2); while k % 2 != 0 || bc_due(Int32(link.slot), 0, k) < link.time + 60 { k += 1 }
+        k = max(0, Int(link.time / BC_HALF) - 2); while k % 2 != 0 || bc_when(Int32(table.place(link.slot)), Int32(table.count4), 0, k) < link.time + 60 { k += 1 }
         if on, k > 0 { link.changed(k - 1, clockMs(), true, nil) }
     }
     private func felt(_ h: Player) {
@@ -149,7 +149,7 @@ final class Partner {
     }
     private func step() {
         let now = link.time
-        if flashing, now >= bc_due(Int32(link.slot), 0, k) { let on = k % 2 == 1; Rehearsal.partnerLit = on; link.changed(k, clockMs(), on, nil); k += 1 }
+        if flashing, now >= bc_when(Int32(table.place(link.slot)), Int32(table.count4), 0, k) { let on = k % 2 == 1; Rehearsal.partnerLit = on; link.changed(k, clockMs(), on, nil); k += 1 }
         guard table.ph == .play else { return }
         if p.dead > 0, now > p.dead { p.dead = 0; p.life = 100; p.prot = now + table.rules.safe; light(true); link.tell(p) }
         // A minute in, the connection breaks for 9 seconds. The match has to go on afterwards.

@@ -137,7 +137,7 @@ final class Field: UIView {
         look.sway = [f(sway.0), f(sway.1)]; look.move = calm ? .zero : [f(x), f(y)]; look.turn = f(tilt); look.size = f(size); look.clear = [0, 0.6, 1][g.pick(.view)]
         look.lift = g.on(.night) ? f(4 * max(0, min(1, (70 - g.radar.daylight) / 50))) : 0
         g.lens.look = look
-        if let t = g.lens.take() {
+        if g.lens.free, let t = g.lens.take() {          // the circles move together with the picture, or not at all
             let w = bounds.width, h = bounds.height, k = max(w / 720, h / 1280), s = sway
             g.look(t, width: w, height: h) { px, py in Lens.bend(CGPoint(x: px * k - s.0 * h / 2, y: py * k + s.1 * h / 2), h) }
             circles(now)

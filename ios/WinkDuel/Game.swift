@@ -159,7 +159,7 @@ final class Game: ObservableObject {
                     if self.screen == .game, self.table.ph == .end { l?.close(); self.quiet = false; self.over = why } else { self.leave(why) }          // let them read the result
                 }
                 l.onQuiet = { [weak self, weak l] q in if let self, self.link === l { self.quiet = q } }
-                l.onSilent = { [weak self, weak l] s in if let self, let l, self.link === l { self.silent = s; if !s.isEmpty, !l.wifi { self.show("This phone’s Wi-Fi is off or lost its network. The others can’t reach you.", 4) } } }
+                l.onSilent = { [weak self, weak l] s in if let self, let l, self.link === l { self.silent = s; if !s.isEmpty, l.hadWifi, !l.wifi { self.show("This phone’s Wi-Fi is off or lost its network. The others can’t reach you.", 4) } } }
                 l.onHidden = { [weak self, weak l] h in if let self, self.link === l { self.hidden = h } }
                 l.onJoined = { [weak self, weak l] in if let self, self.link === l { self.enter() } }
                 l.onChanges = { [weak self, weak l] s, all, delay in
@@ -214,6 +214,7 @@ final class Game: ObservableObject {
     private var rivals: [Int] { others.filter { $0.value.rd == table.rd && $0.value.dead == 0 }.map(\.key) }
 
     // ---- messages
+    var demos = 0          // which try-out of the Lab is playing
     func show(_ s: String, _ seconds: Double = 1.6) { sayTurn += 1; let n = sayTurn; say = s; if seconds > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { if n == self.sayTurn { self.say = "" } } } }
     private func badge(_ s: String, _ good: Bool) { let t = Tag(text: s, good: good); tag = t; DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) { if self.tag == t { self.tag = nil } } }
     private func publish() { link?.tell(me); if link?.host == true { referee() } }
@@ -267,7 +268,7 @@ final class Game: ObservableObject {
         } else { g.at = CGPoint(x: sin(s * 0.7) * w * 0.26, y: cos(s * 0.45) * h * 0.1) }      // no motion sensors: it stays on the screen
         target = g
     }
-    /// Counts circles that went away and came back within 2.5 seconds while you hardly turned: those were lost, not looked away from.
+    /// Counts circles that went away and came back within 4 seconds while you hardly turned: those were lost, not looked away from.
     private var ringAt: [Int: (t: Double, turned: Double, inside: Bool)] = [:], backAgain = Set<Int>(), turned = 0.0, stepAt = 0.0, there = 0.0, lost = 0.0, losses = 0
     private func steady(_ known: [Circle], _ t: Double) {
         let dt = min(100, max(0, t - stepAt)), spin = radar.turning; stepAt = t; turned += hypot(spin.0, spin.1) * dt / 1000; backAgain = []
@@ -275,7 +276,7 @@ final class Game: ObservableObject {
             let who = c.light.who
             if let was = ringAt[who] {
                 let gap = t - was.t
-                if gap < 150 { there += dt } else if gap < 2500 { backAgain.insert(who); if was.inside, turned - was.turned < 0.45 { lost += gap; losses += 1 } }
+                if gap < 150 { there += dt } else if gap < 4000 { backAgain.insert(who); if was.inside, turned - was.turned < 0.45 { lost += gap; losses += 1 } }
             }
             ringAt[who] = (t, turned, hypot(c.at.x, c.at.y) < 150)
         }
@@ -326,7 +327,7 @@ final class Game: ObservableObject {
                 e.result = "waiting"; late.append(Late(born: c.light.born, at: t, note: shots.count, who: c.light.who, points: points))        // not proven yet: their next flash decides
             } else { e.result = "hit"; landed(c.light.who, points) }
         } else if let m = maybe, m.d < m.r * law.reach { e.result = "waiting"; late.append(Late(born: m.light.born, at: t, note: shots.count)) }      // it may be a player who hasn't flashed yet
-        if e.result == "miss", c == nil, !practice, fellAt.values.contains(where: { t - $0 < 1200 }) { e.result = "already out"; me.spare += 1 }
+        if e.result == "miss", c == nil, !practice, fellAt.contains(where: { who, at in t - at < 1200 && ringAt[who].map { $0.inside && at - $0.t < 1500 } ?? false }) { e.result = "already out"; me.spare += 1 }
         if e.result == "miss" || e.result == "waiting", !practice, let c, c.d < c.r * 3.2 { me.near[c.light.who] += 1 }                   // close enough for them to hear it go past
         shots.append(e); if e.result != "waiting" { test?.shot(e.result == "hit", &shots[shots.count - 1]) }
         if e.result == "miss" { field?.miss(c.flatMap { $0.d < $0.r * 3.2 ? $0.light.who : nil }) }
@@ -441,7 +442,7 @@ final class Game: ObservableObject {
         show(me.prot == 0 ? "You’re up." : pick(.safe) == 3 ? "You’re up. Safe until you fire." : "You’re up. Safe for \(Int(law.safe / 1000)) seconds."); publish()
     }
     /// Keep flashing while you're in the match and on your feet.
-    private func flash() { if link != nil, table.ph == .count || table.ph == .play, me.dead == 0, me.rd == table.rd { torch.run(slot: slot, start: 0) } }
+    private func flash() { if link != nil, table.ph == .count || table.ph == .play, me.dead == 0, me.rd == table.rd { torch.run(slot: table.place(slot), players: table.count4, start: 0) } }
 
     private func pulse() {                                     // ten times a second
         let t = clockMs()
@@ -534,7 +535,7 @@ final class Game: ObservableObject {
     }
     private func onTable(_ t: Table) {
         let before = table; if t != table { table = t }
-        if t.seats != before.seats { radar.players(max(2, t.seats.filter { $0 }.count)) }
+        if t.seats != before.seats { radar.players(t.count4); if t.ph == before.ph, t.rd == before.rd { flash() } }          // someone came or left: everyone's moment moves up
         if link?.host == false { for s in 0..<4 where s != slot && !t.seats[s] && others[s] != nil { others[s] = nil; radar.gone(s) } }          // they left
         if (t.ph == .count || t.ph == .play), me.rd != t.rd { newRound() }
         if t.ph == .play {

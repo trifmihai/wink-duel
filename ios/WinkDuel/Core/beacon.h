@@ -36,6 +36,7 @@ void bc_players(Beacon *, int n);                                   // someone j
 void bc_strict(Beacon *, int);                                      // how much proof a circle needs: 0 little, so it comes sooner, 1 normal, 2 always two matching changes. Stays set after bc_reset
 void bc_reset(Beacon *, int players);                               // players: how many are in the match, this phone included
 // When player `slot` should change its flash. k counts changes: even is dark, odd is light again.
+double bc_when(int place, int players, double start, long k);      // the same for the game: place is the how-manieth player, counted without empty seats, so that two who stay never flash together
 double bc_due(int slot, double start, long k);
 int bc_find(const uint8_t *luma, int w, int h, int row, BCLight *out);     // out holds BC_LIGHTS
 void bc_pose(Beacon *, double t, const double m[9]);                // how the phone is held: rows are the picture's right, up and forward directions in the room

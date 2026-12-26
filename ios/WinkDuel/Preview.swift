@@ -193,9 +193,12 @@ extension Opt {
 extension Game {
     /// How the option you just picked sounds and feels. One moment of a match, never more.
     func demo(_ o: Opt, _ v: Int) {
-        func hit(_ from: Double = 1.1) { fire(from); DispatchQueue.main.asyncAfter(deadline: .now() + from + 0.055) { self.haptics.play(.hit) }; sound.play("hit", 1, after: from + 0.055) }
-        func fire(_ from: Double = 1.1) { sound.play("shot", 1, after: from); sound.play("kick", 1, after: from); DispatchQueue.main.asyncAfter(deadline: .now() + from) { self.haptics.play(.shot) } }
-        func feel(_ k: Haptics.Kind, _ from: Double = 0) { DispatchQueue.main.asyncAfter(deadline: .now() + from) { self.haptics.play(k) } }
+        demos += 1; let turn = demos          // another tap ends this one
+        func then(_ from: Double, _ f: @escaping () -> Void) { if from <= 0 { f() } else { DispatchQueue.main.asyncAfter(deadline: .now() + from) { if self.demos == turn, !self.playing { f() } } } }
+        func sing(_ n: String, _ g: Float = 1, _ from: Double = 0) { then(from) { self.sound.play(n, g) } }
+        func hit(_ from: Double = 1.1) { fire(from); then(from + 0.055) { self.haptics.play(.hit) }; sing("hit", 1, from + 0.055) }
+        func fire(_ from: Double = 1.1) { sing("shot", 1, from); sing("kick", 1, from); then(from) { self.haptics.play(.shot) } }
+        func feel(_ k: Haptics.Kind, _ from: Double = 0) { then(from) { self.haptics.play(k) } }
         guard !playing else { return feel(.tick) }                         // in the middle of a match, no shots that nobody fired
         sound.hush()
         switch o {
@@ -205,15 +208,15 @@ extension Game {
         case .rate: for i in 0..<([6, 7, 3, 2][v]) { fire(Double(i) / Double([6, 7, 3, 2][v])) }
         case .hold: for i in 0..<(v == 1 ? 6 : 1) { fire(0.3 + Double(i) / 6) }
         case .bullets: if v < 3 { sound.play("empty", 1); feel(.dry) } else { fire(0) }
-        case .reload: sound.play("reload", 1, after: 0.2); feel(.reload, 0.2)
-        case .hurt: sound.play("hurt", 1, after: 1.1); sound.play("pain", 1, after: 1.2); if v != 1 { sound.play("crack", 1, after: 1.13) }; feel(.hurt, 1.1)
-        case .dead, .out, .up: sound.play("down", 1, after: o == .dead ? 1.1 : 0); sound.play("death", 1, after: o == .dead ? 1.16 : 0.06); feel(.out, o == .dead ? 1.1 : 0)
+        case .reload: sing("reload", 1, 0.2); feel(.reload, 0.2)
+        case .hurt: sing("hurt", 1, 1.1); sing("pain", 1, 1.2); if v != 1 { sing("crack", 1, 1.13) }; feel(.hurt, 1.1)
+        case .dead, .out, .up: sing("down", 1, o == .dead ? 1.1 : 0); sing("death", 1, o == .dead ? 1.16 : 0.06); feel(.out, o == .dead ? 1.1 : 0)
         case .safe: sound.play("revive"); feel(.revive)
         case .life, .heal, .prize: if v > 0 { sound.play("pickup"); feel(.revive) }
-        case .bang, .blind: if o == .blind || v > 0 { sound.play("flashbang", 0.6, after: 0.3); sound.play("ringing", 0.6, after: 0.42); feel(.bang, 0.3) }
+        case .bang, .blind: if o == .blind || v > 0 { sing("flashbang", 0.6, 0.3); sing("ringing", 0.6, 0.42); feel(.bang, 0.3) }
         case .touch: feel(.shot); feel(.hit, 0.35); feel(.hurt, 0.9)
         case .voice: if v > 0 { sound.speak(v == 2 ? "You died. Empty." : "You died.") }
-        case .heart: if v == 1 { for i in 0..<3 { sound.play("heart", 1, after: Double(i) * 0.9); feel(.beat, Double(i) * 0.9) } }
+        case .heart: if v == 1 { for i in 0..<3 { sing("heart", 1, Double(i) * 0.9); feel(.beat, Double(i) * 0.9) } }
         case .sense: if v == 1 { feel(.tick, 0.3); feel(.tick, 1.3) }
         default: sound.play("tick", 1); feel(.tick)
         }
