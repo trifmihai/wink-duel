@@ -5,7 +5,7 @@ on:
     paths: ["ios/**", "next/sound.js", ".github/workflows/app.yml"]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: "app-${{ github.ref }}"
   cancel-in-progress: true
@@ -19,12 +19,12 @@ jobs:
         run: |
           cd ios/tests && cc -O3 -o /tmp/beacon beacon.c ../WinkDuel/Core/beacon.c -lm
           for i in 0 1 2; do RUNS=4 /tmp/beacon $i/3 > /tmp/part$i & done; wait; cat /tmp/part*
-  # Free Macs are sometimes scarce, so three kinds are asked at once. One success is enough.
+  # Free Macs are sometimes scarce, so two kinds are asked at once. One success is enough.
   build:
     strategy:
       fail-fast: false
       matrix:
-        mac: [macos-26-intel, macos-15-intel, macos-26]
+        mac: [macos-26, macos-15]
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 40
     steps:
@@ -48,9 +48,23 @@ jobs:
           cd ios && set -o pipefail
           xcodebuild -project WinkDuel.xcodeproj -scheme WinkDuel -configuration Release -sdk iphonesimulator -derivedDataPath build/dd ARCHS=$(uname -m) CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD"
       - name: Two simulated iPhones play a duel
+        timeout-minutes: 9
         run: ios/rehearse.sh ios/build/dd/Build/Products/Release-iphonesimulator/WinkDuel.app shots
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && !cancelled()
         with:
           name: pictures-${{ matrix.mac }}
           path: shots
+      - name: Keep the app file and the pictures in a draft that only the owner sees
+        if: always() && !cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAC: ${{ matrix.mac }}
+        run: |
+          tar czf pictures-$MAC.tgz shots 2>/dev/null; cp ios/build/WinkDuel.ipa WinkDuel-$MAC.ipa
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq '[.[]|select(.draft and .name=="Checks")][0].id // empty')
+          [ -n "$id" ] || id=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name=checks -f name=Checks -F draft=true --jq .id)
+          for f in pictures-$MAC.tgz WinkDuel-$MAC.ipa; do
+            [ -s "$f" ] || continue
+            curl -sS -o /dev/null -w "$f %{http_code}\n" -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" --data-binary @"$f" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$GITHUB_RUN_NUMBER-$f"
+          done
