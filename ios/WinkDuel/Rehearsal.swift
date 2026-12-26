@@ -36,6 +36,12 @@ enum Rehearsal {
     /// With "-partner 1" the opponent plays inside this phone too, over the same connection, so one simulated iPhone is enough.
     static let hasPartner = value("-partner") != nil
     static var partnerLit = false, partner: Partner?
+    /// With "-hide 1" nobody can be seen for a while, so that the monster can come.
+    static var hidden: Bool { value("-hide") != nil && playFrom > 0 && clockMs() - playFrom > 20000 && clockMs() - playFrom < 100000 }
+    /// Pulls out the headphones, so to speak, five times, and measures how long nothing is heard.
+    private static var silences: [Double] = []
+    private static func plugs(_ g: Game) { g.sound.pullPlug { ms in silences.append(ms); if silences.count < 5 { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { plugs(g) } } else { let worst = silences.contains { $0 < 0 } ? -1 : silences.max()!; note("CHECK sound back after \(silences.map { "\(Int($0))" }.joined(separator: ", ")) ms"); if worst < 0 || worst > 500 { note("FAIL sound took too long to come back") } } } }
+    private static var saw = 0, lastBeast = 0.0
     private(set) static var playFrom = 0.0        // nobody fires in the first 8 seconds, so that there is time to picture the circle
     /// Picks every sound there is once, as a person would in the Sounds menu, then goes back to the normal ones.
     @MainActor static func trySounds(_ g: Game) async {
@@ -70,11 +76,12 @@ enum Rehearsal {
             if g.me.dead > 0, g.table.ph == .play { for _ in 0..<2 { g.radar.onShake?() }; if g.shaken >= 0.3 { shoot("revive") } }
             if g.table.ph == .lobby, me == "a" {
                 once("lobby") { note("SHOT lobby"); if hasPartner { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { partner = Partner() } } }
-                if !g.others.isEmpty { once("begin") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { note("CHECK joined: \(g.nameOf(1))"); g.begin() } } }
+                if !g.others.isEmpty { once("begin") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { note("CHECK joined: \(g.nameOf(1))"); if g.nameOf(1) != "Guest" { note("FAIL the guest's name is missing in the lobby") }; g.begin() } } }
             }
             if g.table.ph == .count { shoot("count") }
             if g.table.ph == .play {
                 once("from") { playFrom = clockMs() + 8000 }
+                if clockMs() > playFrom + 3000 { once("plug") { plugs(g) } }
                 if !g.circles.isEmpty { shoot("circle", still: true) }
                 if g.me.dead > 0 { shoot("dead", after: 1) } else if g.me.life < 100 { shoot("hurt") }
             }
@@ -84,6 +91,7 @@ enum Rehearsal {
                 note("NUMBERS " + g.table.stats.enumerated().map { "\($0.offset):" + $0.element.map(String.init).joined(separator: "/") }.joined(separator: " "))
                 note("FLASH " + pattern + ". camera at its darkest \(g.radar.darkest)")
                 note("CHECK \(g.winner). shots \(g.shots.count), landed \(ok). \(g.speed ?? "no circle"). frames \(g.radar.count.frames), sound: \(g.sound.problem.isEmpty ? "ok" : g.sound.problem)")
+                if value("-hide") != nil { note(saw > 0 ? "CHECK the monster came \(saw) times, never together with a circle" : "FAIL no monster") }
                 let bangs = g.me.bang, taken = g.shots.filter { $0.result == "flashbang" }.count
                 if bangs > taken { note("FAIL \(bangs) flashbangs set off, only \(taken) taken") }
                 note("CHECK flashbangs: taken \(taken), set off \(bangs), blinded by \(g.blinds.count). reloads \(g.me.rel)")
@@ -99,7 +107,12 @@ enum Rehearsal {
     static func step(_ g: Game) {
         guard isOn else { return }
         // One picture of everything that can be found or can happen.
-        if g.blind { shoot("flashbang", after: 0.15, still: true) } else if g.reloadSky != nil { shoot("reload", still: true) } else if g.bangSky != nil { shoot("find-flashbang", still: true) } else if g.lifeSky != nil { shoot("life", still: true) }
+        if let b = g.beast {
+            if b.born != lastBeast { lastBeast = b.born; saw += 1 }
+            if !g.circles.isEmpty { note("FAIL monster together with an opponent") }
+            if b.face, b.half > 100 { shoot("monster-face", still: true) } else if !b.face, b.shown > 0.9, did.contains("shot monster-face") { shoot("monster", still: true) }
+        }
+        if g.blind { shoot("flashbang", after: 0.15, still: true) } else if g.reloadSky?.spoken == true { shoot("reload", still: true) } else if g.bangSky != nil { shoot("find-flashbang", still: true) } else if g.lifeSky != nil { shoot("life", still: true) }
         // A flashbang that was taken: nothing may happen by itself. After 3 seconds the button is pressed.
         if g.held {
             if keptFrom == 0 { keptFrom = clockMs(); bangsBefore = g.me.bang }
@@ -159,7 +172,7 @@ final class Partner {
         }
         if bangAt == 0, Rehearsal.playFrom > 0 { bangAt = clockMs() + 25000 }
         if bangAt > 0, clockMs() > bangAt, !link.deaf, p.dead == 0, host.dead == 0, now > host.prot, table.stop == 0 || now < table.stop { bangAt = clockMs() + 40000; p.bang += 1; link.tell(p) }
-        if now > blindTo, Rehearsal.playFrom > 0, clockMs() > Rehearsal.playFrom, p.dead == 0, host.dead == 0, now > host.prot, now - firedAt > 1600, table.stop == 0 || now < table.stop { firedAt = now; p.shot += 1; if p.shot % 4 != 0 { p.hit += 1; p.dmg[0] += 1 } else { p.near[0] += 1 }; link.tell(p) }
+        if now > blindTo, !Rehearsal.hidden, Rehearsal.playFrom > 0, clockMs() > Rehearsal.playFrom, p.dead == 0, host.dead == 0, now > host.prot, now - firedAt > 1600, table.stop == 0 || now < table.stop { firedAt = now; p.shot += 1; if p.shot % 4 != 0 { p.hit += 1; p.dmg[0] += 1 } else { p.near[0] += 1 }; link.tell(p) }
     }
 }
 
@@ -173,7 +186,7 @@ final class PretendCamera {
         guard timer == nil else { return }
         let w = Camera.width, h = Camera.height
         CVPixelBufferPoolCreate(nil, nil, [kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVPixelBufferWidthKey: w, kCVPixelBufferHeightKey: h, kCVPixelBufferIOSurfacePropertiesKey: [:] as [String: Any], kCVPixelBufferMetalCompatibilityKey: true] as CFDictionary, &pool)
-        room = (0..<(w * h)).map { i in let x = Double(i % w) / Double(w) - 0.5, y = Double(i / w) / Double(h) - 0.5; let far = max(abs(x) * 1.6, abs(y)); return UInt8(min(190, 40 + 150 * far + (far < 0.12 ? 30 : 0)) * (Rehearsal.value("-dark") == nil ? 1 : 0.14)) }
+        room = (0..<(w * h)).map { i in let x = Double(i % w) / Double(w) - 0.5, y = Double(i / w) / Double(h) - 0.5; let far = max(abs(x) * 1.6, abs(y)); let v = min(190, 40 + 150 * far + (far < 0.12 ? 30 : 0)); return UInt8(Rehearsal.value("-day") != nil ? 100 + v * 0.62 : v * (Rehearsal.value("-dark") == nil ? 1 : 0.14)) }          // -day: a bright room
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now(), repeating: .milliseconds(33), leeway: .milliseconds(2))
         t.setEventHandler { [weak self] in self?.picture() }
@@ -187,7 +200,7 @@ final class PretendCamera {
         CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made)
         guard let p = made else { return }
         let now = clockMs()
-        let other = Rehearsal.me == "a" ? "b" : "a", on = Rehearsal.hasPartner ? Rehearsal.partnerLit : (try? Data(contentsOf: URL(fileURLWithPath: Rehearsal.file(other)))).map { $0.first == 49 } ?? false
+        let other = Rehearsal.me == "a" ? "b" : "a", on = Rehearsal.hidden ? false : Rehearsal.hasPartner ? Rehearsal.partnerLit : (try? Data(contentsOf: URL(fileURLWithPath: Rehearsal.file(other)))).map { $0.first == 49 } ?? false
         CVPixelBufferLockBaseAddress(p, [])
         let row = CVPixelBufferGetBytesPerRowOfPlane(p, 0), y = CVPixelBufferGetBaseAddressOfPlane(p, 0)!.assumingMemoryBound(to: UInt8.self), w = Camera.width, h = Camera.height
         room.withUnsafeBufferPointer { r in for j in 0..<h { memcpy(y + j * row, r.baseAddress! + j * w, w) } }

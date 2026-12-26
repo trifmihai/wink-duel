@@ -114,6 +114,13 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         if let clock = session.synchronizationClock { time = CMSyncConvertTime(time, from: clock, to: CMClockGetHostTimeClock()) }
         handle(picture, CMTimeGetSeconds(time) * 1000)
     }
+    /// How bright the place really is that the camera points at, in candela per square metre: below 10 in a home in the evening, about 50 in a well lit room, hundreds by a window, thousands outside.
+    /// Worked out from how long and how sensitively the camera looks: the picture itself always comes out about equally bright.
+    var brightness: Double? {
+        guard let d = device else { return nil }
+        let t = CMTimeGetSeconds(d.exposureDuration), n = Double(d.lensAperture), s = Double(d.iso)
+        return t > 0 && s > 0 && n > 0 ? 12.5 * n * n / (t * s) * pow(2, Double(d.exposureTargetBias)) : nil
+    }
     /// Pictures the phone was too busy to hand over, since the app started.
     private(set) var lost = 0
     func captureOutput(_ output: AVCaptureOutput, didDrop sample: CMSampleBuffer, from connection: AVCaptureConnection) { lost += 1 }

@@ -17,7 +17,7 @@ final class Torch {
     private let queue = DispatchQueue(label: "torch", qos: .userInteractive)
     private var timer: DispatchSourceTimer?
     private var level = Float(BC_LEVEL), lit = false, darkAt: [Double] = [], litAt: [Double] = [], failed = 0, slot = 0, players = 2, start = 0.0, next = 0, turn = 0
-    private var took: [Double] = []
+    private var took: [Double] = [], tired = Float(BC_LEVEL), tiredTo = 0.0
     /// How long the last switches took, for the log.
     var times: [Double] { queue.sync { took } }
 
@@ -88,7 +88,10 @@ final class Torch {
         defer { device.unlockForConfiguration() }
         guard on else { device.torchMode = .off; return true }
         guard device.isTorchAvailable else { return false }          // the phone is too hot
-        do { try device.setTorchModeOn(level: min(max(level, 0.05), AVCaptureDevice.maxAvailableTorchLevel)) } catch { return false }
+        // A warm phone refuses a brighter flash, although a normal one still works: then stay at what works for a minute.
+        let now = CACurrentMediaTime(), want = now < tiredTo ? min(level, tired) : level
+        for l in [want, min(want, Float(BC_LEVEL))] { if (try? device.setTorchModeOn(level: max(l, 0.05))) != nil { if l < want { tired = l; tiredTo = now + 60 }; return true } }
+        guard (try? device.setTorchModeOn(level: AVCaptureDevice.maxAvailableTorchLevel)) != nil else { return false }
         return true
         #endif
     }

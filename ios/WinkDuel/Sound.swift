@@ -4,16 +4,23 @@ import AVFoundation
 /// They are played the way a chest camera would hear them: through one overloaded microphone that goes dull for a moment after a hit.
 final class Sound {
     enum Mood { case off, calm, hard, down }
-    private static let level: [String: Float] = ["shot": 1, "far": 0.5, "casing": 0.13, "hit": 0.6, "hurt": 1, "empty": 0.5, "reload": 0.6, "heart": 0.95, "knockout": 0.8, "down": 1, "pulse": 0.9, "buzz": 0.7, "kick": 0.85, "whiz": 0.55, "crack": 0.5, "revive": 0.5, "pickup": 0.45, "tick": 0.35, "cloth": 0.16, "air": 0.1, "calm": 0.05, "hard": 0.2, "flashbang": 1, "ringing": 0.3, "pain": 0.9, "death": 1, "theirs": 0.7]
+    private static let level: [String: Float] = ["shot": 1, "far": 0.5, "casing": 0.13, "hit": 1, "hurt": 1, "empty": 0.5, "reload": 0.6, "heart": 0.6, "knockout": 0.8, "down": 1, "pulse": 0.9, "buzz": 0.7, "kick": 0.85, "whiz": 0.55, "crack": 0.5, "revive": 0.5, "pickup": 0.45, "tick": 0.35, "cloth": 0.16, "air": 0.1, "calm": 0.05, "hard": 0.2, "flashbang": 1, "ringing": 0.3, "pain": 0.9, "death": 1, "theirs": 0.7, "scream": 0.45]
     private static let inside: Set<String> = ["hurt", "pulse", "buzz", "kick", "crack", "down", "heart", "revive", "flashbang", "ringing", "pain", "death"]     // felt in your own body, so never dulled
     private static let vary: [String: Double] = ["shot": 0.05, "far": 0.08, "casing": 0.14, "cloth": 0.3, "hit": 0.08, "whiz": 0.2, "crack": 0.12, "kick": 0.06, "pain": 0.05, "death": 0.04, "theirs": 0.05]
-    private let engine = AVAudioEngine(), world = AVAudioMixerNode(), body = AVAudioMixerNode(), dull = AVAudioUnitEQ(numberOfBands: 1)
-    private let squash = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_DynamicsProcessor, componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
+    private var engine = AVAudioEngine(), world = AVAudioMixerNode(), body = AVAudioMixerNode(), dull = AVAudioUnitEQ(numberOfBands: 1), squash = Sound.squasher()
+    private static func squasher() -> AVAudioUnitEffect { AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_DynamicsProcessor, componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0)) }
     private var outer: [AVAudioPlayerNode] = [], inner: [AVAudioPlayerNode] = [], turn = [0, 0]
     private var beds: [String: (player: AVAudioPlayerNode, speed: AVAudioUnitVarispeed, goal: Float)] = [:]
     private var store: [String: [AVAudioPCMBuffer]] = [:]
     private let queue = DispatchQueue(label: "sound", qos: .userInteractive)
     private var built = false, running = false, mood = Mood.off, pace: Float = 0, timer: DispatchSourceTimer?
+    // Where the sound comes out: the iPhone itself, or headphones that were connected a moment ago.
+    private var fitted = "", checked = 0.0, movedAt = 0.0, called = false, onPhone = true
+    private var moves = 0, slowest = 0.0                          // how often the sound moved to another device, and the longest silence that gave, in ms
+    private var outlet = ""                                       // the kind of device and its delay, for the match log. Never its name.
+    var report: (outlet: String, moves: Int, slowest: Double) { queue.sync { (outlet, moves, slowest.rounded()) } }
+    /// The sound now comes out of something else: its name, and whether it is headphones. Called on the main queue.
+    var onMove: ((String, Bool) -> Void)?
     private var ears: (from: Float, start: Double, length: Double)?
     private(set) var problem = ""
     private var ear: AVAudioPlayerNode?                               // only for trying out sounds in the menu
@@ -21,14 +28,17 @@ final class Sound {
     private let speaker = AVSpeechSynthesizer()
 
     func prepare() { queue.async { self.build() } }
-    func start() { queue.async { self.build(); self.wake(); self.running = true } }
+    func start() { queue.async { self.called = false; self.build(); self.wake(); self.running = true } }
     func stop() { queue.async { self.running = false; self.setMood(.off); self.queue.asyncAfter(deadline: .now() + 1.5) { if !self.running { self.engine.pause() } } } }
 
     private func build() {
         guard !built else { return }
         built = true
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback)                      // sound stays on when the silent switch is set, and goes to headphones by itself
+        try? session.setPreferredIOBufferDuration(0.005)
         let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)!, wide = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!
-        for name in Self.level.keys { store[name] = read(name, format) }
+        if store.isEmpty { for name in Self.level.keys { store[name] = read(name, format) } }
         for n in [world, body, dull, squash] as [AVAudioNode] { engine.attach(n) }
         dull.bands[0].filterType = .lowPass; dull.bands[0].frequency = 16000; dull.bands[0].bypass = false
         engine.connect(world, to: dull, format: wide)
@@ -48,8 +58,30 @@ final class Sound {
             engine.attach(p); engine.attach(s); engine.connect(p, to: s, format: format); engine.connect(s, to: world, format: format); p.volume = 0
             beds[name] = (p, s, 0)
         }
-        for name in [Notification.Name.AVAudioEngineConfigurationChange, AVAudioSession.interruptionNotification, AVAudioSession.mediaServicesWereResetNotification] {
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in self?.queue.async { if self?.running == true { self?.wake() } } }
+        goals()
+        guard timer == nil else { return }
+        let centre = NotificationCenter.default
+        // Headphones come and go in steps: iOS stops the engine, picks the new device, and may change its sample rate a moment later.
+        for name in [Notification.Name.AVAudioEngineConfigurationChange, AVAudioSession.routeChangeNotification] {
+            centre.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
+                guard let self else { return }
+                self.queue.async { self.refit() }
+                for wait in [0.12, 0.35, 1] { self.queue.asyncAfter(deadline: .now() + wait) { self.refit() } }
+            }
+        }
+        centre.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: nil) { [weak self] n in
+            let began = (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue
+            // Headphones that were taken away also count as an interruption, and that one never ends: carry on with the speaker at once.
+            let gone = (n.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt) == AVAudioSession.InterruptionReason.routeDisconnected.rawValue
+            self?.queue.async { self?.called = began && !gone; if !began || gone { self?.refit() } }
+        }
+        // iOS restarted its sound system: everything made before is dead.
+        centre.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: nil) { [weak self] _ in
+            self?.queue.async {
+                guard let self else { return }
+                self.engine = AVAudioEngine(); self.world = AVAudioMixerNode(); self.body = AVAudioMixerNode(); self.dull = AVAudioUnitEQ(numberOfBands: 1); self.squash = Self.squasher()
+                self.beds = [:]; self.fitted = ""; self.built = false; self.build(); if self.running { self.wake() }
+            }
         }
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now(), repeating: 0.03); t.setEventHandler { [weak self] in self?.tick() }; t.resume(); timer = t
@@ -58,7 +90,7 @@ final class Sound {
     private func read(_ name: String, _ format: AVAudioFormat) -> [AVAudioPCMBuffer] {
         let files = Sounds.choice(name, picked)?.files ?? [name], v = Self.vary[name] ?? 0.025
         return files.flatMap { f -> [AVAudioPCMBuffer] in
-            guard let url = Bundle.main.url(forResource: f, withExtension: "wav", subdirectory: "sounds"), let file = try? AVAudioFile(forReading: url), let read = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)), (try? file.read(into: read)) != nil else { problem = "missing \(f)"; return [] }
+            guard let url = Bundle.main.url(forResource: f, withExtension: "wav", subdirectory: "sounds") ?? Bundle.main.url(forResource: f, withExtension: "wav"), let file = try? AVAudioFile(forReading: url), let read = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)), (try? file.read(into: read)) != nil else { problem = "missing \(f)"; return [] }
             return ["air", "calm", "hard", "flashbang", "ringing"].contains(name) ? [read] : [1, 1 - v, 1 - v / 2, 1 + v / 2, 1 + v].compactMap { Self.stretch(read, $0, format) }
         }
     }
@@ -79,6 +111,9 @@ final class Sound {
             ear.volume = max(0.5, Self.level[name] ?? 0.5); ear.scheduleBuffer(b, at: nil); ear.play()
         }
     }
+    private weak var cry: AVAudioPlayerNode?
+    /// The monster is gone: its scream breaks off within 40 ms.
+    func cut() { queue.async { guard let p = self.cry else { return }; self.cry = nil; let v = p.volume; for i in 1...4 { self.queue.asyncAfter(deadline: .now() + Double(i) * 0.01) { p.volume = v * (1 - Float(i) / 4); if i == 4 { p.stop(); if self.engine.isRunning { p.play() } } } } } }
     func hush() { queue.async { self.ear?.stop() } }
     /// Played a little faster or slower, so that no two shots sound the same.
     private static func stretch(_ a: AVAudioPCMBuffer, _ rate: Double, _ format: AVAudioFormat) -> AVAudioPCMBuffer? {
@@ -91,12 +126,38 @@ final class Sound {
     }
     private func wake() {
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback)                      // sound stays on when the silent switch is set
-        try? session.setPreferredIOBufferDuration(0.005)
         try? session.setActive(true)
-        if !engine.isRunning { do { engine.prepare(); try engine.start() } catch { problem = "\(error)"; return } }
+        let way = Self.way(session)
+        if way.key != fitted || !engine.isRunning { fit(way) }
+        if !engine.isRunning { do { engine.prepare(); try engine.start(); problem = "" } catch { problem = "\(error)"; return } }
         for p in outer + inner where !p.isPlaying { p.play() }
         for (name, bed) in beds where !bed.player.isPlaying { if let b = store[name]?.first { bed.player.scheduleBuffer(b, at: nil, options: [.loops, .interrupts]); bed.player.play() } }
+    }
+    private static func way(_ session: AVAudioSession) -> (key: String, rate: Double, name: String, kind: AVAudioSession.Port) {
+        let out = session.currentRoute.outputs.first
+        return ("\(out?.uid ?? "") \(session.sampleRate)", session.sampleRate, out?.portName ?? "", out?.portType ?? .builtInSpeaker)
+    }
+    /// Connects the game to the device the sound now goes to. Every player starts afresh: after such a change they say they are playing, but nothing is heard.
+    private func fit(_ way: (key: String, rate: Double, name: String, kind: AVAudioSession.Port)) {
+        engine.stop()
+        for p in outer + inner + beds.values.map({ $0.player }) { p.stop() }
+        ear?.stop()
+        let format = engine.outputNode.outputFormat(forBus: 0)
+        if format.sampleRate > 0, format.channelCount > 0, let f = AVAudioFormat(standardFormatWithSampleRate: format.sampleRate, channels: min(2, format.channelCount)) { engine.connect(engine.mainMixerNode, to: engine.outputNode, format: f) }
+        let before = fitted; fitted = way.key
+        let own = [AVAudioSession.Port.builtInSpeaker, .builtInReceiver].contains(way.kind); onPhone = own
+        outlet = "\(way.kind.rawValue) \(Int(AVAudioSession.sharedInstance().outputLatency * 1000)) ms"
+        guard !before.isEmpty, before.split(separator: " ").first != way.key.split(separator: " ").first else { return }
+        DispatchQueue.main.async { [onMove] in onMove?(way.name, !own) }
+    }
+    /// Headphones were connected or taken away, or the engine stopped: carry on with the device there is now.
+    private func refit() {
+        guard running, !called, built else { return }
+        let way = Self.way(AVAudioSession.sharedInstance())
+        guard way.key != fitted || !engine.isRunning else { return }          // already right: a second start would only cut the sound again
+        if movedAt == 0 { movedAt = CACurrentMediaTime(); moves += 1 }
+        wake()
+        if engine.isRunning { slowest = max(slowest, (CACurrentMediaTime() - movedAt) * 1000); movedAt = 0 }
     }
 
     /// The iPhone's own voice. It plays like every other sound here, so also when the silent switch is set. Call it on the main queue.
@@ -107,14 +168,17 @@ final class Sound {
     }
     /// after: seconds. side: -1 left to 1 right.
     func play(_ name: String, _ gain: Float = 1, after: Double = 0, side: Float = 0) {
+        let due = CACurrentMediaTime() + after
         queue.asyncAfter(deadline: .now() + after) {
-            guard self.running, self.engine.isRunning, let b = self.store[name]?.randomElement() else { return }
+            guard CACurrentMediaTime() - due < 0.12, self.running, self.engine.isRunning, let b = self.store[name]?.randomElement() else { return }
+            if name == "scream" { self.cry = nil }
             let own = Self.inside.contains(name), list = own ? self.inner : self.outer, i = own ? 1 : 0
             self.turn[i] = (self.turn[i] + 1) % list.count
             let p = list[self.turn[i]]
-            p.volume = (Self.level[name] ?? 0.5) * gain; p.pan = side
+            p.volume = (Self.level[name] ?? 0.5) * gain * (name == "far" && self.onPhone ? 1.5 : 1); p.pan = side          // the phone's own speaker hardly plays the deep part of a shot far away
             p.scheduleBuffer(b, at: nil, options: .interrupts)
             if !p.isPlaying { p.play() }
+            if name == "scream" { self.cry = p } else if self.cry === p { self.cry = nil }          // that voice belongs to another sound now
         }
     }
     /// Ears: everything goes dull at once and clears over some seconds. 0 seconds: it stays that way.
@@ -130,7 +194,29 @@ final class Sound {
         beds["calm"]?.speed.rate = 1 + pace * 0.55; beds["hard"]?.speed.rate = 0.9 + pace * 0.3
     }
     private func tick() {
+        // Whatever stopped the sound, and whether or not iOS said so: a quarter of a second later it is back.
+        let now = CACurrentMediaTime()
+        if running, now - checked > 0.25 { checked = now; refit() }
         for b in beds.values where abs(b.player.volume - b.goal) > 0.0005 { b.player.volume += (b.goal - b.player.volume) * 0.09 }
         if let e = ears { let k = min(1, (CACurrentMediaTime() - e.start) / e.length); dull.bands[0].frequency = e.from * pow(16000 / e.from, Float(k)); if k >= 1 { ears = nil } }
     }
+    #if targetEnvironment(simulator)
+    /// For the automatic checks: stops the engine the way iOS does when headphones connect, then measures how long it takes until something is heard again. In ms, -1 for never.
+    func pullPlug(_ done: @escaping (Double) -> Void) {
+        queue.async {
+            let from = CACurrentMediaTime(); var heard = -1.0
+            self.engine.stop(); self.fitted = "other 1"
+            NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: self.engine)
+            self.queue.async {
+                self.engine.mainMixerNode.installTap(onBus: 0, bufferSize: 512, format: nil) { b, _ in
+                    guard heard < 0, let d = b.floatChannelData?[0] else { return }
+                    var top: Float = 0; for i in 0..<Int(b.frameLength) { top = max(top, abs(d[i])) }
+                    if top > 0.02 { heard = (CACurrentMediaTime() - from) * 1000 }
+                }
+                for i in 0..<12 { self.play("shot", after: Double(i) * 0.05) }
+            }
+            self.queue.asyncAfter(deadline: .now() + 2) { self.engine.mainMixerNode.removeTap(onBus: 0); let h = heard; DispatchQueue.main.async { done(h) } }
+        }
+    }
+    #endif
 }

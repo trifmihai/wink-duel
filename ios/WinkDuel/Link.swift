@@ -68,7 +68,9 @@ struct Change: Codable { var k: Int, t: Double, on: Bool, p: Int? = nil }
 private struct Message: Codable {
     var v = Message.version, k = "", id: String? = nil, slot: Int? = nil, t: Double? = nil, h: Double? = nil
     var player: Player? = nil, table: Table? = nil, changes: [Change]? = nil, delay: [Double]? = nil
-    static let version = 5
+    /// Half of the key for measuring the distance to player `to`, see Distance.swift.
+    var key: Data? = nil, to: Int? = nil
+    static let version = 6
 }
 private struct Version: Decodable { var v: Int }
 
@@ -88,6 +90,8 @@ final class Link {
     var onQuiet: ((Bool) -> Void)?, onHidden: ((Bool) -> Void)?
     /// Host: players whose phones haven't been heard for a moment.
     var onSilent: ((Set<Int>) -> Void)?
+    /// Another player's half of the key for measuring the distance.
+    var onKey: ((Int, Data) -> Void)?
     // On the link's own queue, straight away:
     var onChanges: ((Int, [Change], [Double]) -> Void)?
 
@@ -217,6 +221,7 @@ final class Link {
         if guests[id]!.line !== c { guests[id]!.line.cancel(); guests[id]!.line = c }
         guests[id]!.heard = clockMs()
         let slot = guests[id]!.slot
+        if m.k == "n", let key = m.key, key.count < 2000, let to = m.to { if to == 0 { DispatchQueue.main.async { self.onKey?(slot, key) } } else { for g in guests.values where g.slot == to { send(Message(k: "n", slot: slot, key: key), g.line) } }; return }
         if let ch = m.changes { pass(slot, ch, m.delay); tellAll(Message(k: "e", slot: slot, changes: Array(ch.prefix(8)), delay: m.delay), but: slot) }
         if let p = m.player?.clean() {
             let new = others[slot] != p; others[slot] = p
@@ -249,6 +254,7 @@ final class Link {
             guard let s = m.slot, (0...3).contains(s), let p = m.player?.clean() else { return }
             others[s] = p; DispatchQueue.main.async { self.onPlayer?(s, p) }
         case "e": if let s = m.slot, let ch = m.changes { pass(s, ch, m.delay) }
+        case "n": if let s = m.slot, (0...3).contains(s), s != slot, let key = m.key, key.count < 2000 { DispatchQueue.main.async { self.onKey?(s, key) } }
         case "full": end("That duel already has 4 players.")
         case "bye": end("The host ended the duel.")
         default: break
@@ -277,8 +283,16 @@ final class Link {
         host ? tellAll(m) : send(m, line)
     }
     func clearChanges() { queue.async { self.recent = []; self.coming = [] } }
-    func tell(_ p: Player) { queue.async { self.mine = p; self.sendMine() } }
+    func tell(_ p: Player) {
+        queue.async {
+            let news = p.shot != self.mine.shot || p.dmg != self.mine.dmg || p.dead != self.mine.dead || p.bang != self.mine.bang
+            self.mine = p; self.sendMine()
+            // A lost message would tell someone a quarter of a second late that they were hit.
+            if news { for wait in [0.04, 0.1] { self.queue.asyncAfter(deadline: .now() + wait) { if !self.closed { self.sendMine() } } } }
+        }
+    }
     private func sendMine() { host ? tellAll(Message(k: "o", slot: 0, player: mine)) : send(Message(k: "s", id: me, player: mine), line) }
+    func pair(_ to: Int, _ key: Data) { queue.async { if self.host { for g in self.guests.values where g.slot == to { self.send(Message(k: "n", slot: 0, key: key), g.line) } } else { self.send(Message(k: "n", id: self.me, key: key, to: to), self.line) } } }
     func share(_ t: Table) { queue.async { self.table = t; for g in self.guests.values { self.send(Message(k: "w", slot: g.slot, table: t), g.line) } } }
 
     /// Four times a second: everything is repeated, silent phones are dropped, and lost lines are dialled again.
@@ -320,9 +334,10 @@ final class Link {
         queue.async {
             guard !self.closed else { return }
             let bye = Message(k: "bye", id: self.host ? nil : self.me)
-            self.host ? self.tellAll(bye) : self.send(bye, self.line)
+            // Said three times: a lost goodbye would leave a ghost in the others' match.
+            for i in 0..<3 { self.queue.asyncAfter(deadline: .now() + Double(i) * 0.08) { self.host ? self.tellAll(bye) : self.send(bye, self.line) } }
             self.closed = true; self.watch.cancel(); self.timer?.cancel(); self.scout?.cancel()
-            self.queue.asyncAfter(deadline: .now() + 0.3) { self.listener?.cancel(); self.line?.cancel(); for g in self.guests.values { g.line.cancel() } }
+            self.queue.asyncAfter(deadline: .now() + 0.4) { self.listener?.cancel(); self.line?.cancel(); for g in self.guests.values { g.line.cancel() } }
         }
     }
 }

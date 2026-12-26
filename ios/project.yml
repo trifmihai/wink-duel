@@ -37,6 +37,7 @@ targets:
         UIRequiredDeviceCapabilities: [arm64]
         NSCameraUsageDescription: The camera finds the other players' lights. Pictures never leave your phone.
         NSMotionUsageDescription: Used to place the reload circle around you, and to get up faster by shaking.
+        NSNearbyInteractionUsageDescription: Measures how far away the other players are, so that the circle around them has the right size.
         NSLocalNetworkUsageDescription: Lets the phones in a duel talk to each other directly.
         UIApplicationSceneManifest: {UIApplicationSupportsMultipleScenes: false}
         NSBonjourServices: [_winkduel._udp]

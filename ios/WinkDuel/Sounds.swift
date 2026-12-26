@@ -32,8 +32,8 @@ enum Sounds {
     /// Several sounds together, exactly as in a match.
     static let moments: [(name: String, parts: [(String, Float, Double)])] = [
         ("You fire", [("shot", 1, 0), ("kick", 1, 0), ("casing", 1, 0.45)]),
-        ("You hit", [("shot", 1, 0), ("kick", 1, 0), ("hit", 1, 0.055), ("kick", 0.6, 0.055), ("casing", 1, 0.45)]),
-        ("You kill", [("shot", 1, 0), ("kick", 1, 0), ("hit", 1, 0.055), ("knockout", 1, 0.12), ("theirs", 1, 0.2), ("kick", 0.8, 0.42)]),
+        ("You hit", [("shot", 1, 0), ("kick", 1, 0), ("hit", 1, 0.07), ("casing", 1, 0.45)]),
+        ("You kill", [("shot", 1, 0), ("kick", 1, 0), ("hit", 1, 0.07), ("knockout", 1, 0.12), ("theirs", 1, 0.2), ("kick", 0.8, 0.42)]),
         ("You get hit", [("far", 1, 0), ("hurt", 1, 0.06), ("crack", 1, 0.09), ("pain", 1, 0.15), ("kick", 1, 0.06), ("buzz", 1, 0.11)]),
         ("You die", [("far", 1, 0), ("down", 1, 0.06), ("death", 1, 0.12), ("pulse", 0.7, 0.41)]),
         ("Flashbang", [("flashbang", 1, 0), ("ringing", 1, 0.12)]),

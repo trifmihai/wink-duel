@@ -6,7 +6,7 @@ final class Lens: NSObject, MTKViewDelegate {
     /// How much of each effect, mostly 0 to 1. move, turn and size push the whole picture around.
     struct Look {
         var expo: Float = 1, dead: Float = 0, glow: Float = 0, haze: Float = 0, low: Float = 0, fall: Float = 0, beat: Float = 0, punch: Float = 0, daze: Float = 0, crack: Float = 0
-        var smear = SIMD2<Float>(), sway = SIMD2<Float>(), move = SIMD2<Float>(), turn: Float = 0, size: Float = 1, clear: Float = 0, lift: Float = 0          // clear: 0 bodycam, 1 the plain camera. lift: how much dark parts are brightened
+        var smear = SIMD2<Float>(), sway = SIMD2<Float>(), move = SIMD2<Float>(), turn: Float = 0, size: Float = 1, clear: Float = 0, lift: Float = 0, ghost = SIMD4<Float>(), face = false, gone: Float = 0          // ghost: the monster's middle, half its height, how visible. clear: 0 bodycam, 1 the plain camera. lift: how much dark parts are brightened
     }
     static let bulge = 0.34, zoom = 1.27             // how much straight lines bend, and how much the middle is magnified
     let view: MTKView
@@ -14,12 +14,27 @@ final class Lens: NSObject, MTKViewDelegate {
     private let lock = NSLock()
     private var picture: CVPixelBuffer?, taken = 0.0
     private var cache: CVMetalTextureCache?, commands: MTLCommandQueue?, pipeline: MTLRenderPipelineState?, glass: MTLTexture?
+    private var figure: MTLTexture?, face: MTLTexture?, asked = false
+    /// Both pictures of the monster are there.
+    var haunted: Bool { figure != nil && face != nil }
+    /// Loads the monster, once. Red: how bright it is. Green: how much of it covers the room.
+    func haunt() {
+        guard !asked, let device = view.device else { return }
+        asked = true
+        DispatchQueue.global(qos: .utility).async {
+            let loader = MTKTextureLoader(device: device), how: [MTKTextureLoader.Option: Any] = [.SRGB: false]
+            func load(_ n: String) -> MTLTexture? { Bundle.main.url(forResource: n, withExtension: "png").flatMap { try? loader.newTexture(URL: $0, options: how) } }
+            let a = load("monster-figure"), b = load("monster-face")
+            DispatchQueue.main.async { self.figure = a; self.face = b }
+        }
+    }
     private var cracks: [(x: Double, y: Double, seed: Int)] = []
 
     private struct Values {
         var fit = SIMD2<Float>(), smear = SIMD2<Float>(), size = SIMD2<Float>(), move = SIMD2<Float>(), half = SIMD2<Float>(), sway = SIMD2<Float>()
         var asp: Float = 1, t: Float = 0, expo: Float = 1, dead: Float = 0, glow: Float = 0, haze: Float = 0, low: Float = 0, fall: Float = 0
         var beat: Float = 0, punch: Float = 0, daze: Float = 0, crack: Float = 0, turn: Float = 0, zoom: Float = 1, clear: Float = 0, lift: Float = 0
+        var gx: Float = 0, gy: Float = 0, gs: Float = 0, ga: Float = 0, gw: Float = 0, gone: Float = 0
     }
 
     override init() {
@@ -37,7 +52,7 @@ final class Lens: NSObject, MTKViewDelegate {
         commands = device.makeCommandQueue()
         CVMetalTextureCacheCreate(nil, nil, device, nil, &cache)
         pipeline = Lens.pipeline(device, Lens.source, "lens")
-        shatter()
+        glass = shatter([])
     }
     static func pipeline(_ device: MTLDevice, _ source: String, _ name: String) -> MTLRenderPipelineState? {
         do {
@@ -72,12 +87,14 @@ final class Lens: NSObject, MTKViewDelegate {
             let a = cracks.last.map { atan2($0.y, $0.x) + 1.7 + Double.random(in: 0...1.2) } ?? Double.random(in: 0...6.283), d = Double.random(in: 0.64...0.86)
             cracks.append((cos(a) * d, sin(a) * d, Int.random(in: 1...999_999_999))); if cracks.count > 3 { cracks.removeFirst() }
         } else if n < 0 { _ = cracks.popLast() } else { if cracks.isEmpty { return }; cracks = [] }
-        shatter()
+        painted += 1; let mine = painted, all = cracks
+        DispatchQueue.global(qos: .userInitiated).async { let t = self.shatter(all); DispatchQueue.main.async { if mine == self.painted, let t { self.glass = t } } }          // takes a few ms: not while you are being hit
     }
+    private var painted = 0
     /// Broken glass, painted once per hit. Red: bright edges of the cracks. Green: their shadows. Blue: how far a splinter shifts the picture.
-    private func shatter() {
+    private func shatter(_ cracks: [(x: Double, y: Double, seed: Int)]) -> MTLTexture? {
         let W = 360, H = 780
-        guard let device = view.device, let c = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return }
+        guard let device = view.device, let c = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
         func paint(_ r: Double, _ g: Double, _ b: Double, _ a: Double = 1) -> CGColor { CGColor(colorSpace: CGColorSpaceCreateDeviceRGB(), components: [r / 255, g / 255, b / 255, a])! }
         c.setFillColor(paint(0, 0, 128)); c.fill(CGRect(x: 0, y: 0, width: W, height: H))
         for k in cracks {
@@ -110,9 +127,9 @@ final class Lens: NSObject, MTKViewDelegate {
         }
         let plan = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: W, height: H, mipmapped: false)
         plan.usage = .shaderRead
-        guard let data = c.data, let t = device.makeTexture(descriptor: plan) else { return }
+        guard let data = c.data, let t = device.makeTexture(descriptor: plan) else { return nil }
         t.replace(region: MTLRegionMake2D(0, 0, W, H), mipmapLevel: 0, withBytes: data, bytesPerRow: c.bytesPerRow)
-        glass = t
+        return t
     }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
@@ -157,11 +174,13 @@ final class Lens: NSObject, MTKViewDelegate {
         (v.beat, v.punch, v.daze, v.crack, v.turn, v.zoom) = (look.beat, look.punch, look.daze, look.crack, look.turn, max(0.2, look.size))
         v.clear = look.clear; v.lift = look.lift
         (v.smear, v.sway, v.move) = (look.smear, look.sway, look.move)
+        let ghost = look.face ? face : figure
+        if let ghost, look.ghost.w > 0 { (v.gx, v.gy, v.gs, v.ga) = (look.ghost.x, look.ghost.y, look.ghost.z, look.ghost.w); v.gw = Float(ghost.width) / Float(ghost.height); v.gone = look.gone }
         e.setRenderPipelineState(pipeline)
         e.setFragmentBytes(&v, length: MemoryLayout<Values>.stride, index: 0)
         e.setFragmentTexture(CVMetalTextureGetTexture(light), index: 0)
         e.setFragmentTexture(CVMetalTextureGetTexture(colour), index: 1)
-        e.setFragmentTexture(glass, index: 2)
+        e.setFragmentTexture(glass, index: 2); e.setFragmentTexture(ghost ?? glass, index: 3)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         e.endEncoding()
         lock.lock(); busy += 1; lock.unlock()
@@ -186,12 +205,12 @@ final class Lens: NSObject, MTKViewDelegate {
 
     """
     private static let source = """
-    struct Values { float2 fit, smear, size, move, half_, sway; float asp, t, expo, dead, glow, haze, low, fall, beat, punch, daze, crack, turn, zoom, clear, lift; };
+    struct Values { float2 fit, smear, size, move, half_, sway; float asp, t, expo, dead, glow, haze, low, fall, beat, punch, daze, crack, turn, zoom, clear, lift, gx, gy, gs, ga, gw, gone; };
     struct Cam { texture2d<float> y, c; float2 fit;
       float light(float2 p) { constexpr sampler s(filter::linear, address::clamp_to_edge); return y.sample(s, float2(.5 + p.x * fit.x, .5 - p.y * fit.y)).r; }
       float3 at(float2 p) { constexpr sampler s(filter::linear, address::clamp_to_edge); float2 u = float2(.5 + p.x * fit.x, .5 - p.y * fit.y);
         float l = y.sample(s, u).r; float2 q = c.sample(s, u).rg - .5; return saturate(float3(l + 1.5748 * q.y, l - .1873 * q.x - .4681 * q.y, l + 1.8556 * q.x)); } };
-    fragment float4 lens(Out in [[stage_in]], constant Values &u [[buffer(0)]], texture2d<float> ty [[texture(0)]], texture2d<float> tc [[texture(1)]], texture2d<float> tg [[texture(2)]]) {
+    fragment float4 lens(Out in [[stage_in]], constant Values &u [[buffer(0)]], texture2d<float> ty [[texture(0)]], texture2d<float> tc [[texture(1)]], texture2d<float> tg [[texture(2)]], texture2d<float> tm [[texture(3)]]) {
       Cam cam = { ty, tc, u.fit };
       // The whole picture is pushed, turned and scaled when you shoot or get hit.
       float2 px = float2(in.v.x, -in.v.y) * u.half_ - u.move; float cs = cos(u.turn), sn = sin(u.turn);
@@ -205,9 +224,18 @@ final class Lens: NSObject, MTKViewDelegate {
       for (int i = 0; i < n; i++) { float f = float(i) / float(n - 1) - .5; float2 s = q * (1. + f * (rim * .085 + u.punch * (.05 + .16 * r))) + u.smear * f; c += float3(cam.at(s - fringe).r, cam.at(s).g, cam.at(s + fringe).b); }
       c /= float(n);
       if (u.daze > .01) { float2 d = float2(sin(u.t * 1.9), .35 * cos(u.t * 1.3)) * .05 * u.daze; c = mix(c, (cam.at(q + d) + cam.at(q - d)) * .5, .6 * min(1., u.daze * 1.4)); }      // seeing double after a hit
+      // The monster stands in the room before the lens adds anything, so it gets the same grain, colours and dark edges as everything else.
+      float ghost = 0.;
+      if (u.ga > .01) { float2 g = (p - float2(u.gx, u.gy)) / u.gs; float2 at = float2(.5 + g.x / u.gw * .5, .5 - g.y * .5);
+        if (all(abs(at - .5) < .5)) { float2 m = tm.sample(gs, at).rg; float2 d = float2(.05, 0);
+          float room = (cam.light(q) + cam.light(q + d) + cam.light(q - d) + cam.light(q + d.yx) + cam.light(q - d.yx)) * .2;
+          float whole = smoothstep(.45, .7, u.gs * step(.5, u.gw));                                                  // the face is right in front of you. The figure is further back: what is bright in the room covers it
+          ghost = m.g * u.ga * mix(mix(.3, 1., smoothstep(.85, .5, room)), 1., max(whole, step(.6, u.gw)));
+          if (u.gone > 0.) ghost *= smoothstep(u.gone * 1.3 - .3, u.gone * 1.3, noise(g * 9., .031));                // hit: it falls apart
+          c = mix(c, float3(m.r) * (.55 + .5 * room) / (1. + u.lift * .75), ghost); } }
       float2 e = 1.6 / u.size;
       float near = (cam.light(q + float2(e.x, 0)) + cam.light(q - float2(e.x, 0)) + cam.light(q + float2(0, e.y)) + cam.light(q - float2(0, e.y))) * .25;
-      c += (dot(c, float3(.2126, .7152, .0722)) - near) * .55 * (1. - u.dead) * (1. - rim);
+      c += (dot(c, float3(.2126, .7152, .0722)) - near) * .55 * (1. - u.dead) * (1. - rim) * (1. - ghost);
       c = mix(c, float3(near), u.dead * .7);
       c = c * (1. + u.lift) / (1. + u.lift * c);                     // in the dark: raises what is dim, and leaves bright lights as they are
       c *= u.expo * 1.18;                                            // the app's camera is set a little darker
@@ -218,7 +246,9 @@ final class Lens: NSObject, MTKViewDelegate {
       c = c * (1. - k.g * .7 * u.crack) + k.r * u.crack * (.1 + .5 * l);                                         // cracks catch the light
       c = max(c, float3(.018, .022, .026));
       if (u.haze > .01) { float f = noise(p * 2.3 + float2(u.t * .13, -u.t * .35), .017); c = mix(c, float3(.52, .5, .47), u.haze * (1. - u.clear) * (.25 + .5 * f) * smoothstep(1.3, -.9, p.y) * .55); }
-      float m = length((p - float2(.1, -.95)) * float2(1., .8)); c += float3(1., .66, .3) * u.glow * exp(-m * m * 3.2);
+      float m = length((p - float2(.1, -.95)) * float2(1., .8)); float mz = u.glow * exp(-m * m * 3.2), lz = min(1., dot(c, float3(.3, .59, .11)));
+      c = mix(c, c * float3(1.25, .86, .5), mz * lz) + float3(1., .66, .3) * mz * (1. - lz);                      // your shot lights the room: adds light where it is dark, colours what is bright already
+      float band = max(smoothstep(.62, .78, v.y), smoothstep(-.70, -.80, v.y)) * (1. - u.clear * .5); c *= 1. - .62 * band * smoothstep(.35, .8, dot(c, float3(.3, .59, .11)));      // white behind the white text is held back. Dark pictures stay as they are
       float g = rnd(in.at.xy * .0131 + fract(u.t * 7.13)) - .5; c += g * (.045 + .045 * (1. - l)) * (1. - u.clear);
       c *= 1. - .5 * (1. - u.clear) * smoothstep(.34, 1.2, r) - (u.low * .25 + u.beat * .34) * smoothstep(.2, 1., r);
       c *= max(float3(u.clear), smoothstep(float3(1.2, 1.165, 1.15), float3(1.11, 1.055, 1.045), float3(m0))) * (1. - .4 * u.dead);

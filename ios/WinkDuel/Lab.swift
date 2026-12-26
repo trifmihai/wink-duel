@@ -4,7 +4,7 @@ import SwiftUI
 enum Opt: String, CaseIterable, Identifiable {
     // the match: the host decides for everyone
     case last, revenge, steal, sense, finale          // ideas: all off unless you want them. The page "New"
-    case end, hits, bullets, reload, rate, size, help, middle, out, up, safe, life, bang, blind, heal, prize, start, secret, arrow, titles, range
+    case end, hits, bullets, reload, rate, size, help, middle, out, up, safe, life, bang, blind, monster, heal, prize, start, secret, arrow, titles, range
     // seeing each other: only this phone
     case proof, early, flash, sun, speed, smooth, mirror, eyes
     // look and feel: only this phone
@@ -15,7 +15,7 @@ enum Opt: String, CaseIterable, Identifiable {
     struct Info { let title: String, names: [String], normal: Int; var note = "" }
     var group: Group {
         switch self {
-        case .end, .hits, .bullets, .reload, .rate, .size, .help, .middle, .out, .up, .safe, .life, .bang, .blind, .heal, .prize, .start, .secret, .arrow, .titles, .range: return .match
+        case .end, .hits, .bullets, .reload, .rate, .size, .help, .middle, .out, .up, .safe, .life, .bang, .blind, .monster, .heal, .prize, .start, .secret, .arrow, .titles, .range: return .match
         case .last, .revenge, .steal, .sense, .finale: return .new
         case .proof, .early, .flash, .sun, .speed, .smooth, .mirror, .eyes: return .seeing
         default: return .feel
@@ -50,6 +50,7 @@ enum Opt: String, CaseIterable, Identifiable {
         case .life: return Info(title: "Life circles", names: ["Never", "Sometimes", "Often"], normal: 1)
         case .bang: return Info(title: "Flashbangs", names: ["Never", "After 2 kills or deaths", "From the start"], normal: 1, note: "Shoot the lightning circle to take one. Its button, bottom left, sets it off when you want: everyone else’s screen goes white and they can’t fire. It is one single flash, softer when Reduce Motion is on.")
         case .blind: return Info(title: "A flashbang blinds for", names: ["1 s", "2 s", "3 s"], normal: 0)
+        case .monster: return box("Monster", false, "When no opponent is near, something may stand in the room, and scream at you. It takes nothing and gives nothing: shoot it to make it go, or let it pass. It is gone the moment a player could be in view.")
         case .heal: return box("Life slowly returns if nobody hits you", false)
         case .prize: return Info(title: "A knockout gives you", names: ["Nothing", "25 life", "Full bullets"], normal: 0)
         case .start: return Info(title: "Time to spread out first", names: ["3 s", "10 s", "20 s"], normal: 0)
@@ -60,7 +61,7 @@ enum Opt: String, CaseIterable, Identifiable {
 
         case .proof: return Info(title: "Proof before a circle shows", names: ["Quick", "Normal", "Careful"], normal: 1, note: "Quick: sooner, more wrong circles. Careful: about twice as slow, far fewer wrong circles.")
         case .early: return Info(title: "A circle that isn’t proven yet", names: ["Dashed", "Same as proven", "Hidden"], normal: 0)
-        case .flash: return Info(title: "Brightness of your flash", names: ["Dim", "Normal", "Bright", "Full"], normal: 1, note: "Bright helps in sunlight. The rhythm never changes: at most 3 flashes a second.")
+        case .flash: return Info(title: "Brightness of your flash", names: ["Dim", "Normal", "Bright", "Full"], normal: 1, note: "Normal gets brighter by itself where there is daylight. The rhythm never changes: at most 3 flashes a second.")
         case .sun: return Info(title: "Camera facing bright light", names: ["Darkens itself", "Never darkens", "Always dark"], normal: 0)
         case .speed: return Info(title: "Pictures a second", names: ["30", "60", "120"], normal: 1, note: "In simulation 120 finds players a little sooner and 30 much later. 120 makes the phone warmer. Used from the next match on.")
         case .smooth: return Info(title: "How the circle moves", names: ["Straight to the light", "Normal", "Smoother"], normal: 1)

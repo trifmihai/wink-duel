@@ -39,8 +39,8 @@ if [ "$3" = one ]; then
   exit $(( R + Q ))
 else
   sim 60 boot "$B" 2>/dev/null; ready "$B" b || { say "FAIL no second phone, so the small phone and the two-phone match were not tested"; exit 1; }
-  MORE="-dark 1"      # as dark as a home in the evening
-  play small 300 2 Sounds bullets=0 "$B:a"; R=$?; say "small phone with a simulated opponent: $([ $R = 0 ] && echo PASSED || echo FAILED)"
-  MORE=""; play two 330 2 Match "" "$A:a" "$B:b"; Q=$?; say "two phones: $([ $Q = 0 ] && echo PASSED || echo FAILED)"
+  MORE="-dark 1 -hide 1"      # as dark as a home in the evening, and nobody in sight for a while
+  play small 300 2 Sounds bullets=0,monster=1 "$B:a"; R=$?; say "small phone with a simulated opponent: $([ $R = 0 ] && echo PASSED || echo FAILED)"
+  MORE="-day 1"; play two 330 2 Match "" "$A:a" "$B:b"; Q=$?; say "two phones: $([ $Q = 0 ] && echo PASSED || echo FAILED)"
   exit $(( R + Q ))
 fi

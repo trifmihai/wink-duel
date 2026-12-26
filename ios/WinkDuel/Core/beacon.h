@@ -21,6 +21,7 @@
 #define BC_HALF 175.0            // a change every 175 ms on average
 #define BC_LEVEL 0.2              // how bright the flash is, 0 to 1
 #define BC_AIM 0.056              // radius of a circle that isn't close, as a part of the picture's width
+#define BC_AIM_MOST 0.10          // and of the largest one, up close
 #define BC_OWN_LIGHT 1
 #define BC_GLARE 1
 #define BC_TWIN 1
@@ -51,6 +52,7 @@ void bc_mine(Beacon *, int who);                                    // this phon
 double bc_glare(Beacon *, const uint8_t *luma, int w, int h, int row);     // how much darker the camera should be so that windows don't burn out: 1 normal to 0.2
 double bc_careful(const Beacon *, double t);                          // how much longer every circle needs more proof, because something here blinks on its own. In ms
 int bc_targets(Beacon *, double t, BCTarget *out);                 // where every light is at time t, out holds 2 * BC_LIGHTS
+double bc_grow(double metres, double light);                          // how much larger than normal the circle of a proven opponent is: metres away, 0 if not known, and the radius of their light in the picture
 int bc_place(Beacon *, double t, const double dir[3], float *x, float *y);     // where a direction in the room is in the picture, 0 if behind you
 void bc_lag(Beacon *, int who, double *off, double *on, int *n);    // learned delay between a switch and seeing it
 // Measures this phone's own flash: how long after a switch the room really gets darker or brighter. Give it every picture's average brightness.
