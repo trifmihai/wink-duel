@@ -20,6 +20,7 @@ play(){      # play <folder> <seconds> <minutes, 0: first to 3> <phone:role>...:
       case "$line" in SHOT*) sim 20 io "${x%:*}" screenshot "$O/$w-${line#SHOT }.png" >/dev/null 2>&1; touch "$T/got-$w-${line#SHOT }";; esac; say "$w: $line"; done < <(cat "$T/notes-$w" 2>/dev/null); done
     [ "$(cat "$T"/notes-* 2>/dev/null | grep -c '^DONE')" = $# ] && break; sleep 0.3; done
   sim 20 io "${1%:*}" screenshot "$O/a-last.png" >/dev/null 2>&1
+  for x in "$@"; do w=${x#*:}; while read -r line; do case "$seen" in *"|$w $line|"*) ;; *) say "$w, read at the end: $line";; esac; done < <(cat "$T/notes-$w" 2>/dev/null); done
   for x in "$@"; do sim 60 terminate "${x%:*}" $ID 2>/dev/null; done      # all simulated phones share one network: an app left open would still offer its old match
   cp "$T"/log-* "$O"/ 2>/dev/null
   # Both players must end with the same numbers: knockouts/hits/misses.
