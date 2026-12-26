@@ -68,6 +68,7 @@ Known limits
 - `tests/`: simulated phones and camera
 - `peerjs.min.js`: PeerJS 1.5.5, which connects the two phones (MIT, see `peerjs.LICENSE`)
 - `next/record.html`, `next/record.js`: records test clips for improving the tracking. Clips stay on the phone until the player shares them, and never belong in this project (`.gitignore` refuses videos). `tests/record.js` checks it, `tests/align.js` puts a clip on the phones' shared clock
+- `tools/`: compares tracking methods on recorded clips kept in a private folder. `replay.js` runs today's flash tracking with the game's own code, `detect.js` runs the body detectors, `sheet.js` makes sheets for marking the player by hand, `score.js` compares. A third of the scenes, listed in `clips.js`, stays locked until the final score
 
 The phones talk to each other directly where possible. The public PeerJS service introduces them and may relay game messages. Camera images never leave the phone. A name you type stays on your phone and is sent only to the phones in your duel.
 
