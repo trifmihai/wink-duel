@@ -16,6 +16,22 @@ Try it: https://trifmihai.github.io/wink-duel/next/
 
 2 to 4 players. Each phone blinks its flash at its own uneven rhythm, so the camera can tell who is who. A light that may be an opponent gets a white circle at once. It turns red when its rhythm matches an opponent. Tap anywhere to fire. Life goes from 100 to 0 in steps of 25, you have 20 bullets that fire as fast as you tap, you reload by aiming above you, and the first to 3 knockouts wins.
 
+## iPhone app
+
+A real app in `ios/`, not a web page. Free to install from a Windows laptop: see [ios/README.md](ios/README.md). A plan for the App Store, not started: [ios/APPSTORE.md](ios/APPSTORE.md).
+
+It recognises a player by the exact moments their flash goes dark and comes back, which the phones tell each other. The web versions stay as they are.
+
+- [x] Red circle about 0.05 to 0.25 seconds after their flash comes into view, 2 to 4 players (30 simulated situations, 27 meet their target)
+- [x] Shots at a lamp that imitates a flash never count (simulated)
+- [ ] Circle time on real iPhones: the result screen shows it, and the match log can be replayed
+- [ ] Flash, vibration, sound and phone-to-phone connection on real iPhones
+- [ ] Accuracy at 2, 5 and 10 metres on real iPhones
+
+Misses its target in simulation
+- An opponent sprinting sideways: the circle can trail them during the dark half of a flash.
+- A lamp that blinks like a flash: it can delay the first circle to about 0.6 seconds, and can get a dashed, unproven circle for a moment.
+
 ## Status
 
 First version (the link at the top)
@@ -48,7 +64,6 @@ New version (`next/`)
 - [ ] Two new players finish a match without help
 - [ ] Owner approves, then `next/` replaces the first version
 - [ ] Android
-- [ ] iPhone app: first draft on the `ios-app` branch, paused, doesn't build yet
 
 Known limits
 - 3 and 4 players: when opponents cross in front of each other the circle hides until it is sure again. The simulated 3-player match used to put it on the wrong player now and then. The latest run was clean, but it needs a real check. With three opponents weaving nonstop it shows about a fifth of the time (target was 35%).
