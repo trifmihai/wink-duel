@@ -2,7 +2,7 @@
 
 A real iPhone app, not a web page. It is free, and you don't need a Mac. You do need a Windows laptop for a few minutes, once per iPhone, and again about every 7 days.
 
-Download the app file: https://github.com/trifmihai/wink-duel/releases/download/app/WinkDuel.ipa
+Download the app file: https://github.com/trifmihai/wink-duel/raw/iphone/ios/download/WinkDuel.ipa
 
 ## Install it
 
