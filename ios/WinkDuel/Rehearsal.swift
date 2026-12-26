@@ -76,7 +76,9 @@ enum Rehearsal {
                 note("NUMBERS " + g.table.stats.enumerated().map { "\($0.offset):" + $0.element.map(String.init).joined(separator: "/") }.joined(separator: " "))
                 note("FLASH " + pattern + ". camera at its darkest \(g.radar.darkest)")
                 note("CHECK \(g.winner). shots \(g.shots.count), landed \(ok). \(g.speed ?? "no circle"). frames \(g.radar.count.frames), sound: \(g.sound.problem.isEmpty ? "ok" : g.sound.problem)")
-                note(!did.contains("shot circle") ? "FAIL no circle" : ok == 0 ? "FAIL no hits" : "PASS")
+                let bangs = g.shots.filter { $0.result == "flashbang" }.count
+                note("CHECK flashbangs: set off \(bangs), blinded by \(g.blinds.count). reloads \(g.me.rel)")
+                note(value("-minutes") == "2" && (bangs == 0 || g.blinds.isEmpty) ? "FAIL no flashbang both ways" : !did.contains("shot circle") ? "FAIL no circle" : ok == 0 ? "FAIL no hits" : "PASS")
                 func finish(_ tries: Int) {
                     if let u = g.saved, let s = try? String(contentsOf: u, encoding: .utf8) { try? s.write(toFile: "\(folder)/log-\(me).txt", atomically: true, encoding: .utf8); note("DONE") } else if tries > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { finish(tries - 1) } } else { note("FAIL no log"); note("DONE") }
                 }
@@ -86,6 +88,9 @@ enum Rehearsal {
     }
     /// Fires whenever a circle shows, about once a second, on it or beside it, so there are hits and misses. The host is a slower shot, so both get to feel everything.
     static func step(_ g: Game) {
+        guard isOn else { return }
+        // One picture of everything that can be found or can happen.
+        if g.blind { shoot("flashbang", after: 0.15, still: true) } else if g.reloadSky != nil { shoot("reload", still: true) } else if g.bangSky != nil { shoot("find-flashbang", still: true) } else if g.lifeSky != nil { shoot("life", still: true) }
         guard isOn, g.fighting, playFrom > 0, clockMs() > playFrom, clockMs() - lastTap > (me == "a" ? 900 : 700), !frozen, !g.circles.isEmpty else { return }
         lastTap = clockMs(); g.tap(radius: g.aimRadius(UIScreen.main.bounds.width, UIScreen.main.bounds.height))
         if let r = g.shots.last?.result { if r == "hit" { shoot("hit", after: 0.16, still: true) } else if r == "miss" { shoot("miss", after: 0.08, still: true) } }
@@ -95,7 +100,7 @@ enum Rehearsal {
 /// A second player without a screen: joins, flashes at its own moments, fires every 1.6 seconds, goes down and gets up.
 final class Partner {
     private let link = Link(host: false)
-    private var p = Player(), table = Table(), host = Player(), taken = 0, k = 0, flashing = false, told = false, firedAt = 0.0, timer: Timer?
+    private var p = Player(), table = Table(), host = Player(), taken = 0, k = 0, flashing = false, told = false, firedAt = 0.0, blindTo = 0.0, seenBang = 0, bangAt = 0.0, deafAt = 0.0, timer: Timer?
     init() {
         p.name = "Guest"; p.id = 7
         link.onTable = { [weak self] t in self?.on(t) }
@@ -106,7 +111,7 @@ final class Partner {
     }
     private func on(_ t: Table) {
         table = t
-        if t.ph == .count || t.ph == .play, p.rd != t.rd { p = Player(); p.name = "Guest"; p.id = 7; p.rd = t.rd; taken = 0; light(true); link.tell(p) }
+        if t.ph == .count || t.ph == .play, p.rd != t.rd { p = Player(); p.name = "Guest"; p.id = 7; p.rd = t.rd; taken = 0; seenBang = 0; light(true); link.tell(p) }
         if t.ph == .end || t.ph == .lobby, flashing { light(false) }
         if t.ph == .end, !told { told = true; Rehearsal.note("NUMBERS " + t.stats.enumerated().map { "\($0.offset):" + $0.element.map(String.init).joined(separator: "/") }.joined(separator: " ")); Rehearsal.note(t.stats[link.slot] == [t.ko[link.slot], p.hit, p.miss] ? "PARTNER counted the same itself" : "FAIL partner counted \(p.hit) hits and \(p.miss) misses itself") }
     }
@@ -118,6 +123,7 @@ final class Partner {
     private func felt(_ h: Player) {
         host = h
         guard table.ph == .play, h.rd == table.rd else { return }
+        if h.bang > seenBang { seenBang = h.bang; blindTo = link.time + table.rules.blind; Rehearsal.note("PARTNER blinded") }
         while taken < h.dmg[link.slot] {
             taken += 1
             guard p.dead == 0, link.time > p.prot else { continue }
@@ -131,7 +137,14 @@ final class Partner {
         if flashing, now >= bc_due(Int32(link.slot), 0, k) { let on = k % 2 == 1; Rehearsal.partnerLit = on; link.changed(k, clockMs(), on, nil); k += 1 }
         guard table.ph == .play else { return }
         if p.dead > 0, now > p.dead { p.dead = 0; p.life = 100; p.prot = now + table.rules.safe; light(true); link.tell(p) }
-        if Rehearsal.playFrom > 0, clockMs() > Rehearsal.playFrom, p.dead == 0, host.dead == 0, now > host.prot, now - firedAt > 1600, table.stop == 0 || now < table.stop { firedAt = now; p.shot += 1; if p.shot % 4 != 0 { p.hit += 1; p.dmg[0] += 1 } else { p.near[0] += 1 }; link.tell(p) }
+        // A minute in, the connection breaks for 9 seconds. The match has to go on afterwards.
+        if table.rules.minutes > 1, Rehearsal.playFrom > 0 {
+            if deafAt == 0, clockMs() > Rehearsal.playFrom + 60000 { deafAt = clockMs(); link.deaf = true; Rehearsal.note("PARTNER connection broken") }
+            if link.deaf, clockMs() > deafAt + 9000 { link.deaf = false; Rehearsal.note("PARTNER connection back") }
+        }
+        if bangAt == 0, Rehearsal.playFrom > 0 { bangAt = clockMs() + 25000 }
+        if bangAt > 0, clockMs() > bangAt, !link.deaf, p.dead == 0, host.dead == 0, now > host.prot, table.stop == 0 || now < table.stop { bangAt = clockMs() + 40000; p.bang += 1; link.tell(p) }
+        if now > blindTo, Rehearsal.playFrom > 0, clockMs() > Rehearsal.playFrom, p.dead == 0, host.dead == 0, now > host.prot, now - firedAt > 1600, table.stop == 0 || now < table.stop { firedAt = now; p.shot += 1; if p.shot % 4 != 0 { p.hit += 1; p.dmg[0] += 1 } else { p.near[0] += 1 }; link.tell(p) }
     }
 }
 
@@ -145,7 +158,7 @@ final class PretendCamera {
         guard timer == nil else { return }
         let w = Camera.width, h = Camera.height
         CVPixelBufferPoolCreate(nil, nil, [kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVPixelBufferWidthKey: w, kCVPixelBufferHeightKey: h, kCVPixelBufferIOSurfacePropertiesKey: [:] as [String: Any], kCVPixelBufferMetalCompatibilityKey: true] as CFDictionary, &pool)
-        room = (0..<(w * h)).map { i in let x = Double(i % w) / Double(w) - 0.5, y = Double(i / w) / Double(h) - 0.5; let far = max(abs(x) * 1.6, abs(y)); return UInt8(min(190, 40 + 150 * far + (far < 0.12 ? 30 : 0))) }
+        room = (0..<(w * h)).map { i in let x = Double(i % w) / Double(w) - 0.5, y = Double(i / w) / Double(h) - 0.5; let far = max(abs(x) * 1.6, abs(y)); return UInt8(min(190, 40 + 150 * far + (far < 0.12 ? 30 : 0)) * (Rehearsal.value("-dark") == nil ? 1 : 0.14)) }
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now(), repeating: .milliseconds(33), leeway: .milliseconds(2))
         t.setEventHandler { [weak self] in self?.picture() }

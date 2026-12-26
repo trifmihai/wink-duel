@@ -3,18 +3,18 @@ import SwiftUI
 /// Everything about the game that can be switched, for trying out different ways of doing it. The first version of each choice is what the game normally does.
 enum Opt: String, CaseIterable, Identifiable {
     // the match: the host decides for everyone
-    case end, hits, bullets, reload, rate, size, help, middle, out, up, safe, life, heal, prize, start, secret, arrow, titles, range
+    case end, hits, bullets, reload, rate, size, help, middle, out, up, safe, life, bang, blind, heal, prize, start, secret, arrow, titles, range
     // seeing each other: only this phone
     case proof, early, flash, sun, speed, smooth, mirror, eyes
     // look and feel: only this phone
-    case hold, ring, dot, hit, miss, recoil, view, hurt, dead, text, touch, voice, heart
+    case hold, ring, dot, hit, miss, recoil, view, night, hurt, dead, text, touch, voice, heart
     var id: String { rawValue }
 
     enum Group: String, CaseIterable, Identifiable { case match = "Match", seeing = "Seeing", feel = "Look and feel"; var id: String { rawValue } }
     struct Info { let title: String, names: [String], normal: Int; var note = "" }
     var group: Group {
         switch self {
-        case .end, .hits, .bullets, .reload, .rate, .size, .help, .middle, .out, .up, .safe, .life, .heal, .prize, .start, .secret, .arrow, .titles, .range: return .match
+        case .end, .hits, .bullets, .reload, .rate, .size, .help, .middle, .out, .up, .safe, .life, .bang, .blind, .heal, .prize, .start, .secret, .arrow, .titles, .range: return .match
         case .proof, .early, .flash, .sun, .speed, .smooth, .mirror, .eyes: return .seeing
         default: return .feel
         }
@@ -32,7 +32,7 @@ enum Opt: String, CaseIterable, Identifiable {
         case .end: return Info(title: "The match ends", names: ["First to 1", "First to 3", "First to 5", "1 minute", "2 minutes", "3 minutes", "5 minutes"], normal: 1)
         case .hits: return Info(title: "Hits to knock someone out", names: ["1", "2", "3", "4"], normal: 3)
         case .bullets: return Info(title: "Bullets", names: ["6", "10", "20", "Endless"], normal: 2)
-        case .reload: return Info(title: "Reload", names: ["Circle above you", "Point at the floor", "By itself, 3 s"], normal: 0, note: "The floor also works when you still have bullets.")
+        case .reload: return Info(title: "Reload", names: ["Circle above you", "Point at the floor", "By itself, 3 s"], normal: 0, note: "The circle is always straight above you: raise the phone. The floor also works when you still have bullets.")
         case .rate: return Info(title: "Fastest fire", names: ["As you tap", "7 a second", "3 a second", "2 a second"], normal: 0)
         case .size: return Info(title: "Size of the hit circle", names: ["Small", "Normal", "Large", "Largest"], normal: 1, note: "Largest is what the game had before build 13.")
         case .help: return Info(title: "Shots just beside the circle", names: ["Miss", "Count if close", "Count if near"], normal: 0)
@@ -41,6 +41,8 @@ enum Opt: String, CaseIterable, Identifiable {
         case .up: return Info(title: "Get up faster by", names: ["Shaking", "Tapping", "Both", "Just wait"], normal: 0)
         case .safe: return Info(title: "Safe after getting up", names: ["No", "2 s", "4 s", "Until you fire"], normal: 1, note: "Until you fire: at most 5 seconds.")
         case .life: return Info(title: "Life circles", names: ["Never", "Sometimes", "Often"], normal: 1)
+        case .bang: return Info(title: "Flashbangs", names: ["Never", "After 2 kills or deaths", "From the start"], normal: 1, note: "Shoot the lightning circle: everyone else’s screen goes white and they can’t fire. It is one single flash, softer when Reduce Motion is on.")
+        case .blind: return Info(title: "A flashbang blinds for", names: ["1 s", "2 s", "3 s"], normal: 0)
         case .heal: return box("Life slowly returns if nobody hits you", false)
         case .prize: return Info(title: "A knockout gives you", names: ["Nothing", "25 life", "Full bullets"], normal: 0)
         case .start: return Info(title: "Time to spread out first", names: ["3 s", "10 s", "20 s"], normal: 0)
@@ -65,6 +67,7 @@ enum Opt: String, CaseIterable, Identifiable {
         case .miss: return Info(title: "When you miss", names: ["Mark and shake", "Only shake", "Nothing"], normal: 0)
         case .recoil: return Info(title: "Picture shakes", names: ["Not", "Half", "Fully"], normal: 2)
         case .view: return Info(title: "Camera picture", names: ["Bodycam", "Light", "Clear"], normal: 0)
+        case .night: return box("Brighten the picture in the dark", true, "Only what you see. It doesn’t change how players are found.")
         case .hurt: return Info(title: "When you’re hit", names: ["Cracks and red", "Only red", "Only cracks"], normal: 0)
         case .dead: return Info(title: "While you’re out", names: ["Solid red", "Dark red camera"], normal: 0, note: "With dark red, your face no longer lights up for the others.")
         case .text: return Info(title: "Text during a match", names: ["Normal", "Large"], normal: 0)

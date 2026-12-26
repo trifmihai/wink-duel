@@ -4,8 +4,8 @@ import AVFoundation
 /// They are played the way a chest camera would hear them: through one overloaded microphone that goes dull for a moment after a hit.
 final class Sound {
     enum Mood { case off, calm, hard, down }
-    private static let level: [String: Float] = ["shot": 1, "far": 0.5, "casing": 0.13, "hit": 0.6, "hurt": 1, "empty": 0.5, "reload": 0.6, "heart": 0.95, "knockout": 0.8, "down": 1, "pulse": 0.9, "buzz": 0.7, "kick": 0.85, "whiz": 0.55, "crack": 0.5, "revive": 0.5, "pickup": 0.45, "tick": 0.35, "cloth": 0.16, "air": 0.1, "calm": 0.05, "hard": 0.2]
-    private static let inside: Set<String> = ["hurt", "pulse", "buzz", "kick", "crack", "down", "heart", "revive"]     // felt in your own body, so never dulled
+    private static let level: [String: Float] = ["shot": 1, "far": 0.5, "casing": 0.13, "hit": 0.6, "hurt": 1, "empty": 0.5, "reload": 0.6, "heart": 0.95, "knockout": 0.8, "down": 1, "pulse": 0.9, "buzz": 0.7, "kick": 0.85, "whiz": 0.55, "crack": 0.5, "revive": 0.5, "pickup": 0.45, "tick": 0.35, "cloth": 0.16, "air": 0.1, "calm": 0.05, "hard": 0.2, "flashbang": 1, "ringing": 0.3]
+    private static let inside: Set<String> = ["hurt", "pulse", "buzz", "kick", "crack", "down", "heart", "revive", "flashbang", "ringing"]     // felt in your own body, so never dulled
     private static let vary: [String: Double] = ["shot": 0.05, "far": 0.08, "casing": 0.14, "cloth": 0.3, "hit": 0.08, "whiz": 0.2, "crack": 0.12, "kick": 0.06]
     private let engine = AVAudioEngine(), world = AVAudioMixerNode(), body = AVAudioMixerNode(), dull = AVAudioUnitEQ(numberOfBands: 1)
     private let squash = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_DynamicsProcessor, componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
@@ -29,7 +29,7 @@ final class Sound {
         for name in Self.level.keys {
             guard let url = Bundle.main.url(forResource: name, withExtension: "wav", subdirectory: "sounds"), let file = try? AVAudioFile(forReading: url), let read = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)), (try? file.read(into: read)) != nil else { problem = "missing \(name)"; continue }
             let v = Self.vary[name] ?? 0.025
-            store[name] = ["air", "calm", "hard"].contains(name) ? [read] : [1, 1 - v, 1 - v / 2, 1 + v / 2, 1 + v].compactMap { Self.stretch(read, $0, format) }
+            store[name] = ["air", "calm", "hard", "flashbang", "ringing"].contains(name) ? [read] : [1, 1 - v, 1 - v / 2, 1 + v / 2, 1 + v].compactMap { Self.stretch(read, $0, format) }
         }
         for n in [world, body, dull, squash] as [AVAudioNode] { engine.attach(n) }
         dull.bands[0].filterType = .lowPass; dull.bands[0].frequency = 16000; dull.bands[0].bypass = false

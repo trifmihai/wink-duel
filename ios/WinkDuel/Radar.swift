@@ -9,7 +9,7 @@ final class Radar {
     private let b = bc_new()!, lock = NSLock(), motion = CMMotionManager(), queue = OperationQueue()
     private var own = BCOwn(), switched = 0.0, switchedOn = true, newest = 0.0, frames = 0, lights = 0, me = -1, opened = 1.0, least = 1.0
     private var axes: (right: [Double], up: [Double], forward: [Double])?, before: (t: Double, forward: [Double])?, spin = [0.0, 0.0]
-    private var care = 1
+    private var care = 1, gloom = 90.0
     private var newestLights: [(x: Double, y: Double, r: Double)] = []
     private var log: [(Character, Double, [Double])] = []
     var onShake: (() -> Void)?
@@ -47,10 +47,24 @@ final class Radar {
     var turning: (Double, Double) { locked { (spin[0], spin[1]) } }
     /// A direction exactly `away` degrees from where the phone points now and `up` degrees above the horizon, so everyone turns equally far.
     func direction(up: Double, away: Double) -> [Double]? {
-        guard let f = locked({ axes?.forward }) else { return nil }
+        guard let f = locked({ axes?.forward }) else { return Self.pretend(up > 15 ? 0 : 0.22) }
         let e = asin(max(-1, min(1, f[2]))), az = atan2(f[1], f[0]), u = up * .pi / 180
         let c = max(-1, min(1, (cos(away * .pi / 180) - sin(e) * sin(u)) / max(0.02, cos(e) * cos(u)))), h = az + acos(c) * (Bool.random() ? -1 : 1)
         return [cos(u) * cos(h), cos(u) * sin(h), sin(u)]
+    }
+    /// `up` degrees above the horizon, straight above wherever the phone points now: you only have to raise it.
+    func above(_ up: Double) -> [Double]? {
+        guard let a = locked({ axes }) else { return Self.pretend(0) }
+        let f = a.forward[2] > 0.9 ? a.up.map { -$0 } : a.forward[2] < -0.9 ? a.up : a.forward, n = max(0.001, hypot(f[0], f[1])), u = up * .pi / 180
+        return [cos(u) * f[0] / n, cos(u) * f[1] / n, sin(u)]
+    }
+    /// A simulated iPhone has no motion sensors. There, things are simply placed on the screen.
+    private static func pretend(_ y: Double) -> [Double]? {
+        #if targetEnvironment(simulator)
+        return Rehearsal.isOn ? [0, y, 1] : nil
+        #else
+        return nil
+        #endif
     }
     /// Where such a direction is in the picture taken at `t`, from its middle in picture points. nil: behind you, `side` then says which way to turn.
     func find(_ d: [Double], at t: Double) -> (point: CGPoint?, side: CGPoint) {
@@ -73,7 +87,7 @@ final class Radar {
             n = bc_check(b, t, &found, n, w, h, Float(focal))
             bc_frame(b, t, found, n, w, h, Float(focal))
             if switched > 0 { bc_own(&own, t, bright, switched, switchedOn ? 1 : 0) }
-            newest = t; frames += 1; lights = Int(n)
+            gloom += (bright - gloom) * 0.012; newest = t; frames += 1; lights = Int(n)
             newestLights = found.prefix(Int(n)).map { (Double($0.x) - 360, Double($0.y) - 640, Double($0.r)) }
             note("F", t, [focal, bright] + found.prefix(Int(n)).flatMap { [Double($0.x), Double($0.y), Double($0.r), Double($0.big)] })
             opened = bc_glare(b, luma, w, h, row); least = min(least, opened)
@@ -88,6 +102,8 @@ final class Radar {
     var careful: Double { locked { bc_careful(b, newest) / 1000 } }
     /// Up (1), level (0) or down (-1). nil: no motion sensors.
     var tilt: Double? { locked { axes?.forward[2] } }
+    /// How bright the room is on average, 0 to 255, over the last seconds.
+    var daylight: Double { locked { gloom } }
     /// 1 normal, less while the camera is darkened because of bright windows.
     var opening: Double { locked { opened } }
     var darkest: Double { locked { least } }

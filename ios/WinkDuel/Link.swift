@@ -11,6 +11,8 @@ struct Player: Codable, Equatable {
     var trouble = 0
     var dmg = [0, 0, 0, 0], kod = [0, 0, 0, 0], near = [0, 0, 0, 0]
     var shot = 0, hit = 0, spare = 0, dry = 0, rel = 0, pick = 0, shake = 0, got = 0, claimN = 0, claimMs = 0.0
+    /// How many flashbangs this player set off.
+    var bang = 0
 
     /// Never trust numbers from another phone.
     func clean() -> Player {
@@ -19,7 +21,7 @@ struct Player: Codable, Equatable {
         func four(_ a: [Int]) -> [Int] { (0..<4).map { $0 < a.count ? max(0, n(a[$0])) : 0 } }
         p.trouble = min(2, max(0, trouble)); p.name = Player.tidy(name); p.rd = n(rd); p.life = min(100, max(0, life)); p.again = n(again)
         p.dmg = four(dmg); p.kod = four(kod); p.near = four(near)
-        p.shot = n(shot); p.hit = n(hit); p.spare = n(spare); p.dry = n(dry); p.rel = n(rel); p.pick = n(pick); p.shake = n(shake); p.got = n(got); p.claimN = n(claimN)
+        p.shot = n(shot); p.hit = n(hit); p.spare = n(spare); p.dry = n(dry); p.rel = n(rel); p.pick = n(pick); p.shake = n(shake); p.got = n(got); p.claimN = n(claimN); p.bang = n(bang)
         return p
     }
     /// Shots that hit nobody. A shot at the life circle is neither a hit nor a miss.
@@ -44,6 +46,9 @@ struct Rules: Codable, Equatable {
     var size: Double { [0.75, 1, 1.3, 1.607][pick(.size)] }
     var reach: Double { [1, 1.35, 1.8][pick(.help)] }
     var range: Bool { pick(.range) == 1 }
+    /// Knockouts, or times knocked out, before you can find flashbangs. nil: never.
+    var bangAfter: Int? { [nil, 2, 0][pick(.bang)] }
+    var blind: Double { [1000, 2000, 3000][pick(.blind)] }
 }
 /// What the host decides for everyone.
 struct Table: Codable, Equatable {
@@ -59,13 +64,17 @@ struct Change: Codable { var k: Int, t: Double, on: Bool }
 private struct Message: Codable {
     var v = Message.version, k = "", id: String? = nil, slot: Int? = nil, t: Double? = nil, h: Double? = nil
     var player: Player? = nil, table: Table? = nil, changes: [Change]? = nil, delay: [Double]? = nil
-    static let version = 3
+    static let version = 4
 }
 private struct Version: Decodable { var v: Int }
 
 /// Connects 2 to 4 iPhones directly with each other, over Wi-Fi or without any network. The host's phone is the middle.
 final class Link {
-    struct Found: Identifiable, Equatable { let id: String, name: String; fileprivate let endpoint: NWEndpoint }
+    struct Found: Identifiable, Equatable {
+        let id: String, name: String; fileprivate let endpoint: NWEndpoint
+        /// The name in the list is "name~phone~when it was opened".
+        static func parts(_ s: String) -> (name: String, mark: String, opened: String) { let p = s.split(separator: "~", omittingEmptySubsequences: false).map(String.init); return (p[0], p.count > 1 ? p[1] : s, p.count > 2 ? String(p[2].prefix { $0.isLetter || $0.isNumber }) : "") }
+    }
     static let service = "_winkduel._udp"
     let host: Bool
     private(set) var slot = 0
@@ -73,6 +82,8 @@ final class Link {
     var onPlayer: ((Int, Player) -> Void)?, onGone: ((Int) -> Void)?, onTable: ((Table) -> Void)?, onJoined: (() -> Void)?, onEnd: ((String) -> Void)?
     /// Guest: nothing heard from the host for a moment. Host: other phones can't find this duel.
     var onQuiet: ((Bool) -> Void)?, onHidden: ((Bool) -> Void)?
+    /// Host: players whose phones haven't been heard for a moment.
+    var onSilent: ((Set<Int>) -> Void)?
     // On the link's own queue, straight away:
     var onChanges: ((Int, [Change], [Double]) -> Void)?
 
@@ -82,7 +93,17 @@ final class Link {
     private var guests: [String: Guest] = [:]
     private var door: NWEndpoint?, line: NWConnection?, heard = clockMs(), dialled = 0.0, joined = false
     private var mine = Player(), table: Table?, others: [Int: Player] = [:], recent: [Change] = [], delay: [Double] = []
-    private var ranAt = clockMs(), wasQuiet = false
+    private var ranAt = clockMs(), wasQuiet = false, wasSilent = Set<Int>(), scout: NWBrowser?
+    /// Marks this phone in the list of duels, so that a duel it closed a moment ago isn't shown next to its new one. Says nothing about who you are.
+    private static let mark: String = { let d = UserDefaults.standard; if let m = d.string(forKey: "mark") { return m }; let m = String(UUID().uuidString.prefix(6)); d.set(m, forKey: "mark"); return m }()
+    private let opened = String(Int(Date().timeIntervalSince1970), radix: 36)
+    #if targetEnvironment(simulator)
+    var deaf = false                                                  // rehearsal: pretends the connection is broken
+    #else
+    private let deaf = false
+    #endif
+    private var reopened = 0.0
+    private static let patience = 25000.0
     private var pings: [(rtt: Double, off: Double)] = []
     private let lock = NSLock()
     private var off = 0.0
@@ -114,9 +135,9 @@ final class Link {
         let made = try? NWListener(using: Self.ways)
         #endif
         guard let l = made else { DispatchQueue.main.async { self.onEnd?("This phone couldn't open a duel. Turn Wi-Fi on and try again.") }; return }
-        l.service = NWListener.Service(name: "\(name)~\(me.prefix(4))", type: Self.service)
+        l.service = NWListener.Service(name: "\(name)~\(Self.mark)~\(opened)", type: Self.service)
         announced = false
-        l.serviceRegistrationUpdateHandler = { [weak self, weak l] c in if let self, self.listener === l, case .add = c { self.announced = true; DispatchQueue.main.async { self.onHidden?(false) } } }
+        l.serviceRegistrationUpdateHandler = { [weak self, weak l] c in guard let self, self.listener === l else { return }; if case .add = c { self.announced = true; DispatchQueue.main.async { self.onHidden?(false) } } else { self.announced = false } }
         l.newConnectionHandler = { [weak self] c in guard let self else { return }; c.start(queue: self.queue); self.hear(c) }
         l.stateUpdateHandler = { [weak self, weak l] s in
             guard let self, self.listener === l else { return }
@@ -136,13 +157,24 @@ final class Link {
         c.start(queue: queue); hear(c)
         for i in 0..<10 { queue.asyncAfter(deadline: .now() + Double(i) * 0.09) { if self.line === c { self.ping() } } }
     }
+    /// The connection broke and the old way back doesn't work: look for the same duel again.
+    private func search() {
+        guard scout == nil, case .service(let name, _, _, _)? = door else { return }
+        let p = NWParameters.udp; p.includePeerToPeer = true
+        let b = NWBrowser(for: .bonjour(type: Self.service, domain: nil), using: p), want = Found.parts(name)
+        b.browseResultsChangedHandler = { [weak self] results, _ in
+            guard let self, let r = results.first(where: { if case .service(let n, _, _, _) = $0.endpoint { let f = Found.parts(n); return f.mark == want.mark && f.opened == want.opened }; return false }) else { return }
+            self.door = r.endpoint; self.dial()
+        }
+        b.start(queue: queue); scout = b
+    }
     private func ping() { send(Message(k: "p", t: clockMs()), line) }
 
     // ---- both
     private func hear(_ c: NWConnection) {
         c.receiveMessage { [weak self, weak c] data, _, _, error in
             guard let self, let c, !self.closed else { return }
-            if let data, data.count < 6000, let m = try? JSONDecoder().decode(Message.self, from: data), m.v == Message.version, m.k != "old" { self.got(m, c) } else if let data, data.count < 6000, let other = try? JSONDecoder().decode(Version.self, from: data) {
+            if self.deaf {} else if let data, data.count < 6000, let m = try? JSONDecoder().decode(Message.self, from: data), m.v == Message.version, m.k != "old" { self.got(m, c) } else if let data, data.count < 6000, let other = try? JSONDecoder().decode(Version.self, from: data) {
                 // Another build of the game. Say so, instead of staying silent.
                 if self.host { self.send(Message(k: "old"), c) } else if other.v != Message.version { self.end("The other phone has a different version of Wink Duel. Install the same one on both.") }
             }
@@ -150,7 +182,7 @@ final class Link {
         }
     }
     private func send(_ m: Message, _ c: NWConnection?) {
-        guard let c, let d = try? JSONEncoder().encode(m) else { return }
+        guard !deaf, let c, let d = try? JSONEncoder().encode(m) else { return }
         c.send(content: d, completion: .contentProcessed { _ in })
     }
     private func tellAll(_ m: Message, but: Int = -1) { for g in guests.values where g.slot != but { send(m, g.line) } }
@@ -181,7 +213,7 @@ final class Link {
     private func left(_ slot: Int) { others[slot] = nil; DispatchQueue.main.async { self.onGone?(slot) } }
     private func asGuest(_ m: Message, _ c: NWConnection) {
         guard c === line else { return }
-        heard = clockMs()
+        heard = clockMs(); if let s = scout { s.cancel(); scout = nil }
         switch m.k {
         case "q":
             guard let t = m.t, let h = m.h else { return }
@@ -250,13 +282,20 @@ final class Link {
         if host {
             // Until the player allows local network access, a duel can't be seen by others. Try again until it can.
             if !announced, guests.isEmpty, beat % 14 == 0 { if beat >= 28 { DispatchQueue.main.async { self.onHidden?(true) } }; let old = listener; listener = nil; old?.cancel(); listen() }
-            for (id, g) in guests where clockMs() - g.heard > 6000 { guests[id] = nil; g.line.cancel(); left(g.slot) }
+            // In the middle of a match a player keeps their place for a while: their phone is trying to come back.
+            let now = clockMs(), fighting = table.map { $0.ph == .count || $0.ph == .play } ?? false
+            for (id, g) in guests where now - g.heard > (fighting ? Self.patience : 8000) { guests[id] = nil; g.line.cancel(); left(g.slot) }
+            let silent = Set(guests.values.filter { now - $0.heard > 2000 }.map(\.slot))
+            if silent != wasSilent { wasSilent = silent; DispatchQueue.main.async { self.onSilent?(silent) } }
+            // Nobody can be heard any more: perhaps this phone changed networks. Open the door again, for the way they know.
+            if !guests.isEmpty, guests.values.allSatisfy({ now - $0.heard > 4500 }), now - reopened > 6000 { reopened = now; let old = listener; listener = nil; old?.cancel(); queue.asyncAfter(deadline: .now() + 0.4) { self.listen() } }
             for g in guests.values { if let table { send(Message(k: "w", slot: g.slot, table: table), g.line) }; for (s, p) in others where s != g.slot { send(Message(k: "o", slot: s, player: p), g.line) } }
         } else {
             if beat % 4 == 0 { ping() }
             let quiet = clockMs() - heard
             if joined, (quiet > 2000) != wasQuiet { wasQuiet = quiet > 2000; let q = wasQuiet; DispatchQueue.main.async { self.onQuiet?(q) } }
-            if quiet > 12000 { end(joined ? "Lost the connection to the host." : "Couldn't reach that phone. Keep both phones close, with Wi-Fi and Bluetooth on, and the same build of Wink Duel on both."); heard = clockMs() } else if quiet > 1800, clockMs() - dialled > 2500 { dial() }
+            if quiet > 5000, joined { search() }
+            if quiet > (joined ? Self.patience : 12000) { end(joined ? "Lost the connection to the host." : "Couldn't reach that phone. Keep both phones close, with Wi-Fi and Bluetooth on, and the same build of Wink Duel on both."); heard = clockMs() } else if quiet > 1800, clockMs() - dialled > 2500 { dial() }
         }
     }
     func close() {
@@ -264,7 +303,7 @@ final class Link {
             guard !self.closed else { return }
             let bye = Message(k: "bye", id: self.host ? nil : self.me)
             self.host ? self.tellAll(bye) : self.send(bye, self.line)
-            self.closed = true; self.timer?.cancel()
+            self.closed = true; self.timer?.cancel(); self.scout?.cancel()
             self.queue.asyncAfter(deadline: .now() + 0.3) { self.listener?.cancel(); self.line?.cancel(); for g in self.guests.values { g.line.cancel() } }
         }
     }
@@ -283,10 +322,15 @@ final class Finder: ObservableObject {
         let p = NWParameters.udp; p.includePeerToPeer = true
         let b = NWBrowser(for: .bonjour(type: Link.service, domain: nil), using: p)
         b.browseResultsChangedHandler = { [weak self] results, _ in
-            self?.duels = results.compactMap { r in
-                guard case .service(let name, _, _, _) = r.endpoint else { return nil }
-                return Link.Found(id: name, name: Player.tidy(name.split(separator: "~").first.map(String.init) ?? ""), endpoint: r.endpoint)
-            }.sorted { $0.id < $1.id }
+            // One line for each phone: a duel it closed can stay visible for a while, so only its newest one counts.
+            var newest: [String: (opened: String, found: Link.Found)] = [:]
+            for r in results {
+                guard case .service(let name, _, _, _) = r.endpoint else { continue }
+                let p = Link.Found.parts(name)
+                if let had = newest[p.mark], (had.opened.count, had.opened) >= (p.opened.count, p.opened) { continue }
+                newest[p.mark] = (p.opened, Link.Found(id: p.mark, name: Player.tidy(p.name), endpoint: r.endpoint))
+            }
+            self?.duels = newest.values.map(\.found).sorted { $0.id < $1.id }
         }
         b.stateUpdateHandler = { [weak self] s in 
             guard let self else { return }

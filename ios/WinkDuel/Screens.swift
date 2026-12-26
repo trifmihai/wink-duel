@@ -113,6 +113,7 @@ struct Home: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Each phone flashes just under 3 times a second, and several phones together flash more. Don’t play if flashing lights can affect you or anyone near you. Keep the room lights on.")
             Text("Stay at least a metre apart, and don’t stare into a flash up close.")
+            Text("A flashbang turns your screen white once, for a second. Reduce Motion makes it softer, and the Lab can switch it off.")
             Text("Watch your step, and grip the phone when you shake it.")
         }.lineSpacing(5).fixedSize(horizontal: false, vertical: true)
     }
@@ -151,6 +152,7 @@ struct Play: View {
             .frame(maxHeight: .infinity, alignment: .bottom)
     }
     private var host: Bool { game.link?.host == true }
+    private var battery: Int? { let d = UIDevice.current; d.isBatteryMonitoringEnabled = true; let v = Int((d.batteryLevel * 100).rounded()); return d.batteryState == .unplugged && v > 0 && v < 26 ? v : nil }
     private var crew: String { "\(game.seats.count) players in: " + game.seats.map { $0 == game.slot ? "you" : game.nameOf($0) }.joined(separator: ", ") + "." }
     private var lobby: some View {
         panel(Group {
@@ -161,6 +163,7 @@ struct Play: View {
                 Text("On the other iPhone: open Wink Duel and tap Join a duel. Your name shows up there. Keep Wi-Fi and Bluetooth on. You don’t need internet.").lineSpacing(5)
                 if game.hidden { Text("Other phones can’t find this duel yet. Turn Wi-Fi on, and allow Local Network in iPhone Settings, Apps, Wink Duel.").foregroundStyle(Color.hot).lineSpacing(5) }
             } else { Text(crew + (host ? game.others.count < 3 ? " Room for \(3 - game.others.count) more." : "" : " Waiting for the host to start.")).lineSpacing(5) }
+            if let b = battery { Text("This phone’s battery is at \(b)%. At 20 and 10% the iPhone shows a warning on top of the match.").foregroundStyle(Color.dim).lineSpacing(5) }
             length
             if host { Key(icon: "play.fill", text: "Start", main: true) { game.begin() }.disabled(game.others.isEmpty) }
         }, full: false)
@@ -232,6 +235,7 @@ struct Hud: View {
                 HStack(alignment: .bottom) { life; Spacer(); ammo }.frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 16)
                 if let t = game.tag { Text(t.text).font(.mono(15 * k, "SemiBold")).padding(.horizontal, 8).padding(.vertical, 4).background(t.good ? Color(red: 0.06, green: 0.29, blue: 0.14).opacity(0.8) : Color(red: 0.35, green: 0.06, blue: 0.07).opacity(0.8)).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(t.good ? Color.life.opacity(0.6) : Color.hot.opacity(0.6))).id(t.id).transition(.opacity).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.bottom, 74 + 12 * k) }
             }
+            if game.blind, on, !out { Text("FLASHBANG").font(.mono(34 * k, "Bold")).leaning().foregroundStyle(.black).shadow(color: .white, radius: 3) }
             if game.quiet, !game.practice { Text("CONNECTION LOST. RECONNECTING…").font(.mono(15 * k, "Bold")).padding(10).background(.black.opacity(0.75)).foregroundStyle(Color.hot).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 120) }
             if on { Text(game.say).font(.mono(16 * k, "SemiBold")).multilineTextAlignment(.center).lineSpacing(5).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.horizontal, 6).padding(.bottom, 116 + 24 * k) }
             if out { revive } else if !game.big.isEmpty, on { Text(game.big).font(.mono(120, "Bold")).leaning() }
@@ -255,7 +259,7 @@ struct Hud: View {
             ForEach([game.slot] + game.seats.filter { $0 != game.slot }, id: \.self) { s in
                 VStack(alignment: .leading, spacing: 4) {
                     Text((s == game.slot ? "You" : game.nameOf(s)).uppercased()).font(.mono(13 * k, "SemiBold"))
-                    if let t = game.others[s]?.trouble, t > 0, s != game.slot { Text(t == 1 ? "NO FLASH" : "AWAY").font(.mono(12 * k, "Bold")).foregroundStyle(Color.hot) }
+                    if game.silent.contains(s) { Text("RECONNECTING").font(.mono(12 * k, "Bold")).foregroundStyle(Color.hot) } else if let t = game.others[s]?.trouble, t > 0, s != game.slot { Text(t == 1 ? "NO FLASH" : "AWAY").font(.mono(12 * k, "Bold")).foregroundStyle(Color.hot) }
                     if game.law.minutes > 0 { Text("\(game.table.ko[s])").font(.mono(20 * k, "Bold")) } else { HStack(spacing: 4) { ForEach(0..<game.law.kos, id: \.self) { i in Rectangle().strokeBorder(i < game.table.ko[s] ? (out ? Color.ink : .hot) : .ink, lineWidth: 1.5).background(i < game.table.ko[s] ? (out ? Color.ink : .hot) : .clear).frame(width: 8, height: 8) } } }
                 }.accessibilityElement(children: .ignore).accessibilityLabel("\(s == game.slot ? "You" : game.nameOf(s)), \(game.table.ko[s]) knockouts")
             }

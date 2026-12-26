@@ -2,11 +2,11 @@ import CoreHaptics
 
 /// What you feel: a kick for every shot, a knock when it lands, a thump when you're hit, your own heart, and its last beats when you're out.
 final class Haptics {
-    enum Kind { case shot, dry, hit, near, hurt, beat, out, knockout, reload, revive, tick }
+    enum Kind { case shot, dry, hit, near, hurt, beat, out, knockout, reload, revive, tick, bang }
     private var engine: CHHapticEngine?
     /// 0 off, 1 only when it matters, 2 light, 3 full. See Lab.swift.
     var level = 3
-    private static let matters: Set<Kind> = [.hit, .hurt, .out, .knockout, .reload, .revive]
+    private static let matters: Set<Kind> = [.hit, .hurt, .out, .knockout, .reload, .revive, .bang]
     private let queue = DispatchQueue(label: "haptics", qos: .userInteractive)
 
     func start() {
@@ -44,6 +44,7 @@ final class Haptics {
         case .knockout: tap(0, 1, 0.5); tap(0.09, 1, 0.4); rumble(0.1, 0.45, 0.9, 0.2); tap(0.34, 0.9, 0.2)
         case .reload: tap(0, 0.6, 0.8); rumble(0.05, 0.2, 0.3, 0.5); tap(0.34, 0.9, 0.6); tap(0.72, 1, 0.7)
         case .revive: rumble(0, 0.7, 0.4, 0.2, fade: 1); tap(0.75, 0.8, 0.4)
+        case .bang: tap(0, 1, 0.9); rumble(0, 0.25, 1, 0.5); tap(0.05, 1, 0.2); rumble(0.25, 1.1, 0.5, 0.05)
         case .tick: tap(0, 0.6, 0.7)
         case .out:
             rumble(0, 0.8, 1, 0.08, fade: 1)
