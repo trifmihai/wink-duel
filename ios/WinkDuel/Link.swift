@@ -45,7 +45,7 @@ final class Link {
     var onChanges: ((Int, [Change], [Double]) -> Void)?
 
     private let queue = DispatchQueue(label: "link", qos: .userInteractive), me = String(UUID().uuidString.prefix(12))
-    private var listener: NWListener?, name = "", closed = false, timer: DispatchSourceTimer?, beat = 0
+    private var listener: NWListener?, announced = false, name = "", closed = false, timer: DispatchSourceTimer?, beat = 0
     private struct Guest { var slot: Int, line: NWConnection, heard: Double }
     private var guests: [String: Guest] = [:]
     private var door: NWEndpoint?, line: NWConnection?, heard = clockMs(), dialled = 0.0, joined = false
@@ -82,6 +82,8 @@ final class Link {
         #endif
         guard let l = made else { DispatchQueue.main.async { self.onEnd?("This phone couldn't open a duel. Turn Wi-Fi on and try again.") }; return }
         l.service = NWListener.Service(name: "\(name)~\(me.prefix(4))", type: Self.service)
+        announced = false
+        l.serviceRegistrationUpdateHandler = { [weak self, weak l] c in if let self, self.listener === l, case .add = c { self.announced = true } }
         l.newConnectionHandler = { [weak self] c in guard let self else { return }; c.start(queue: self.queue); self.hear(c) }
         l.stateUpdateHandler = { [weak self, weak l] s in
             guard let self, self.listener === l else { return }
@@ -207,6 +209,8 @@ final class Link {
         beat += 1
         sendMine(); sendChanges()
         if host {
+            // Until the player allows local network access, a duel can't be seen by others. Try again until it can.
+            if !announced, guests.isEmpty, beat % 14 == 0 { let old = listener; listener = nil; old?.cancel(); listen() }
             for (id, g) in guests where clockMs() - g.heard > 6000 { guests[id] = nil; g.line.cancel(); left(g.slot) }
             for g in guests.values { if let table { send(Message(k: "w", slot: g.slot, table: table), g.line) }; for (s, p) in others where s != g.slot { send(Message(k: "o", slot: s, player: p), g.line) } }
         } else {
@@ -233,6 +237,9 @@ final class Finder: ObservableObject {
     private var browser: NWBrowser?
     func start() {
         guard browser == nil else { return }
+        look()
+    }
+    private func look() {
         let p = NWParameters.udp; p.includePeerToPeer = true
         let b = NWBrowser(for: .bonjour(type: Link.service, domain: nil), using: p)
         b.browseResultsChangedHandler = { [weak self] results, _ in
@@ -241,7 +248,16 @@ final class Finder: ObservableObject {
                 return Link.Found(id: name, name: Player.tidy(name.split(separator: "~").first.map(String.init) ?? ""), endpoint: r.endpoint)
             }.sorted { $0.id < $1.id }
         }
-        b.stateUpdateHandler = { [weak self] s in if case .waiting = s { self?.blocked = true } else if case .ready = s { self?.blocked = false } }
+        b.stateUpdateHandler = { [weak self] s in 
+            guard let self else { return }
+            switch s {
+            case .ready: self.blocked = false
+            case .waiting, .failed:                                  // not allowed yet, or no Wi-Fi: keep trying
+                self.blocked = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak b] in if let b, self.browser === b, self.blocked { b.cancel(); self.look() } }
+            default: break
+            }
+        }
         b.start(queue: .main); browser = b
     }
     func stop() { browser?.cancel(); browser = nil; duels = []; blocked = false }

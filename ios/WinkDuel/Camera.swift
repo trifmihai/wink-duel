@@ -64,6 +64,8 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         device.activeVideoMaxFrameDuration = rate
         // A little darker than normal, so that lights stand out from white walls.
         device.setExposureTargetBias(max(device.minExposureTargetBias, -0.7))
+        if device.isExposureModeSupported(.continuousAutoExposure) { device.exposureMode = .continuousAutoExposure }
+        if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
         if device.isSmoothAutoFocusSupported { device.isSmoothAutoFocusEnabled = true }
         device.unlockForConfiguration()
         focal = 0.5 / tan(Double(format.videoFieldOfView) * .pi / 360)
