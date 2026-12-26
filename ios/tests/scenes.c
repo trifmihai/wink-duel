@@ -3,6 +3,11 @@
 // GLOSS=1 adds what recordings of real matches showed: each flash also lights up a shiny door, frame or floor. A circle there is wrong.
 // Usage: scenes <first> <last> <step>. One line per scene; WHY=1 explains every wrong circle, DRAW=ms saves the picture taken then.
 #include "beacon.h"
+#ifdef OLD                      // a recogniser from before build 20, to compare with
+#define bc_plan(...)
+#define hint who
+#define crowd who * 0
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

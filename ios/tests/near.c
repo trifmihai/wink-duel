@@ -3,6 +3,11 @@
 // SLOW=1: the connection stops for half a second now and then.
 // Usage: near <first> <last> <step>. One line per scene. Scenes 0 to 299 are for tuning, 300 to 499 are set aside. near.sh runs it.
 #include "beacon.h"
+#ifdef OLD                      // a recogniser from before build 20, to compare with
+#define bc_plan(...)
+#define hint who
+#define crowd who * 0
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

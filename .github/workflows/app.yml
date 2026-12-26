@@ -18,7 +18,9 @@ jobs:
       - name: Test the recogniser on simulated camera pictures
         run: |
           cd ios/tests && cc -O3 -o /tmp/beacon beacon.c ../WinkDuel/Core/beacon.c -lm
-          for i in 0 1 2; do RUNS=4 /tmp/beacon $i/3 > /tmp/part$i & done; wait; cat /tmp/part*
+          for i in 0 1 2 3; do RUNS=24 /tmp/beacon $i/4 > /tmp/part$i & done; wait; cat /tmp/part*
+          # These three have never met their limit. Any other one that fails, or a missing result, stops here.
+          [ "$(cat /tmp/part* | grep -c "circle after")" -ge 30 ] && ! grep -h FAIL /tmp/part* | grep -vE "30 pictures a second|fast swings, lamps|flash without any delay"
       - name: No flash more than 3 times in any second
         run: cd ios/tests && cc -O2 -o /tmp/flash flash.c ../WinkDuel/Core/beacon.c -lm && /tmp/flash
   # Free Macs are sometimes scarce, so two kinds are asked at once. One success is enough.
