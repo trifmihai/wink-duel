@@ -5,12 +5,12 @@ RT=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys;print([r["ident
 type(){ xcrun simctl list devicetypes -j | python3 -c 'import json,re,sys;print(max((int(m[1]),d["identifier"]) for d in json.load(sys.stdin)["devicetypes"] if (m:=re.fullmatch(sys.argv[1],d["name"])))[1])' "$1"; }
 sim(){ n=$1; shift; perl -e 'alarm shift; exec @ARGV' "$n" xcrun simctl "$@"; }      # with a time limit in seconds
 say(){ echo "$(date +%T) $*" | tee -a "$OUT/steps.txt"; }
-on(){ for i in $(seq 120); do sim 20 bootstatus "$1" >/dev/null 2>&1 && { say "$2 is on"; return; }; sleep 2; done; say "$2 did not start"; }
+on(){ L=$(( $(date +%s) + 540 )); while [ $(date +%s) -lt $L ]; do sim 20 bootstatus "$1" >/dev/null 2>&1 && { say "$2 is on"; return 0; }; sleep 2; done; say "$2 did not start in 9 minutes"; return 1; }
 if [ "$APP" = boot ]; then      # called first, so the phone starts while the app is being built
   A=$(xcrun simctl create wink-a "$(type 'iPhone (\d+) Pro')" "$RT"); B=$(xcrun simctl create wink-b "$(type 'iPhone SE \((\d)rd generation\)')" "$RT")
   echo "$A $B" > "$OUT/phones"; say "$RT, starting the first phone"; xcrun simctl boot "$A"; say "asked it to start"; exit 0
 fi
-ready(){ on "$1" "$2"; sim 90 install "$1" "$APP"; sim 20 privacy "$1" grant camera $ID 2>/dev/null; sim 20 privacy "$1" grant motion $ID 2>/dev/null; }
+ready(){ on "$1" "$2" || return 1; sim 90 install "$1" "$APP"; sim 20 privacy "$1" grant camera $ID 2>/dev/null; sim 20 privacy "$1" grant motion $ID 2>/dev/null; }
 play(){      # play <folder> <seconds> <minutes, 0: first to 3> <phone:role>...: runs the app on each phone, takes the pictures it asks for, and waits for the end
   O="$OUT/$1"; mkdir -p "$O"; T=$(mktemp -d /tmp/wink.XXXX); chmod 777 "$T"; SECS=$2; MIN=$3; PAGE=$4; LAB=$5; shift 5; seen=""; extra=""; [ $# = 1 ] && extra="-partner 1"
   for x in "$@"; do sim 60 terminate "${x%:*}" $ID 2>/dev/null; sim 120 launch "${x%:*}" $ID -rehearse "${x#*:}" -folder "$T" -minutes $MIN -page "$PAGE" ${LAB:+-lab $LAB} $extra $MORE; done
@@ -33,9 +33,10 @@ if [ "$3" = one ]; then
   play one 300 2 Match "" "$A:a"; R=$?; say "one phone, a 2-minute match with a simulated opponent: $([ $R = 0 ] && echo PASSED || echo FAILED)"
   # Many choices of the Lab at once, to see that they work together.
   play lab 300 0 Seeing end=3,hits=1,bullets=1,reload=2,middle=1,help=1,life=2,heal=1,prize=2,proof=2,early=1,sun=2,speed=2,smooth=2,eyes=1,hold=1,ring=2,dot=2,view=2,dead=1,text=1,voice=2 "$A:a"; Q=$?; say "one phone with many choices changed: $([ $Q = 0 ] && echo PASSED || echo FAILED)"
+  say "starting the second phone"; sim 60 boot "$B"      # now, so it starts while the pictures are being kept
   exit $(( R + Q ))
 else
-  say "starting the second phone"; sim 120 boot "$B"; ready "$B" b
+  sim 60 boot "$B" 2>/dev/null; ready "$B" b || { say "FAIL no second phone, so the small phone and the two-phone match were not tested"; exit 1; }
   MORE="-dark 1"      # as dark as a home in the evening
   play small 300 0 "Look and feel" bullets=0 "$B:a"; R=$?; say "small phone with a simulated opponent: $([ $R = 0 ] && echo PASSED || echo FAILED)"
   MORE=""; play two 330 2 Match "" "$A:a" "$B:b"; Q=$?; say "two phones: $([ $Q = 0 ] && echo PASSED || echo FAILED)"

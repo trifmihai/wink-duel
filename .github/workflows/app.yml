@@ -28,7 +28,7 @@ jobs:
       matrix:
         mac: [macos-26-intel, macos-26]
     runs-on: ${{ matrix.mac }}
-    timeout-minutes: 50
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Start the simulated iPhones
