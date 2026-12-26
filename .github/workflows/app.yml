@@ -19,6 +19,8 @@ jobs:
         run: |
           cd ios/tests && cc -O3 -o /tmp/beacon beacon.c ../WinkDuel/Core/beacon.c -lm
           for i in 0 1 2; do RUNS=4 /tmp/beacon $i/3 > /tmp/part$i & done; wait; cat /tmp/part*
+      - name: No flash more than 3 times in any second
+        run: cd ios/tests && cc -O2 -o /tmp/flash flash.c ../WinkDuel/Core/beacon.c -lm && /tmp/flash
   # Free Macs are sometimes scarce, so two kinds are asked at once. One success is enough.
   build:
     strategy:

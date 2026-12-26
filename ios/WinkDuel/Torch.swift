@@ -1,7 +1,7 @@
 import AVFoundation
 
 /// The flash, at any brightness. It goes dark at this player's own moments on the shared clock, and reports exactly when it
-/// really switched: that is what the other phones recognise it by. It never goes dark more than 3 times in any second.
+/// really switched: that is what the other phones recognise it by. It never goes dark, or lights up, more than 3 times in any second. tests/flash.c measures that.
 final class Torch {
     var device: AVCaptureDevice?
     /// On the torch's own queue: change number, when it was done (ms on this phone's clock), and whether the light is now on.
@@ -12,7 +12,7 @@ final class Torch {
     var lag: () -> (off: Double, on: Double)? = { nil }
     private let queue = DispatchQueue(label: "torch", qos: .userInteractive)
     private var timer: DispatchSourceTimer?
-    private var level = Float(BC_LEVEL), lit = false, darkAt: [Double] = [], slot = 0, start = 0.0, next = 0, turn = 0
+    private var level = Float(BC_LEVEL), lit = false, darkAt: [Double] = [], litAt: [Double] = [], slot = 0, start = 0.0, next = 0, turn = 0
     private(set) var took: [Double] = []                    // how long the last switches took, for the log
 
     func setLevel(_ v: Float) { queue.async { self.level = v } }
@@ -21,8 +21,10 @@ final class Torch {
     func run(slot: Int, start: Double) {
         queue.async {
             self.turn += 1; self.slot = slot; self.start = start
+            let rest = self.lit ? 0 : self.rest(self.litAt), mine = self.turn
+            if rest > 0 { self.queue.asyncAfter(deadline: .now() + rest) { if self.turn == mine { self.run(slot: slot, start: start) } }; return }
             var up = 0.0
-            if !self.lit { self.lit = self.apply(true); if self.lit { up = clockMs() } }
+            if !self.lit { self.lit = self.apply(true); if self.lit { up = clockMs(); self.litAt.append(up / 1000) } }
             let now = clockMs() + self.offset()
             var k = max(0, Int(((now - start) / BC_HALF).rounded(.down)) - 2)
             while k % 2 != 0 || bc_due(Int32(slot), start, k) < now + 60 { k += 1 }
@@ -33,9 +35,16 @@ final class Torch {
         }
     }
     func stop() {
-        queue.async { self.turn += 1; self.timer?.cancel(); self.timer = nil; if self.lit { _ = self.apply(false); self.lit = false; self.darkAt.append(CACurrentMediaTime()) } }
+        queue.async {
+            self.turn += 1; self.timer?.cancel(); self.timer = nil
+            guard self.lit else { return }
+            let mine = self.turn
+            self.queue.asyncAfter(deadline: .now() + self.rest(self.darkAt)) { if self.turn == mine, self.lit { _ = self.apply(false); self.lit = false; self.darkAt.append(CACurrentMediaTime()) } }
+        }
     }
 
+    /// Seconds to wait so that this doesn't become the fourth time within one second.
+    private func rest(_ times: [Double], ahead: Double = 0) -> Double { times.count < 3 ? 0 : max(0, times[times.count - 3] + 1.01 - CACurrentMediaTime() - ahead) }
     private func when(_ k: Int) -> Double { let l = lag(); return bc_due(Int32(slot), start, k) - offset() - max(0, min(80, (k % 2 == 1 ? l?.on : l?.off) ?? 0)) }
     private func wait() {
         timer?.cancel()
@@ -47,12 +56,13 @@ final class Torch {
     }
     private func change(_ due: Double) {
         let on = next % 2 == 1, now = CACurrentMediaTime()
-        darkAt.removeAll { now - $0 > 1.05 }
-        // A flash that comes too late, or would be the fourth within a second, is left out completely.
-        if !on, clockMs() - due > 70 || (darkAt.count >= 3 && now - darkAt[darkAt.count - 3] < 1.01) { next += 2; return wait() }
+        darkAt.removeAll { now - $0 > 1.05 }; litAt.removeAll { now - $0 > 1.05 }
+        // A flash that comes too late, or would be the fourth within a second to go dark or to come back, is left out completely.
+        if !on, clockMs() - due > 70 || rest(darkAt) > 0 || rest(litAt, ahead: max(0, (when(next + 1) - clockMs()) / 1000)) > 0 { next += 2; return wait() }
+        if on, rest(litAt) > 0 { let mine = turn; return queue.asyncAfter(deadline: .now() + rest(litAt)) { if self.turn == mine { self.change(due) } } }
         if apply(on) {
             let done = clockMs()
-            if !on { darkAt.append(done / 1000) }
+            if on { litAt.append(done / 1000) } else { darkAt.append(done / 1000) }
             lit = on; took.append(done - now * 1000); if took.count > 60 { took.removeFirst() }
             onChange?(next, done, on)
         }

@@ -33,7 +33,8 @@ final class Field: UIView {
         slip.path = s.cgPath; slip.fillColor = nil; slip.strokeColor = UIColor(white: 0.9, alpha: 1).cgColor; slip.lineWidth = 2.5; slip.opacity = 0; slip.shadowOpacity = 1; slip.shadowRadius = 2; slip.shadowOffset = .zero
         Ring.write(slipText, 12); slipText.string = "MISS"; slipText.frame = CGRect(x: -30, y: 21, width: 60, height: 16); slip.addSublayer(slipText)
         // Practice: the flashing target.
-        bulb.bounds = CGRect(x: 0, y: 0, width: 20, height: 20); bulb.cornerRadius = 10; bulb.backgroundColor = UIColor.white.cgColor; bulb.shadowColor = UIColor(red: 1, green: 0.95, blue: 0.8, alpha: 1).cgColor; bulb.shadowRadius = 12; bulb.shadowOpacity = 1; bulb.shadowOffset = .zero; bulb.isHidden = true
+        bulb.backgroundColor = UIColor.white.cgColor; bulb.shadowColor = UIColor(red: 1, green: 0.95, blue: 0.8, alpha: 1).cgColor; bulb.shadowRadius = 12; bulb.shadowOpacity = 1; bulb.shadowOffset = .zero; bulb.isHidden = true
+        bulb.borderColor = UIColor(white: 0, alpha: 0.55).cgColor; bulb.borderWidth = 2.5; bulb.bounds.size = CGSize(width: 25, height: 25); bulb.cornerRadius = 12.5       // so that it shows in front of a window as well
         rings.addSublayer(bulb)
         for l in [hurtLayer, dot, cross, slip, arrow, red] { layer.addSublayer(l) }
         game.field = self
