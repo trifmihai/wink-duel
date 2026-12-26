@@ -46,6 +46,10 @@ Do this in a lit room first. Stand 3 metres apart.
 
 Then play again at 1 metre, at 8 metres, in the dark, and outside. For sunlight, choose a brighter flash in the **Lab**, page Seeing.
 
+## Choose the sounds
+
+Tap **Sounds** on the first screen, or the loudspeaker in the lobby. Tap a sound to hear it and pick it. The buttons at the bottom play your picks together, as in a match. Picks count at once, on that phone only. **Send my picks** shares the list.
+
 ## How it recognises a player so fast
 
 Every phone sends the others the exact moment its flash went dark or came back. The camera sees 60 pictures a second. When a light changes at the moment a phone said it changed, that light is that player. There are almost 6 such moments a second, with fewer than 3 flashes a second. Motion sensors keep the circle on the light while you turn.

@@ -38,7 +38,7 @@ enum Rehearsal {
     static var partnerLit = false, partner: Partner?
     private(set) static var playFrom = 0.0        // nobody fires in the first 8 seconds, so that there is time to picture the circle
     /// Picks every sound there is once, as a person would in the Sounds menu, then goes back to the normal ones.
-    static func trySounds(_ g: Game) async {
+    @MainActor static func trySounds(_ g: Game) async {
         var n = 0
         for s in Sounds.slots { for c in Sounds.choices[s.id] ?? [] { g.pick(s.id, c.id); n += 1; try? await Task.sleep(for: .seconds(0.05)); if Sounds.choice(s.id, Sounds.load())?.id != c.id { note("FAIL the pick \(s.id) \(c.id) wasn't kept") } } }
         g.normalSounds(); try? await Task.sleep(for: .seconds(1))

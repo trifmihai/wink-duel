@@ -19,8 +19,8 @@ enum Sounds {
         return (try? JSONDecoder().decode([String: [Choice]].self, from: d)) ?? [:]
     }()
     /// Only moments with something to choose.
-    static func slots(_ p: Part) -> [Slot] { p.slots.filter { (choices[$0.id]?.count ?? 0) > 1 } }
-    static let slots: [Slot] = Part.allCases.flatMap { slots($0) }
+    static func filled(_ p: Part) -> [Slot] { p.slots.filter { (choices[$0.id]?.count ?? 0) > 1 } }
+    static let slots: [Slot] = Part.allCases.flatMap { filled($0) }
     static func choice(_ slot: String, _ p: Picks) -> Choice? { let c = choices[slot]; return c?.first { $0.id == p[slot] } ?? c?.first }
     /// Nothing is played: "None", or this app has no sound for it.
     static func silent(_ slot: String, _ p: Picks) -> Bool { choice(slot, p)?.files.isEmpty ?? true }
@@ -58,7 +58,7 @@ struct SoundsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     Text("Tap a sound to hear it and pick it. Tap again to hear it again. Your picks count from now on, on this phone.").foregroundStyle(Color.dim).lineSpacing(5).fixedSize(horizontal: false, vertical: true)
-                    ForEach(Sounds.slots(part)) { s in row(s) }
+                    ForEach(Sounds.filled(part)) { s in row(s) }
                 }.padding(.horizontal, 20).padding(.vertical, 16).frame(maxWidth: 560, alignment: .leading).frame(maxWidth: .infinity)
             }.id(part)
             together
@@ -84,7 +84,7 @@ struct SoundsView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("HEAR THEM TOGETHER, AS IN A MATCH").font(.mono(12, "SemiBold")).foregroundStyle(Color.dim)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
-                ForEach(Array(Sounds.moments.enumerated()), id: \.0) { _, m in key(m.name, on: false) { game.sound.hush(); for p in m.parts { game.sound.play(p.0, p.1, after: p.2) } } }
+                ForEach(Array(Sounds.moments.enumerated()), id: \.offset) { _, m in key(m.name, on: false) { game.sound.hush(); for p in m.parts { game.sound.play(p.0, p.1, after: p.2) } } }
             }
             HStack(spacing: 6) {
                 ShareLink(item: Sounds.list(game.picks)) { Text("Send my picks").font(.mono(13, "SemiBold")).foregroundStyle(.black).frame(maxWidth: .infinity, minHeight: 44).background(Color.ink, in: RoundedRectangle(cornerRadius: 3)) }.buttonStyle(.plain)
