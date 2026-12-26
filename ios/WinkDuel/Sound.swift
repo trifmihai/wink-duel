@@ -16,6 +16,7 @@ final class Sound {
     private var built = false, running = false, mood = Mood.off, pace: Float = 0, timer: DispatchSourceTimer?
     private var ears: (from: Float, start: Double, length: Double)?
     private(set) var problem = ""
+    private let speaker = AVSpeechSynthesizer()
 
     func prepare() { queue.async { self.build() } }
     func start() { queue.async { self.build(); self.wake(); self.running = true } }
@@ -73,6 +74,12 @@ final class Sound {
         for (name, bed) in beds where !bed.player.isPlaying { if let b = store[name]?.first { bed.player.scheduleBuffer(b, at: nil, options: [.loops, .interrupts]); bed.player.play() } }
     }
 
+    /// The iPhone's own voice. It plays like every other sound here, so also when the silent switch is set. Call it on the main queue.
+    func speak(_ text: String) {
+        let s = AVSpeechUtterance(string: text)
+        s.voice = AVSpeechSynthesisVoice(language: "en-US"); s.rate = 0.42; s.pitchMultiplier = 0.7; s.volume = text == " " ? 0 : 1
+        speaker.stopSpeaking(at: .immediate); speaker.speak(s)
+    }
     /// after: seconds. side: -1 left to 1 right.
     func play(_ name: String, _ gain: Float = 1, after: Double = 0, side: Float = 0) {
         queue.asyncAfter(deadline: .now() + after) {

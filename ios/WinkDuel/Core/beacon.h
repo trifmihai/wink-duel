@@ -4,15 +4,23 @@
 #define BEACON_H
 #include <stdint.h>
 #define BC_PLAYERS 4
-#define BC_LIGHTS 16
+#define BC_LIGHTS 32
 #define BC_PERIOD 350.0          // dark once every 350 ms: at most 3 times in any second, for everyone
-#define BC_HALF 175.0            // dark for half of that, so every flash gives two moments to recognise it by
-typedef struct { float x, y, r; int big; } BCLight;              // in pixels of the picture
-typedef struct { float x, y, r; int who, state; double seen, born; } BCTarget;     // who: player, or -1. state: 0 a light that may be a player, 1 recognised, 2 proven
+#define BC_DARK 175.0            // dark for this long, then lit for as long. Every flash gives two moments to recognise it by. Uneven halves make the longest wait longer
+#define BC_HALF 175.0            // a change every 175 ms on average
+#define BC_LEVEL 0.2              // how bright the flash is, 0 to 1
+#define BC_AIM 0.056              // radius of a circle that isn't close, as a part of the picture's width
+#define BC_OWN_LIGHT 1
+#define BC_GLARE 1
+#define BC_TWIN 1
+#define BC_EARLY 1               // a phone that knows its flash is slow switches it that much earlier, so that dark and lit really last equally long
+enum { BC_BIG = 1, BC_STILL = 2, BC_BEFORE = 4 };                  // inside a big bright patch. Dimmer than it was, but still shining. Was already shining a moment ago
+typedef struct { float x, y, r; int big; } BCLight;              // in pixels of the picture. big: the flags above
+typedef struct { float x, y, r; int who, state; double seen, born; int twin; } BCTarget;     // who: player, or -1. state: 0 a light that may be a player, 1 recognised, 2 proven. twin: 1 + the player whose reflection this is, for example in a mirror. who is then -1
 typedef struct Beacon Beacon;
 Beacon *bc_new(void);
 void bc_free(Beacon *);
-void bc_reset(Beacon *, int players);                               // players: how many are in the match, this phone included. 1: practice, any light will do
+void bc_reset(Beacon *, int players);                               // players: how many are in the match, this phone included
 // When player `slot` should change its flash. k counts changes: even is dark, odd is light again.
 double bc_due(int slot, double start, long k);
 int bc_find(const uint8_t *luma, int w, int h, int row, BCLight *out);     // out holds BC_LIGHTS
@@ -20,7 +28,10 @@ void bc_pose(Beacon *, double t, const double m[9]);                // how the p
 void bc_edge(Beacon *, int who, long k, double t, int on);          // player `who` really switched its flash at t. Repeats are ignored.
 void bc_prior(Beacon *, int who, double off, double on);       // the delay player `who` measured on their own flash. 0, 0: not known
 void bc_gone(Beacon *, int who);                                    // player is out: their light means nothing now
+int bc_check(Beacon *, double t, BCLight *, int n, int w, int h, float focal);     // straight after bc_find: which lights really switched, and which only dimmed, grew or met another light. Returns the new n
 void bc_frame(Beacon *, double t, const BCLight *, int n, int w, int h, float focal);      // focal in pixels
+void bc_mine(Beacon *, int who);                                    // this phone's own number. Give its own changes to bc_edge too: its light in a mirror is then never an opponent
+double bc_glare(Beacon *, const uint8_t *luma, int w, int h, int row);     // how much darker the camera should be so that windows don't burn out: 1 normal to 0.2
 int bc_targets(Beacon *, double t, BCTarget *out);                 // where every light is at time t, out holds 2 * BC_LIGHTS
 int bc_place(Beacon *, double t, const double dir[3], float *x, float *y);     // where a direction in the room is in the picture, 0 if behind you
 void bc_lag(Beacon *, int who, double *off, double *on, int *n);    // learned delay between a switch and seeing it

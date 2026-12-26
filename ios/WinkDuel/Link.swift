@@ -6,7 +6,7 @@ import QuartzCore
 struct Player: Codable, Equatable {
     var name = "", rd = -1, life = 100, dead = 0.0, prot = 0.0, again = 0, up = true
     var dmg = [0, 0, 0, 0], kod = [0, 0, 0, 0], near = [0, 0, 0, 0]
-    var shot = 0, hit = 0, dry = 0, rel = 0, pick = 0, shake = 0, got = 0, claimN = 0, claimMs = 0.0
+    var shot = 0, hit = 0, spare = 0, dry = 0, rel = 0, pick = 0, shake = 0, got = 0, claimN = 0, claimMs = 0.0
 
     /// Never trust numbers from another phone.
     func clean() -> Player {
@@ -15,21 +15,27 @@ struct Player: Codable, Equatable {
         func four(_ a: [Int]) -> [Int] { (0..<4).map { $0 < a.count ? max(0, n(a[$0])) : 0 } }
         p.name = Player.tidy(name); p.rd = n(rd); p.life = min(100, max(0, life)); p.again = n(again)
         p.dmg = four(dmg); p.kod = four(kod); p.near = four(near)
-        p.shot = n(shot); p.hit = n(hit); p.dry = n(dry); p.rel = n(rel); p.pick = n(pick); p.shake = n(shake); p.got = n(got); p.claimN = n(claimN)
+        p.shot = n(shot); p.hit = n(hit); p.spare = n(spare); p.dry = n(dry); p.rel = n(rel); p.pick = n(pick); p.shake = n(shake); p.got = n(got); p.claimN = n(claimN)
         return p
     }
+    /// Shots that hit nobody. A shot at the life circle is neither a hit nor a miss.
+    var miss: Int { max(0, shot - hit - spare) }
     static func tidy(_ s: String) -> String { String(s.filter { $0.isLetter || $0.isNumber || " ._-".contains($0) }.prefix(10)).trimmingCharacters(in: .whitespaces) }
 }
-struct Rules: Codable, Equatable { var arrow = true, prot = true, heart = true, titles = true, range = false }
+struct Rules: Codable, Equatable { var arrow = true, prot = true, heart = true, titles = true, range = false, minutes = 0 }          // minutes 0: first to 3 knockouts
 /// What the host decides for everyone.
 struct Table: Codable, Equatable {
     enum Phase: Int, Codable { case lobby, count, play, end }
     var ph = Phase.lobby, rd = 0, at = 0.0, win = -1, rules = Rules(), pickN = 0, pickWho = -1, ko = [0, 0, 0, 0], note = "", seats = [true, false, false, false]
+    /// When firing stops, on the host's clock. 0: not known yet.
+    var stop = 0.0
+    /// The final numbers, written once by the host, so that every phone shows the same: [knockouts, hits, misses] for each player who took part.
+    var stats: [[Int]] = [], titles: [String] = []
 }
 /// One change of a flash: number, moment on the host's clock, light on.
 struct Change: Codable { var k: Int, t: Double, on: Bool }
 private struct Message: Codable {
-    var v = 1, k = "", id: String? = nil, slot: Int? = nil, t: Double? = nil, h: Double? = nil
+    var v = 2, k = "", id: String? = nil, slot: Int? = nil, t: Double? = nil, h: Double? = nil
     var player: Player? = nil, table: Table? = nil, changes: [Change]? = nil, delay: [Double]? = nil
 }
 
@@ -109,7 +115,7 @@ final class Link {
     private func hear(_ c: NWConnection) {
         c.receiveMessage { [weak self, weak c] data, _, _, error in
             guard let self, let c, !self.closed else { return }
-            if let data, data.count < 6000, let m = try? JSONDecoder().decode(Message.self, from: data), m.v == 1 { self.got(m, c) }
+            if let data, data.count < 6000, let m = try? JSONDecoder().decode(Message.self, from: data), m.v == 2 { self.got(m, c) }
             if error == nil { self.hear(c) }
         }
     }
@@ -158,7 +164,7 @@ final class Link {
             let best = pings.min { $0.rtt < $1.rtt }!.off
             lock.lock(); off = best; lock.unlock()
         case "w":
-            guard let t = m.table, let s = m.slot, (1...3).contains(s), t.ko.count == 4, t.seats.count == 4, t.at.isFinite else { return }
+            guard let t = m.table, let s = m.slot, (1...3).contains(s), t.ko.count == 4, t.seats.count == 4, t.at.isFinite, t.stop.isFinite, t.stats.allSatisfy({ $0.isEmpty || $0.count == 3 }) else { return }
             slot = s; table = t
             let first = !joined; joined = true
             DispatchQueue.main.async { if first { self.onJoined?() }; self.onTable?(t) }
@@ -216,7 +222,7 @@ final class Link {
         } else {
             if beat % 4 == 0 { ping() }
             let quiet = clockMs() - heard
-            if quiet > 12000 { end(joined ? "Lost the connection to the host." : "Couldn't reach that phone. Keep both phones close, with Wi-Fi and Bluetooth on."); heard = clockMs() } else if quiet > 1800, clockMs() - dialled > 2500 { dial() }
+            if quiet > 12000 { end(joined ? "Lost the connection to the host." : "Couldn't reach that phone. Keep both phones close, with Wi-Fi and Bluetooth on, and the same build of Wink Duel on both."); heard = clockMs() } else if quiet > 1800, clockMs() - dialled > 2500 { dial() }
         }
     }
     func close() {

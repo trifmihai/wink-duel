@@ -11,24 +11,27 @@ if [ "$APP" = boot ]; then      # called first, so the phone starts while the ap
   echo "$A $B" > "$OUT/phones"; say "$RT, starting the first phone"; xcrun simctl boot "$A"; say "asked it to start"; exit 0
 fi
 ready(){ on "$1" "$2"; sim 90 install "$1" "$APP"; sim 20 privacy "$1" grant camera $ID 2>/dev/null; sim 20 privacy "$1" grant motion $ID 2>/dev/null; }
-play(){      # play <folder> <seconds> <phone:role>...: runs the app on each phone, takes the pictures it asks for, and waits for the end
-  O="$OUT/$1"; mkdir -p "$O"; T=$(mktemp -d /tmp/wink.XXXX); chmod 777 "$T"; SECS=$2; shift 2; seen=""; extra=""; [ $# = 1 ] && extra="-partner 1"
-  for x in "$@"; do sim 60 terminate "${x%:*}" $ID 2>/dev/null; sim 120 launch "${x%:*}" $ID -rehearse "${x#*:}" -folder "$T" $extra; done
+play(){      # play <folder> <seconds> <minutes, 0: first to 3> <phone:role>...: runs the app on each phone, takes the pictures it asks for, and waits for the end
+  O="$OUT/$1"; mkdir -p "$O"; T=$(mktemp -d /tmp/wink.XXXX); chmod 777 "$T"; SECS=$2; MIN=$3; shift 3; seen=""; extra=""; [ $# = 1 ] && extra="-partner 1"
+  for x in "$@"; do sim 60 terminate "${x%:*}" $ID 2>/dev/null; sim 120 launch "${x%:*}" $ID -rehearse "${x#*:}" -folder "$T" -minutes $MIN $extra; done
   sleep 6; sim 20 io "${1%:*}" screenshot "$O/a-home.png" >/dev/null 2>&1; touch "$T/go"; say "$O: go"
   END=$(( $(date +%s) + SECS )); while [ $(date +%s) -lt $END ]; do
     for x in "$@"; do w=${x#*:}; while read -r line; do k="$w $line"; case "$seen" in *"|$k|"*) continue;; esac; seen="$seen|$k|"
       case "$line" in SHOT*) sim 20 io "${x%:*}" screenshot "$O/$w-${line#SHOT }.png" >/dev/null 2>&1;; esac; say "$w: $line"; done < <(cat "$T/notes-$w" 2>/dev/null); done
     [ "$(cat "$T"/notes-* 2>/dev/null | grep -c '^DONE')" = $# ] && break; sleep 0.3; done
   sim 20 io "${1%:*}" screenshot "$O/a-last.png" >/dev/null 2>&1; cp "$T"/log-* "$O"/ 2>/dev/null
+  # Both players must end with the same numbers: knockouts/hits/misses.
+  say "final numbers, knockouts/hits/misses: $(cat "$T"/notes-* | grep '^NUMBERS' | tr '\n' ' ')"
+  [ "$(cat "$T"/notes-* | grep -c '^NUMBERS')" = 2 ] && [ "$(cat "$T"/notes-* | grep '^NUMBERS' | sort -u | wc -l | tr -d ' ')" = 1 ] || { say "FAIL the numbers differ"; return 1; }
   ! cat "$T"/notes-* | grep -q FAIL && [ "$(cat "$T"/notes-* | grep -c '^DONE')" = $# ]
 }
 read -r A B < "$OUT/phones"
 if [ "$3" = one ]; then
   say "app is ready, waiting for the first phone"; ready "$A" a
-  play one 240 "$A:a" && say "one phone with a simulated opponent: PASSED" || { say "one phone with a simulated opponent: FAILED"; exit 1; }
+  play one 300 2 "$A:a" && say "one phone, a 2-minute match with a simulated opponent: PASSED" || { say "one phone with a simulated opponent: FAILED"; exit 1; }
 else
   say "starting the second phone"; sim 120 boot "$B"; ready "$B" b
-  play small 300 "$B:a"; R=$?; say "small phone with a simulated opponent: $([ $R = 0 ] && echo PASSED || echo FAILED)"
-  play two 300 "$A:a" "$B:b"; Q=$?; say "two phones: $([ $Q = 0 ] && echo PASSED || echo FAILED)"
+  play small 300 0 "$B:a"; R=$?; say "small phone with a simulated opponent: $([ $R = 0 ] && echo PASSED || echo FAILED)"
+  play two 330 2 "$A:a" "$B:b"; Q=$?; say "two phones: $([ $Q = 0 ] && echo PASSED || echo FAILED)"
   exit $(( R + Q ))
 fi

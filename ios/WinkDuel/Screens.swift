@@ -58,6 +58,7 @@ struct Home: View {
     @ObservedObject var game: Game
     @ObservedObject var finder: Finder
     @State private var tab = 0
+    @State private var share: URL?
     @FocusState private var typing: Bool
     var body: some View {
         ZStack {
@@ -70,7 +71,7 @@ struct Home: View {
                 if !game.message.isEmpty { Text(game.message).lineSpacing(5).padding(.leading, 12).padding(.vertical, 3).frame(maxWidth: .infinity, alignment: .leading).background(LinearGradient(colors: [.black.opacity(0.75), .clear], startPoint: .leading, endPoint: .trailing)).overlay(alignment: .leading) { Rectangle().fill(Color.hot).frame(width: 3) } }
                 if game.screen == .seek { seek } else { menu }
             }.padding(.horizontal, 24).padding(.bottom, 14).frame(maxWidth: 540)
-        }.onTapGesture { typing = false }
+        }.onTapGesture { typing = false }.sheet(item: $share) { u in ShareSheet(url: u) }
     }
     private var seek: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -99,6 +100,7 @@ struct Home: View {
             Key(icon: "plus", text: "Start a duel", main: true) { typing = false; game.start(host: true) }
             Key(icon: "arrow.right", text: "Join a duel") { typing = false; game.message = ""; game.screen = .seek; finder.start() }
             Key(icon: "scope", text: "Practise alone") { typing = false; game.start() }
+            if let u = game.saved { Key(icon: "square.and.arrow.up", text: "Share the last match log") { share = u } }
             Text("This game uses flashing lights. If they can affect you, read Safety first.").font(.mono(12)).foregroundStyle(Color.white.opacity(0.85)).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
         }.disabled(game.busy)
     }
@@ -110,8 +112,8 @@ struct Home: View {
     private var options: some View {
         VStack(alignment: .leading, spacing: 0) {
             option("Arrow to reload and life", $game.rules.arrow); option("2 seconds safe after reviving", $game.rules.prot); option("Heartbeat and heavy breathing", $game.rules.heart); option("Silly titles at the end", $game.rules.titles); option("Accuracy test, no damage", $game.rules.range)
-            option("Brighter flash, for sunlight", $game.bright)
-            Text("Whoever starts the duel sets these for everyone, except the flash.").font(.mono(11.5)).foregroundStyle(Color.dim).lineSpacing(4).padding(.top, 8)
+            option("Brighter flash, for sunlight", $game.bright); option("Voice when you die", $game.voice)
+            Text("Whoever starts the duel sets these for everyone, except the last two.").font(.mono(11.5)).foregroundStyle(Color.dim).lineSpacing(4).padding(.top, 8)
         }
     }
     private var safety: some View {
@@ -152,18 +154,34 @@ struct Play: View {
                 Text("Waiting for your friend").font(.mono(22, "Bold"))
                 Text("On the other iPhone: open Wink Duel and tap Join a duel. Your name shows up there. Keep Wi-Fi and Bluetooth on. You don’t need internet.").lineSpacing(5)
             } else { Text(crew + (host ? game.others.count < 3 ? " Room for \(3 - game.others.count) more." : "" : " Waiting for the host to start.")).lineSpacing(5) }
+            length
             if host { Key(icon: "play.fill", text: "Start", main: true) { game.begin() }.disabled(game.others.isEmpty) }
         }, full: false)
+    }
+    /// First to 3 knockouts, or 2 minutes. The host picks, everyone sees it.
+    private var length: some View {
+        HStack(spacing: 0) {
+            ForEach([(0, "First to \(Game.kos)"), (2, "2 minutes")], id: \.0) { m, t in
+                let on = (host ? game.rules.minutes : game.table.rules.minutes) == m
+                Button { game.length(m) } label: { Text(t.uppercased()).font(.mono(13, "SemiBold")).foregroundStyle(on ? Color.black : .ink).frame(maxWidth: .infinity, minHeight: 44).background(on ? Color.ink : .clear).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).disabled(!host).accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }.overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.edge)).clipShape(RoundedRectangle(cornerRadius: 3)).accessibilityLabel("Match length")
+    }
+    private func numbers(_ a: String, _ b: String, _ c: String, _ font: Font, _ colour: Color) -> some View {
+        HStack(spacing: 0) { ForEach(Array([a, b, c].enumerated()), id: \.0) { _, t in Text(t).font(font).foregroundStyle(colour).frame(width: 58, alignment: .trailing) } }
     }
     private var result: some View {
         panel(Group {
             Bar(text: "Result")
             Text(game.winner.uppercased()).font(.mono(38, "Bold")).tracking(-1).leaning().padding(.leading, 7).lineLimit(1).minimumScaleFactor(0.5)
+            HStack { Spacer(); numbers("KILLS", "HITS", "MISSES", .mono(10.5, "SemiBold"), .dim) }.padding(.horizontal, 12)
             ForEach(Array(game.rows.enumerated()), id: \.1.id) { i, r in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .top) { Text(r.title.isEmpty ? r.name : "\(r.name), \(r.title)").font(.mono(14, "SemiBold")).lineSpacing(3); Spacer(); Text("\(r.ko)").font(.mono(14, "SemiBold")) }
-                    Text("\(r.ko) \(r.ko == 1 ? "knockout" : "knockouts"), \(r.hit) of \(r.shot) shots landed").font(.mono(11.5)).foregroundStyle(Color.dim)
-                }.padding(.horizontal, 12).padding(.vertical, 10).background(Color(red: 0.04, green: 0.04, blue: 0.047)).overlay(Rectangle().strokeBorder(i == 0 ? Color.ink : .edge, lineWidth: i == 0 ? 2 : 1))
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) { Text(r.name).font(.mono(15, "SemiBold")).lineLimit(1).minimumScaleFactor(0.7); if !r.title.isEmpty { Text(r.title).font(.mono(11)).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true) } }
+                    Spacer(minLength: 6)
+                    numbers("\(r.ko)", "\(r.hit)", "\(r.miss)", .mono(18, "Bold"), .ink)
+                }.accessibilityElement(children: .ignore).accessibilityLabel("\(r.name): \(r.ko) kills, \(r.hit) hits, \(r.miss) misses").padding(.horizontal, 12).padding(.vertical, 10).background(Color(red: 0.04, green: 0.04, blue: 0.047)).overlay(Rectangle().strokeBorder(i == 0 ? Color.ink : .edge, lineWidth: i == 0 ? 2 : 1))
             }
             if let s = game.speed { Text(s).font(.mono(11.5)).foregroundStyle(Color.dim) }
             Key(icon: "arrow.clockwise", text: game.waiting ? "Waiting for the others…" : "Play again", main: true) { game.again() }.disabled(game.waiting)
@@ -189,23 +207,35 @@ struct Hud: View {
             VStack(alignment: .leading, spacing: 10) {
                 TimelineView(.periodic(from: .now, by: 1)) { t in Text("\(Self.stamp.string(from: t.date))\nBODY \(game.slot + 1)  \(game.name)").font(.mono(10.5)).lineSpacing(3).opacity(0.85) }.accessibilityHidden(true)
                 if on, !game.practice, !game.table.rules.range { score }
+                if game.left >= 0 { Text(String(format: "%d:%02d", game.left / 60, game.left % 60)).font(.mono(24, "Bold")).foregroundStyle(game.left <= 10 && !out ? Color.hot : .ink).accessibilityLabel("\(game.left) seconds left") }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(.top, 12)
             if on, !out {
                 HStack(alignment: .bottom) { life; Spacer(); ammo }.frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 16)
                 if let t = game.tag { Text(t.text).font(.mono(11.5)).padding(.horizontal, 8).padding(.vertical, 4).background(t.good ? Color(red: 0.06, green: 0.29, blue: 0.14).opacity(0.8) : Color(red: 0.35, green: 0.06, blue: 0.07).opacity(0.8)).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(t.good ? Color.life.opacity(0.6) : Color.hot.opacity(0.6))).id(t.id).transition(.opacity).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.bottom, 74) }
             }
             if on { Text(game.say).font(.mono(13.5, "SemiBold")).multilineTextAlignment(.center).lineSpacing(5).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.horizontal, 6).padding(.bottom, 112) }
-            if !game.big.isEmpty, on { Text(game.big).font(.mono(120, "Bold")).leaning() }
+            if out { revive } else if !game.big.isEmpty, on { Text(game.big).font(.mono(120, "Bold")).leaning() }
         }
         .padding(.horizontal, 24).shadow(color: out ? .clear : .black, radius: 2).shadow(color: out ? .clear : .black.opacity(0.6), radius: 4)
         .animation(.easeOut(duration: 0.15), value: game.tag)
+    }
+    /// Out: the ring fills as you shake. Full means you can't get up any faster.
+    private var revive: some View {
+        VStack(spacing: 22) {
+            ZStack {
+                Circle().stroke(.black.opacity(0.28), lineWidth: 16)
+                Circle().trim(from: 0, to: game.shaken).stroke(Color.white, style: StrokeStyle(lineWidth: 16, lineCap: .round)).rotationEffect(.degrees(-90)).animation(.easeOut(duration: 0.15), value: game.shaken)
+                Text(game.big).font(.mono(96, "Bold")).leaning()
+            }.frame(width: 236, height: 236)
+            Text(game.shaken < 1 ? "SHAKE" : "FASTEST").font(.mono(20, "Bold")).tracking(3)
+        }.accessibilityElement(children: .ignore).accessibilityLabel("You are out. Up in \(game.big) seconds. Shaken \(Int(game.shaken * 100)) percent.")
     }
     private var score: some View {
         HStack(alignment: .top, spacing: 18) {
             ForEach([game.slot] + game.seats.filter { $0 != game.slot }, id: \.self) { s in
                 VStack(alignment: .leading, spacing: 4) {
                     Text((s == game.slot ? "You" : game.nameOf(s)).uppercased()).font(.mono(11.5, "SemiBold"))
-                    HStack(spacing: 4) { ForEach(0..<Game.kos, id: \.self) { i in Rectangle().strokeBorder(i < game.table.ko[s] ? (out ? Color.ink : .hot) : .ink, lineWidth: 1.5).background(i < game.table.ko[s] ? (out ? Color.ink : .hot) : .clear).frame(width: 8, height: 8) } }
+                    if game.table.rules.minutes > 0 { Text("\(game.table.ko[s])").font(.mono(17, "Bold")) } else { HStack(spacing: 4) { ForEach(0..<Game.kos, id: \.self) { i in Rectangle().strokeBorder(i < game.table.ko[s] ? (out ? Color.ink : .hot) : .ink, lineWidth: 1.5).background(i < game.table.ko[s] ? (out ? Color.ink : .hot) : .clear).frame(width: 8, height: 8) } } }
                 }.accessibilityElement(children: .ignore).accessibilityLabel("\(s == game.slot ? "You" : game.nameOf(s)), \(game.table.ko[s]) knockouts")
             }
         }

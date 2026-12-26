@@ -64,7 +64,7 @@ static void run(const Case *c, double secs, Score *S) {
     double now = t + rnd(18, 32);       // the picture is handled this much later
     if (c->down && !wiped && now > downA + 40) { wiped = 1; bc_gone(b, 1); }
     for (int p = 1; p < n; p++) for (int k = 0; k < K; k++) if (!told[p][k] && arrive[p][k] <= now) { told[p][k] = 1; bc_edge(b, p, k, cmd[p][k] + c->clock, k & 1); }
-    BCLight L[BC_LIGHTS]; int q = bc_find(px, W, H, W, L); bc_frame(b, t, L, q, W, H, F);
+    BCLight L[BC_LIGHTS]; int q = bc_find(px, W, H, W, L); q = bc_check(b, t, L, q, W, H, F); bc_frame(b, t, L, q, W, H, F);
     BCTarget T[2 * BC_LIGHTS]; int z = bc_targets(b, t, T); int has[4] = {0}; S->frames++;
     for (int i = 0; i < z; i++) if (T[i].who >= 0) { int p = T[i].who; double off = ghost || p == 0 || p >= n ? 1e9 : hypot(T[i].x - tx[p], T[i].y - ty[p]); if (off < fmax(64, c->r * 1.3)      /* the ring's own size, as in the web game's test */) has[p] = 1; else if (T[i].state == 1 && ((n > 2 && !ghost && hypot(T[i].x - tx[3 - p], T[i].y - ty[3 - p]) < 64))) has[p] = 1;      // on an opponent, name not certain yet: the game shows no name and waits
       else if (!(hide && off < 160)) { S->wrong++; if (T[i].state == 2) S->wrongSure++; if (getenv("WHY")) printf("    %.0f ms: %s circle for %d, %.0f px away, lamp? %.0f,%.0f\n", t, T[i].state == 2 ? "PROVEN" : "early", p, off, T[i].x, T[i].y); } }

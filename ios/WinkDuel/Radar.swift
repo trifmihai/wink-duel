@@ -5,9 +5,9 @@ import Foundation
 /// Joins the camera, the motion sensors and the moments the other phones report, and answers one question: who is where in the picture?
 /// The recognising itself is in Core/beacon.c, which is tested on its own. Safe to use from any queue.
 final class Radar {
-    struct Light { var x: Double, y: Double, r: Double, who: Int, state: Int, born: Double, seen: Double }
+    struct Light { var x: Double, y: Double, r: Double, who: Int, state: Int, born: Double, seen: Double, mirrored = false }
     private let b = bc_new()!, lock = NSLock(), motion = CMMotionManager(), queue = OperationQueue()
-    private var own = BCOwn(), switched = 0.0, switchedOn = true, newest = 0.0, frames = 0, lights = 0
+    private var own = BCOwn(), switched = 0.0, switchedOn = true, newest = 0.0, frames = 0, lights = 0, me = -1, opened = 1.0, least = 1.0
     private var axes: (right: [Double], up: [Double], forward: [Double])?, before: (t: Double, forward: [Double])?, spin = [0.0, 0.0]
     private var log: [(Character, Double, [Double])] = []
     var onShake: (() -> Void)?
@@ -60,26 +60,41 @@ final class Radar {
     }
 
     // ---- pictures and flashes
-    func picture(_ p: CVPixelBuffer, _ t: Double, _ focal: Double) {
+    /// Returns how much light the camera should let in, from 1 down to 0.15: less when bright windows would hide a flash in front of them.
+    func picture(_ p: CVPixelBuffer, _ t: Double, _ focal: Double) -> Double {
         CVPixelBufferLockBaseAddress(p, .readOnly); defer { CVPixelBufferUnlockBaseAddress(p, .readOnly) }
-        guard let base = CVPixelBufferGetBaseAddressOfPlane(p, 0) else { return }
+        guard let base = CVPixelBufferGetBaseAddressOfPlane(p, 0) else { return 1 }
         let luma = base.assumingMemoryBound(to: UInt8.self), w = Int32(CVPixelBufferGetWidthOfPlane(p, 0)), h = Int32(CVPixelBufferGetHeightOfPlane(p, 0)), row = Int32(CVPixelBufferGetBytesPerRowOfPlane(p, 0))
         var found = [BCLight](repeating: BCLight(), count: Int(BC_LIGHTS))
-        let n = bc_find(luma, w, h, row, &found), bright = bc_brightness(luma, w, h, row)
-        locked {
+        var n = bc_find(luma, w, h, row, &found); let bright = bc_brightness(luma, w, h, row)
+        return locked {
+            n = bc_check(b, t, &found, n, w, h, Float(focal))
             bc_frame(b, t, found, n, w, h, Float(focal))
             if switched > 0 { bc_own(&own, t, bright, switched, switchedOn ? 1 : 0) }
             newest = t; frames += 1; lights = Int(n)
             note("F", t, [focal, bright] + found.prefix(Int(n)).flatMap { [Double($0.x), Double($0.y), Double($0.r), Double($0.big)] })
+            opened = bc_glare(b, luma, w, h, row); least = min(least, opened)
+            return opened
         }
     }
-    func reset(players: Int) { locked { bc_reset(b, Int32(players)); note("R", clockMs(), [Double(players)]) } }
+    /// 1 normal, less while the camera is darkened because of bright windows.
+    var opening: Double { locked { opened } }
+    var darkest: Double { locked { least } }
+    func reset(players: Int, me slot: Int) { locked { me = slot; least = 1; bc_reset(b, Int32(players)); bc_mine(b, Int32(slot)); note("R", clockMs(), [Double(players), Double(slot)]) } }
     func gone(_ who: Int) { locked { bc_gone(b, Int32(who)); note("G", clockMs(), [Double(who)]) } }
     /// Another phone's flash changed at `t` on this phone's clock.
     func changed(_ who: Int, _ k: Int, _ t: Double, _ on: Bool) { locked { bc_edge(b, Int32(who), k, t, on ? 1 : 0); note("E", clockMs(), [Double(who), Double(k), t, on ? 1 : 0]) } }
     func delay(_ who: Int, _ off: Double, _ on: Double) { locked { bc_prior(b, Int32(who), off, on); note("D", clockMs(), [Double(who), off, on]) } }
-    /// This phone's own flash changed.
-    func mine(_ t: Double, _ on: Bool) { locked { switched = t; switchedOn = on } }
+    /// This phone's own flash changed. The recogniser is told as well: its light in a mirror or a window is then never taken for an opponent.
+    func mine(_ k: Int, _ t: Double, _ on: Bool) {
+        let own = ownDelay
+        locked {
+            switched = t; switchedOn = on
+            guard me >= 0 else { return }
+            if let own { bc_prior(b, Int32(me), own.off, own.on); note("D", clockMs(), [Double(me), own.off, own.on]) }
+            bc_edge(b, Int32(me), k, t, on ? 1 : 0); note("E", clockMs(), [Double(me), Double(k), t, on ? 1 : 0])
+        }
+    }
     /// How long this phone's own flash takes before the room really changes, once that is known.
     var ownDelay: (off: Double, on: Double)? { locked { var a = 0.0, c = 0.0; return bc_ownlag(&own, &a, &c) != 0 ? (a, c) : nil } }
     var last: Double { locked { newest } }
@@ -89,7 +104,7 @@ final class Radar {
         locked {
             var out = [BCTarget](repeating: BCTarget(), count: 2 * Int(BC_LIGHTS))
             let n = Int(bc_targets(b, t, &out))
-            return out.prefix(n).map { Light(x: Double($0.x) - 360, y: Double($0.y) - 640, r: Double($0.r), who: Int($0.who), state: Int($0.state), born: $0.born, seen: $0.seen) }
+            return out.prefix(n).map { Light(x: Double($0.x) - 360, y: Double($0.y) - 640, r: Double($0.r), who: $0.twin > 0 ? Int($0.twin) - 1 : Int($0.who), state: Int($0.state), born: $0.born, seen: $0.seen, mirrored: $0.twin > 0) }
         }
     }
     func learned(_ who: Int) -> [Double] { locked { var a = 0.0, c = 0.0, n: Int32 = 0; bc_lag(b, Int32(who), &a, &c, &n); return [a, c, Double(n)] } }

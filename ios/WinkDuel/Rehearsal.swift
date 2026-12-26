@@ -9,7 +9,19 @@ enum Rehearsal {
     static func value(_ name: String) -> String? { let a = ProcessInfo.processInfo.arguments; return a.firstIndex(of: name).flatMap { $0 + 1 < a.count ? a[$0 + 1] : nil } }
     static let me = value("-rehearse") ?? "", isOn = !me.isEmpty, folder = value("-folder") ?? NSTemporaryDirectory()
     static func file(_ who: String) -> String { "\(folder)/flash-\(who)" }
-    static func flash(_ on: Bool) { if isOn { FileManager.default.createFile(atPath: file(me), contents: Data((on ? "1" : "0").utf8)) } }
+    static func flash(_ on: Bool) { if isOn { changes.append((clockMs(), on)); FileManager.default.createFile(atPath: file(me), contents: Data((on ? "1" : "0").utf8)) } }
+    private static var changes: [(t: Double, on: Bool)] = []
+    /// What this phone's flash really did: how often it lit up, and the most times it did so within any one second.
+    private static var pattern: String {
+        let ups = changes.filter { $0.on }.map { $0.t }, downs = changes.filter { !$0.on }.map { $0.t }
+        func most(_ a: [Double]) -> Int { a.map { t in a.filter { $0 >= t && $0 < t + 1000 }.count }.max() ?? 0 }
+        func middle(_ from: [Double], _ to: [Double]) -> Double { let d = from.compactMap { t in to.first { $0 > t }.map { $0 - t } }.sorted(); return d.isEmpty ? 0 : d[d.count / 2] }
+        return String(format: "%d flashes, lit %.0f ms, dark %.0f ms, most in one second: %d", ups.count, middle(ups, downs), middle(downs, ups), max(most(ups), most(downs)))
+    }
+    /// The screen stands still for a moment, so that a short animation can be pictured.
+    private static var heldUntil = 0.0
+    static var frozen: Bool { isOn && clockMs() < heldUntil }
+    static func hold(_ name: String, after: Double) { guard isOn else { return }; once("hold " + name) { DispatchQueue.main.asyncAfter(deadline: .now() + after) { heldUntil = clockMs() + 3500; note("SHOT " + name) } } }
     static func note(_ text: String) {
         let path = "\(folder)/notes-\(me)"
         if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
@@ -25,7 +37,8 @@ enum Rehearsal {
     static func begin(_ g: Game, _ finder: Finder) {
         guard isOn, !began else { return }
         began = true; flash(false); note("READY")
-        g.name = me == "a" ? "Alex" : "Sam"
+        g.name = me == "a" ? "Host" : "Guest"
+        g.rules.minutes = Int(value("-minutes") ?? "") ?? 0
         var searching = 0
         Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
             if g.screen != .game, !g.message.isEmpty { once("m" + g.message) { note("SAYS " + g.message) } }
@@ -37,6 +50,7 @@ enum Rehearsal {
                 if let d = finder.duels.first { once("in") { note("SHOT join"); note("CHECK found nearby: \(d.name)"); DispatchQueue.main.asyncAfter(deadline: .now() + 2) { g.start(join: d) } } } else if searching > 30 { once("in") { note("NOTE nearby search found nothing here, connecting directly"); g.start(here: true) } }
             }
             guard g.screen == .game else { return }
+            if g.me.dead > 0, g.table.ph == .play { g.radar.onShake?(); if g.shaken >= 0.5 { hold("revive", after: 0.2) } }
             if g.table.ph == .lobby, me == "a" {
                 once("lobby") { note("SHOT lobby"); if hasPartner { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { partner = Partner() } } }
                 if !g.others.isEmpty { once("begin") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { note("CHECK joined: \(g.nameOf(1))"); g.begin() } } }
@@ -50,6 +64,8 @@ enum Rehearsal {
             if g.table.ph == .end { once("end") {
                 note("SHOT result")
                 let ok = g.shots.filter { $0.result == "hit" }.count
+                note("NUMBERS " + g.table.stats.enumerated().map { "\($0.offset):" + $0.element.map(String.init).joined(separator: "/") }.joined(separator: " "))
+                note("FLASH " + pattern + ". camera at its darkest \(g.radar.darkest)")
                 note("CHECK \(g.winner). shots \(g.shots.count), landed \(ok). \(g.speed ?? "no circle"). frames \(g.radar.count.frames), sound: \(g.sound.problem.isEmpty ? "ok" : g.sound.problem)")
                 note(g.quick.isEmpty || ok == 0 ? "FAIL no hits" : "PASS")
                 if let u = g.log(), let s = try? String(contentsOf: u, encoding: .utf8) { try? s.write(toFile: "\(folder)/log-\(me).txt", atomically: true, encoding: .utf8) }
@@ -57,19 +73,20 @@ enum Rehearsal {
             } }
         }
     }
-    /// Fires at whatever is under the aim, about three times a second. The host is a slower shot, so both get to feel everything.
+    /// Fires whenever a circle shows, about once a second, on it or beside it, so there are hits and misses. The host is a slower shot, so both get to feel everything.
     static func step(_ g: Game) {
-        guard isOn, g.fighting, playFrom > 0, clockMs() > playFrom, clockMs() - lastTap > (me == "a" ? 900 : 700), let c = g.circles.first, c.d < c.r else { return }
+        guard isOn, g.fighting, playFrom > 0, clockMs() > playFrom, clockMs() - lastTap > (me == "a" ? 900 : 700), !frozen, !g.circles.isEmpty else { return }
         lastTap = clockMs(); g.tap(radius: g.aimRadius(UIScreen.main.bounds.width, UIScreen.main.bounds.height))
+        if let r = g.shots.last?.result { if r == "hit" { hold("hit", after: 0.16) } else if r == "miss" { hold("miss", after: 0.08) } }
     }
 }
 
 /// A second player without a screen: joins, flashes at its own moments, fires every 1.6 seconds, goes down and gets up.
 final class Partner {
     private let link = Link(host: false)
-    private var p = Player(), table = Table(), host = Player(), taken = 0, k = 0, flashing = false, firedAt = 0.0, timer: Timer?
+    private var p = Player(), table = Table(), host = Player(), taken = 0, k = 0, flashing = false, told = false, firedAt = 0.0, timer: Timer?
     init() {
-        p.name = "Sam"
+        p.name = "Guest"
         link.onTable = { [weak self] t in self?.on(t) }
         link.onPlayer = { [weak self] s, h in if s == 0 { self?.felt(h) } }
         link.onEnd = { Rehearsal.note("PARTNER " + $0) }
@@ -78,8 +95,9 @@ final class Partner {
     }
     private func on(_ t: Table) {
         table = t
-        if t.ph == .count || t.ph == .play, p.rd != t.rd { p = Player(); p.name = "Sam"; p.rd = t.rd; taken = 0; light(true); link.tell(p) }
+        if t.ph == .count || t.ph == .play, p.rd != t.rd { p = Player(); p.name = "Guest"; p.rd = t.rd; taken = 0; light(true); link.tell(p) }
         if t.ph == .end || t.ph == .lobby, flashing { light(false) }
+        if t.ph == .end, !told { told = true; Rehearsal.note("NUMBERS " + t.stats.enumerated().map { "\($0.offset):" + $0.element.map(String.init).joined(separator: "/") }.joined(separator: " ")); Rehearsal.note(t.stats[link.slot] == [t.ko[link.slot], p.hit, p.miss] ? "PARTNER counted the same itself" : "FAIL partner counted \(p.hit) hits and \(p.miss) misses itself") }
     }
     private func light(_ on: Bool) {
         flashing = on; Rehearsal.partnerLit = on; if !on { link.clearChanges() }
@@ -102,7 +120,7 @@ final class Partner {
         if flashing, now >= bc_due(Int32(link.slot), 0, k) { let on = k % 2 == 1; Rehearsal.partnerLit = on; link.changed(k, clockMs(), on, nil); k += 1 }
         guard table.ph == .play else { return }
         if p.dead > 0, now > p.dead { p.dead = 0; p.life = 100; p.prot = now + Game.safe; light(true); link.tell(p) }
-        if Rehearsal.playFrom > 0, clockMs() > Rehearsal.playFrom, p.dead == 0, host.dead == 0, now > host.prot, now - firedAt > 1600 { firedAt = now; p.shot += 1; p.hit += 1; p.dmg[0] += 1; link.tell(p) }
+        if Rehearsal.playFrom > 0, clockMs() > Rehearsal.playFrom, p.dead == 0, host.dead == 0, now > host.prot, now - firedAt > 1600, table.stop == 0 || now < table.stop { firedAt = now; p.shot += 1; if p.shot % 4 != 0 { p.hit += 1; p.dmg[0] += 1 } else { p.near[0] += 1 }; link.tell(p) }
     }
 }
 
@@ -135,7 +153,7 @@ final class PretendCamera {
         let row = CVPixelBufferGetBytesPerRowOfPlane(p, 0), y = CVPixelBufferGetBaseAddressOfPlane(p, 0)!.assumingMemoryBound(to: UInt8.self), w = Camera.width, h = Camera.height
         room.withUnsafeBufferPointer { r in for j in 0..<h { memcpy(y + j * row, r.baseAddress! + j * w, w) } }
         if on {
-            let cx = 360 + Int(sin(now / 500) * 30), cy = 640
+            let cx = 360 + Int(sin(now / 700) * 95), cy = 640
             for j in -40...40 { for i in -40...40 { let d = Double(i * i + j * j).squareRoot(); if d < 40 { let v = d < 16 ? 255 : UInt8(255 * (1 - (d - 16) / 24)); let q = (cy + j) * row + cx + i; if y[q] < v { y[q] = v } } } }
         }
         memset(CVPixelBufferGetBaseAddressOfPlane(p, 1)!, 128, CVPixelBufferGetBytesPerRowOfPlane(p, 1) * h / 2)

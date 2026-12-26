@@ -8,13 +8,13 @@
 static int cmp(const void *a, const void *b) { double x = *(double *)a - *(double *)b; return x < 0 ? -1 : x > 0; }
 int main(int argc, char **argv) {
   FILE *f = argc > 1 ? fopen(argv[1], "r") : 0; if (!f) { puts("usage: replay wink-duel-log.txt"); return 2; }
-  static char line[16384]; Beacon *b = bc_new(); long frames = 0, with = 0, proven = 0; double from[BC_PLAYERS] = {0}, first[4096], known[64]; int n = 0, k = 0;
+  static char line[16384]; Beacon *b = bc_new(); long frames = 0, with = 0, proven = 0; int me = -1; double from[BC_PLAYERS] = {0}, first[4096], known[64]; int n = 0, k = 0;
   while (fgets(line, sizeof line, f)) {
     if (!strchr("PFREGD", line[0]) || line[1] != ' ') { printf("%.600s\n", line); continue; }          // the summary
-    double v[80]; int c = 0; char *p = line + 1, *e; while (c < 80) { double x = strtod(p, &e); if (e == p) break; v[c++] = x; p = e; }
+    double v[8 + 4 * BC_LIGHTS]; int c = 0; char *p = line + 1, *e; while (c < 3 + 4 * BC_LIGHTS) { double x = strtod(p, &e); if (e == p) break; v[c++] = x; p = e; }
     int who = c > 1 ? (int)v[1] : 0; if (strchr("EGD", line[0]) && (who < 0 || who >= BC_PLAYERS)) continue;
     if (line[0] == 'P' && c >= 10) bc_pose(b, v[0], v + 1);
-    else if (line[0] == 'R') { bc_reset(b, who); memset(from, 0, sizeof from); }
+    else if (line[0] == 'R') { bc_reset(b, who); if (c > 2) bc_mine(b, me = (int)v[2]); memset(from, 0, sizeof from); }
     else if (line[0] == 'G') { bc_gone(b, who); from[who] = 0; }
     else if (line[0] == 'D' && c >= 4) bc_prior(b, who, v[2], v[3]);
     else if (line[0] == 'E' && c >= 5) { bc_edge(b, who, (long)v[2], v[3], (int)v[4]); if (!from[who]) from[who] = v[3]; }

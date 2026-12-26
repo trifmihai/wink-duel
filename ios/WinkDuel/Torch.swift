@@ -8,9 +8,11 @@ final class Torch {
     var onChange: ((Int, Double, Bool) -> Void)?
     /// This phone's clock + offset() = the host's clock.
     var offset: () -> Double = { 0 }
+    /// How long this phone's flash takes to really go dark and to really light up, once that is known. It is switched that much earlier.
+    var lag: () -> (off: Double, on: Double)? = { nil }
     private let queue = DispatchQueue(label: "torch", qos: .userInteractive)
     private var timer: DispatchSourceTimer?
-    private var level: Float = 0.35, lit = false, darkAt: [Double] = [], slot = 0, start = 0.0, next = 0, turn = 0
+    private var level = Float(BC_LEVEL), lit = false, darkAt: [Double] = [], slot = 0, start = 0.0, next = 0, turn = 0
     private(set) var took: [Double] = []                    // how long the last switches took, for the log
 
     func setLevel(_ v: Float) { queue.async { self.level = v } }
@@ -34,9 +36,10 @@ final class Torch {
         queue.async { self.turn += 1; self.timer?.cancel(); self.timer = nil; if self.lit { _ = self.apply(false); self.lit = false; self.darkAt.append(CACurrentMediaTime()) } }
     }
 
+    private func when(_ k: Int) -> Double { let l = lag(); return bc_due(Int32(slot), start, k) - offset() - max(0, min(80, (k % 2 == 1 ? l?.on : l?.off) ?? 0)) }
     private func wait() {
         timer?.cancel()
-        let mine = turn, due = bc_due(Int32(slot), start, next) - offset()
+        let mine = turn, due = when(next)
         let t = DispatchSource.makeTimerSource(flags: .strict, queue: queue)
         t.schedule(deadline: .now() + max(0, (due - clockMs()) / 1000), leeway: .nanoseconds(0))
         t.setEventHandler { [weak self] in if let self, self.turn == mine { self.change(due) } }
@@ -55,7 +58,7 @@ final class Torch {
         }
         next += 1
         // After a hold-up, skip whole flashes rather than rushing them. The light always comes back.
-        if next % 2 == 0 { while bc_due(Int32(slot), start, next) - offset() < clockMs() - 40 { next += 2 } }
+        if next % 2 == 0 { while when(next) < clockMs() - 40 { next += 2 } }
         wait()
     }
     private func apply(_ on: Bool) -> Bool {

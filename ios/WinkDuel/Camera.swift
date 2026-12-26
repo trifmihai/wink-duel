@@ -7,6 +7,8 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     static let width = 720, height = 1280
     /// On the camera's own queue: the picture, when it was taken (ms on this phone's clock), and the focal length in pixels.
     var onPicture: ((CVPixelBuffer, Double, Double) -> Void)?
+    private var bias: Float = Camera.normal, biasAt = 0.0
+    private static let normal: Float = -0.7                    // a little darker than normal, so that lights stand out from white walls
     private(set) var device: AVCaptureDevice?
     private let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "camera", qos: .userInteractive)
@@ -62,8 +64,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         let rate = CMTime(value: 1, timescale: CMTimeScale(min(60, top(format))))
         device.activeVideoMinFrameDuration = rate
         device.activeVideoMaxFrameDuration = rate
-        // A little darker than normal, so that lights stand out from white walls.
-        device.setExposureTargetBias(max(device.minExposureTargetBias, -0.7))
+        device.setExposureTargetBias(max(device.minExposureTargetBias, Self.normal)); bias = Self.normal
         if device.isExposureModeSupported(.continuousAutoExposure) { device.exposureMode = .continuousAutoExposure }
         if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
         if device.isSmoothAutoFocusSupported { device.isSmoothAutoFocusEnabled = true }
@@ -76,6 +77,16 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         self.device = device
         ready = true
         return true
+    }
+    /// Sunglasses for the camera: 1 normal, 0.5 half the light. In front of a burnt-out window a flash can't be seen at all.
+    func open(_ x: Double) {
+        let want = Self.normal + Float(log2(max(0.1, min(1, x)))), now = clockMs()
+        control.async {
+            guard abs(want - self.bias) > 0.2, now - self.biasAt > 60, let device = self.device, (try? device.lockForConfiguration()) != nil else { return }
+            self.bias = want; self.biasAt = now
+            device.setExposureTargetBias(min(device.maxExposureTargetBias, max(device.minExposureTargetBias, want)))
+            device.unlockForConfiguration()
+        }
     }
     private func top(_ format: AVCaptureDevice.Format) -> Double { format.videoSupportedFrameRateRanges.map(\.maxFrameRate).max() ?? 30 }
 
