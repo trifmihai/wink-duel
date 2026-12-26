@@ -19,20 +19,20 @@ jobs:
         run: |
           cd ios/tests && cc -O3 -o /tmp/beacon beacon.c ../WinkDuel/Core/beacon.c -lm
           for i in 0 1 2; do RUNS=4 /tmp/beacon $i/3 > /tmp/part$i & done; wait; cat /tmp/part*
-  # Free Macs are sometimes scarce, so two kinds are asked at once. One success is enough.
+  # Free Macs are sometimes scarce, so three kinds are asked at once. One success is enough.
   build:
     strategy:
       fail-fast: false
       matrix:
-        mac: [macos-26, macos-15]
+        mac: [macos-26-intel, macos-26, macos-15]
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Prepare
         run: |
-          brew install xcodegen >/dev/null
-          cd ios && node sounds.js build/sounds && xcodegen
+          curl -sSfL -o $RUNNER_TEMP/x.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip && unzip -q $RUNNER_TEMP/x.zip -d $RUNNER_TEMP
+          cd ios && node sounds.js build/sounds && $RUNNER_TEMP/xcodegen/bin/xcodegen
       - name: Build for iPhone
         run: |
           cd ios && set -o pipefail
