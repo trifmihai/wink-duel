@@ -24,4 +24,13 @@ for(const n of names){
   for(let i=0;i<a.length;i++)b.writeInt16LE(Math.max(-32767,Math.min(32767,a[i]*k*32767|0)),44+i*2);
   fs.writeFileSync(path.join(out,n+'.wav'),b);
 }
-console.log(names.length+' sounds');
+// What there is to pick from in the Sounds menu: every sound also deeper and higher. The first is the normal one.
+const PICK=['shot','far','reload','empty','casing','whiz','hit','knockout','hurt','down','revive','hard','flashbang','ringing','crack','heart','pickup'],options={pain:[],death:[],theirs:[]};
+for(const k in options)options[k].push({id:'none',name:'None',files:[]});
+for(const n of PICK){options[n]=[{id:'own',name:'Normal',files:[n]}];
+  const w=fs.readFileSync(path.join(out,n+'.wav')),m=(w.length-44)/2;
+  for(const [id,name,r] of [['low','Deeper',.8],['high','Higher',1.25]]){const c=Math.floor(m/r),b=Buffer.alloc(44+c*2);w.copy(b,0,0,44);b.writeUInt32LE(36+c*2,4);b.writeUInt32LE(c*2,40);
+    for(let i=0;i<c;i++){const x=i*r,j=Math.min(m-1,x|0),f=x-j;b.writeInt16LE(Math.round(w.readInt16LE(44+j*2)*(1-f)+w.readInt16LE(44+Math.min(m-1,j+1)*2)*f),44+i*2)}
+    fs.writeFileSync(path.join(out,n+'-'+id+'.wav'),b);options[n].push({id,name,files:[n+'-'+id]})}}
+fs.writeFileSync(path.join(out,'options.json'),JSON.stringify(options));
+console.log(names.length+' sounds, '+PICK.length*2+' variations');

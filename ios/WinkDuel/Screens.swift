@@ -60,6 +60,7 @@ struct Home: View {
     @State private var tab = 0
     @State private var share: URL?
     @State private var lab = false
+    @State private var sounds = false
     @FocusState private var typing: Bool
     var body: some View {
         ZStack {
@@ -72,9 +73,9 @@ struct Home: View {
                 if !game.message.isEmpty { Text(game.message).lineSpacing(5).padding(.leading, 12).padding(.vertical, 3).frame(maxWidth: .infinity, alignment: .leading).background(LinearGradient(colors: [.black.opacity(0.75), .clear], startPoint: .leading, endPoint: .trailing)).overlay(alignment: .leading) { Rectangle().fill(Color.hot).frame(width: 3) } }
                 if game.screen == .seek { seek } else { menu }
             }.padding(.horizontal, 24).padding(.bottom, 14).frame(maxWidth: 540)
-        }.onTapGesture { typing = false }.sheet(item: $share) { u in ShareSheet(url: u) }.fullScreenCover(isPresented: $lab) { LabView(game: game) { lab = false } }
+        }.onTapGesture { typing = false }.sheet(item: $share) { u in ShareSheet(url: u) }.fullScreenCover(isPresented: $lab) { LabView(game: game) { lab = false } }.fullScreenCover(isPresented: $sounds) { SoundsView(game: game) { sounds = false } }
         #if targetEnvironment(simulator)
-        .task { if Rehearsal.value("-page") != nil, !Rehearsal.labShown { Rehearsal.labShown = true; lab = true; while !Rehearsal.go { try? await Task.sleep(for: .seconds(0.2)) }; lab = false } }
+        .task { if Rehearsal.value("-page") != nil, !Rehearsal.labShown { Rehearsal.labShown = true; let s = Rehearsal.value("-page") == "Sounds"; if s { sounds = true; try? await Task.sleep(for: .seconds(1.5)); await Rehearsal.trySounds(game) } else { lab = true }; while !Rehearsal.go { try? await Task.sleep(for: .seconds(0.2)) }; lab = false; sounds = false } }
         #endif
     }
     private var seek: some View {
@@ -104,7 +105,10 @@ struct Home: View {
             Key(icon: "plus", text: "Start a duel", main: true) { typing = false; game.start(host: true) }
             Key(icon: "arrow.right", text: "Join a duel") { typing = false; game.message = ""; game.screen = .seek; finder.start() }
             Key(icon: "scope", text: "Practise alone") { typing = false; game.start() }
-            Key(icon: "slider.horizontal.3", text: Lab.words(game.lab).isEmpty ? "Lab" : "Lab: \(Lab.words(game.lab).count) changed") { typing = false; lab = true }
+            HStack(spacing: 9) {
+                Key(icon: "slider.horizontal.3", text: Lab.words(game.lab).isEmpty ? "Lab" : "Lab (\(Lab.words(game.lab).count))") { typing = false; lab = true }.accessibilityLabel("Lab, \(Lab.words(game.lab).count) changed")
+                if !Sounds.slots.isEmpty { Key(icon: "speaker.wave.2.fill", text: "Sounds") { typing = false; sounds = true } }
+            }
             if let u = game.saved { Key(icon: "square.and.arrow.up", text: "Share the last match log") { share = u } }
             Text("This game uses flashing lights. If they can affect you, read Safety first.").font(.mono(12)).foregroundStyle(Color.white.opacity(0.85)).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
         }.disabled(game.busy)
@@ -123,6 +127,7 @@ struct Play: View {
     @ObservedObject var game: Game
     @State private var share: URL?
     @State private var lab = false
+    @State private var sounds = false
     @State private var asking = false
     var body: some View {
         ZStack {
@@ -133,12 +138,13 @@ struct Play: View {
             VStack(spacing: 0) {
                 // In the middle of a match one stray touch must not end it for everyone.
                 Button { if game.practice || game.table.ph == .lobby || game.table.ph == .end { game.leave() } else { asking = true } } label: { symbol("xmark") }.accessibilityLabel("Leave the duel")
-                if game.practice || game.table.ph == .lobby { Button { lab = true } label: { symbol("slider.horizontal.3") }.accessibilityLabel("Lab") }
+                if game.practice || game.table.ph == .lobby { Button { lab = true } label: { symbol("slider.horizontal.3") }.accessibilityLabel("Lab"); if !Sounds.slots.isEmpty { Button { sounds = true } label: { symbol("speaker.wave.2") }.accessibilityLabel("Sounds") } }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.trailing, 10).padding(.top, 4)
         }
         .sheet(item: $share) { u in ShareSheet(url: u) }
         .fullScreenCover(isPresented: $lab) { LabView(game: game) { lab = false } }
-        .onChange(of: game.table.ph) { _, p in if p == .count { lab = false; share = nil } }          // nobody misses the start
+        .fullScreenCover(isPresented: $sounds) { SoundsView(game: game) { sounds = false } }
+        .onChange(of: game.table.ph) { _, p in if p == .count { lab = false; sounds = false; share = nil } }          // nobody misses the start
         .confirmationDialog("Leave the match?", isPresented: $asking, titleVisibility: .visible) {
             Button(host ? "End the match for everyone" : "Leave the match", role: .destructive) { game.leave() }
             Button("Look and feel") { lab = true }

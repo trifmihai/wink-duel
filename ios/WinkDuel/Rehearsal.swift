@@ -37,6 +37,13 @@ enum Rehearsal {
     static let hasPartner = value("-partner") != nil
     static var partnerLit = false, partner: Partner?
     private(set) static var playFrom = 0.0        // nobody fires in the first 8 seconds, so that there is time to picture the circle
+    /// Picks every sound there is once, as a person would in the Sounds menu, then goes back to the normal ones.
+    static func trySounds(_ g: Game) async {
+        var n = 0
+        for s in Sounds.slots { for c in Sounds.choices[s.id] ?? [] { g.pick(s.id, c.id); n += 1; try? await Task.sleep(for: .seconds(0.05)); if Sounds.choice(s.id, Sounds.load())?.id != c.id { note("FAIL the pick \(s.id) \(c.id) wasn't kept") } } }
+        g.normalSounds(); try? await Task.sleep(for: .seconds(1))
+        note(n > 0 && g.sound.problem.isEmpty && Sounds.load().isEmpty ? "CHECK tried \(n) sounds for \(Sounds.slots.count) moments" : "FAIL sounds: \(n) tried, \(g.sound.problem)")
+    }
     private static var did = Set<String>(), began = false, lastTap = 0.0, wait = 0.0, tries = 0
     private static func once(_ s: String, _ work: () -> Void) { if did.insert(s).inserted { work() } }
 

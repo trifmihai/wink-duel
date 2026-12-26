@@ -100,6 +100,12 @@ final class Game: ObservableObject {
     // host only
     private var kod = [Int](repeating: 0, count: 16), nextLife = 0.0, lifeEnd = 0.0, claimAt = 0.0
     private var ident = 0, known = [0, 0, 0, 0], late4 = Set<Int>(), firedAt = 0.0, hurtAt = 0.0, healAt = 0.0, floorAt = 0.0, called: [Int: String] = [:]
+    /// The sounds picked in the Sounds menu.
+    @Published private(set) var picks = Sounds.load()
+    func pick(_ slot: String, _ id: String) { picks[slot] = id; Sounds.save(picks); sound.choose(slot, picks); sound.hear(slot) }
+    func normalSounds() { let had = picks; picks = [:]; Sounds.save(picks); sound.hush(); for s in had.keys { sound.choose(s, picks) } }
+    /// The Sounds menu needs sound also when no match is on.
+    func listen(_ on: Bool) { if on { sound.start() } else { sound.hush(); if screen != .game { sound.stop() } } }
     private(set) var changes: [String] = []                           // what differed from normal in the last match
 
     init() {
@@ -255,7 +261,7 @@ final class Game: ObservableObject {
         guard let life = others[1]?.life, life > 0 else { return }
         others[1]!.life = max(0, life - law.damage * points)
         guard life <= law.damage * points else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self.sound.play("knockout"); self.haptics.play(.knockout); self.field?.mark(1, true, 0) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self.sound.play("knockout"); self.sound.play("theirs", 1, after: 0.08); self.haptics.play(.knockout); self.field?.mark(1, true, 0) }
         downs += 1; DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.target = nil; self.targetAt = clockMs() + 1100 }
     }
     private func aimed(_ s: Sky?, _ r: Double) -> Bool { s?.at.map { hypot($0.x, $0.y) < r * Game.sky } ?? false }
@@ -366,13 +372,13 @@ final class Game: ObservableObject {
         let n = nameOf(from); hurtAt = clockMs()
         me.life = max(0, me.life - law.damage); me.got += 1; badge("-\(law.damage) life" + (n == "Them" ? "" : ", " + n), false); field?.kick(.hurt); rush(0.45)
         if me.life > 0 {
-            if pick(.hurt) != 1 { lens.crack(1); sound.play("crack", 1, after: 0.03) }; sound.play("hurt"); sound.play("kick"); sound.play("buzz", 1, after: 0.05); haptics.play(.hurt); sound.muffle(550, 1.8)
+            if pick(.hurt) != 1 { lens.crack(1); sound.play("crack", 1, after: 0.03) }; sound.play("hurt"); sound.play("pain", 1, after: 0.09); sound.play("kick"); sound.play("buzz", 1, after: 0.05); haptics.play(.hurt); sound.muffle(550, 1.8)
             return publish()
         }
         me.kod[from] += 1; me.dead = time + law.out; cut = 0; shaken = 0
         torch.stop(); link?.clearChanges(); clearSky(); blind = false
-        if pick(.voice) > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { self.sound.speak("You died.") } }
-        sound.play("down"); sound.play("pulse", 0.7, after: 0.35); haptics.play(.out); sound.muffle(420)
+        if pick(.voice) > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + (Sounds.silent("death", picks) ? 0.45 : 1.7)) { if self.me.dead > 0 { self.sound.speak("You died.") } } }
+        sound.play("down"); sound.play("death", 1, after: 0.06); sound.play("pulse", 0.7, after: 0.35); haptics.play(.out); sound.muffle(420)
         show(theyAre(from, "They", "") .trimmingCharacters(in: .whitespaces) + " knocked you out." + [" Shake to get up faster.", " Tap to get up faster.", " Shake or tap to get up faster.", ""][pick(.up)], 0)
         publish()
     }
@@ -454,7 +460,7 @@ final class Game: ObservableObject {
         fed["s\(s)"] = p.shot
         if let had = fed["n\(s)"], p.near[slot] > had, me.dead == 0 { sound.play("whiz", 1, after: 0.03, side: .random(in: 0.5...0.9) * (Bool.random() ? 1 : -1)); haptics.play(.near); field?.kick(.near); rush(0.14) }
         fed["n\(s)"] = p.near[slot]
-        if p.kod[slot] > fed["k\(s)"] ?? 0 { sound.play("knockout"); sound.play("kick", 1, after: 0.06); sound.play("kick", 0.8, after: 0.3); haptics.play(.knockout); field?.mark(s, true, 0); prize(); if pick(.voice) == 2 { sound.speak(theyAre(s, "They’re out.", "is out.")) }; show(theyAre(s, "They’re out", "is out")) }
+        if p.kod[slot] > fed["k\(s)"] ?? 0 { sound.play("knockout"); sound.play("theirs", 1, after: 0.08); sound.play("kick", 1, after: 0.06); sound.play("kick", 0.8, after: 0.3); haptics.play(.knockout); field?.mark(s, true, 0); prize(); if pick(.voice) == 2 { sound.speak(theyAre(s, "They’re out.", "is out.")) }; show(theyAre(s, "They’re out", "is out")) }
         fed["k\(s)"] = p.kod[slot]
     }
     private func prize() {
@@ -563,10 +569,10 @@ final class Game: ObservableObject {
     private func write() {
         saved = nil
         let c = radar.count, info = UIDevice.current
-        struct Head: Codable { var app = 3, build = Game.build, phone = "", ios = "", players = 0, slot = 0, frames = 0, quick: [Double] = [], torch: [Double] = [], clock: [Double] = [], delay: [Double] = [], darkest = 1.0, minutes = 0, lab: [String: Int] = [:], stats: [[Int]] = [], blinds: [Double] = [], room = 0.0, shots: [Shot] = [] }
+        struct Head: Codable { var app = 3, build = Game.build, phone = "", ios = "", players = 0, slot = 0, frames = 0, quick: [Double] = [], torch: [Double] = [], clock: [Double] = [], delay: [Double] = [], darkest = 1.0, minutes = 0, lab: [String: Int] = [:], stats: [[Int]] = [], blinds: [Double] = [], room = 0.0, sounds: [String: String] = [:], shots: [Shot] = [] }
         var model = utsname(); uname(&model)
         let phone = withUnsafeBytes(of: &model.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
-        let head = Head(phone: phone, ios: info.systemVersion, players: seats.count, slot: slot, frames: c.frames, quick: quick.map { $0.rounded() }, torch: torch.times.map { ($0 * 10).rounded() / 10 }, clock: link?.clock ?? [], delay: radar.ownDelay.map { [$0.off, $0.on] } ?? [], darkest: (radar.darkest * 100).rounded() / 100, minutes: table.rules.minutes, lab: Lab.shared(table.rules.lab).merging(lab.filter { Opt(rawValue: $0.key)?.shared == false }) { a, _ in a }, stats: table.stats, blinds: blinds, room: radar.daylight.rounded(), shots: shots)
+        let head = Head(phone: phone, ios: info.systemVersion, players: seats.count, slot: slot, frames: c.frames, quick: quick.map { $0.rounded() }, torch: torch.times.map { ($0 * 10).rounded() / 10 }, clock: link?.clock ?? [], delay: radar.ownDelay.map { [$0.off, $0.on] } ?? [], darkest: (radar.darkest * 100).rounded() / 100, minutes: table.rules.minutes, lab: Lab.shared(table.rules.lab).merging(lab.filter { Opt(rawValue: $0.key)?.shared == false }) { a, _ in a }, stats: table.stats, blinds: blinds, room: radar.daylight.rounded(), sounds: picks, shots: shots)
         guard let d = try? JSONEncoder().encode(head) else { return }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("wink-duel-log.txt")
         DispatchQueue.global(qos: .userInitiated).async { [radar] in
