@@ -9,7 +9,7 @@ enum { W = 720, H = 1280, ROOM = 3 };
 static unsigned long long seed; static double R(void) { seed = seed * 6364136223846793005ULL + 1442695040888963407ULL; return (seed >> 33) / 2147483648.0; }
 static double rnd(double a, double b) { return a + (b - a) * R(); }
 static double gauss(void) { return sqrt(-2 * log(R() + 1e-9)) * cos(6.2831853 * R()); }
-typedef struct { const char *name; int players; double r, glow, bg, shake; double lagOff, lagOn, jit, stall; double netA, netB, lost; int lamps, buzz, steady; double fps, dropped, clock, gyro; int path, noprior, mirror, blinker, walker, wall; double need, needFirst; } Case;
+typedef struct { const char *name; int players; double r, glow, bg, shake; double lagOff, lagOn, jit, stall; double netA, netB, lost; int lamps, buzz, steady; double fps, dropped, clock, gyro; int path, noprior, mirror, down, blinker, walker, wall; double need, needFirst; } Case;
 #define BASE .players = 2, .r = 5, .glow = 6, .bg = 60, .shake = .25, .lagOff = 14, .lagOn = 26, .jit = 5, .netA = 8, .netB = 45, .fps = 60, .gyro = .15, .need = .9, .needFirst = 255
 static const Case cases[] = {
   {BASE, .name = "2 players"}, {BASE, .name = "2 players, flash delay not measured", .noprior = 1, .needFirst = 300}, {BASE, .name = "3 players", .players = 3, .need = .85, .needFirst = 450}, {BASE, .name = "4 players", .players = 4, .need = .85, .needFirst = 450},
@@ -19,7 +19,8 @@ static const Case cases[] = {
   {BASE, .name = "30 pictures a second", .fps = 30, .needFirst = 290}, {BASE, .name = "10% of pictures lost", .dropped = .1, .need = .85, .needFirst = 280},
   {BASE, .name = "3 steady lamps", .lamps = 3}, {BASE, .name = "6 lamps, shaky", .lamps = 6, .shake = .6}, {BASE, .name = "buzzing lamps", .lamps = 3, .buzz = 1, .need = .85, .needFirst = 280}, {BASE, .name = "a lamp blinking like a flash", .lamps = 1, .blinker = 1, .need = .85, .needFirst = 600},
   {BASE, .name = "fast swings", .path = 1, .need = .85}, {BASE, .name = "fast swings, lamps", .path = 1, .lamps = 4, .need = .8, .needFirst = 260}, {BASE, .name = "turning away and back", .path = 2, .need = .8}, {BASE, .name = "turning away, lamps", .path = 2, .lamps = 4, .need = .75, .needFirst = 260},
-  {BASE, .name = "opponent runs sideways", .path = 3, .need = .85}, {BASE, .name = "3 players crossing", .path = 4, .players = 3, .need = .8, .needFirst = 500}, {BASE, .name = "someone walks between", .walker = 1, .need = .7, .needFirst = 450}, {BASE, .name = "mirror beside them", .mirror = 1, .need = .85}, {BASE, .name = "no opponent, only lamps", .players = 1, .lamps = 5, .shake = .8, .need = 0, .needFirst = 1e9}, {BASE, .name = "no opponent, blinking lamps", .players = 1, .lamps = 4, .buzz = 1, .blinker = 1, .shake = .8, .need = 0, .needFirst = 1e9},
+  {BASE, .name = "opponent runs sideways", .path = 3, .need = .85}, {BASE, .name = "3 players crossing", .path = 4, .players = 3, .need = .8, .needFirst = 500}, {BASE, .name = "someone walks between", .walker = 1, .need = .7, .needFirst = 450}, {BASE, .name = "mirror beside them", .mirror = 1, .need = .85}, {BASE, .name = "they get back up", .down = 1, .need = .85}, {BASE, .name = "they get up, flash slow to start", .down = 150, .noprior = 1, .need = .75, .needFirst = 450}, {BASE, .name = "flash without any delay", .lagOff = 0, .lagOn = 0, .jit = 2, .noprior = 1, .needFirst = 290},
+  {BASE, .name = "no opponent, only lamps", .players = 1, .lamps = 5, .shake = .8, .need = 0, .needFirst = 1e9}, {BASE, .name = "no opponent, blinking lamps", .players = 1, .lamps = 4, .buzz = 1, .blinker = 1, .shake = .8, .need = 0, .needFirst = 1e9},
 };
 static uint8_t *px, *back;
 static void spot(double x, double y, double r, double g, double top) { double m = r + g; for (int j = fmax(0, y - m); j < H && j <= y + m; j++) for (int i = fmax(0, x - m); i < W && i <= x + m; i++) { double d = hypot(i - x, j - y), v = d < r ? top : top * (1 - (d - r) / g); if (v > px[j * W + i]) px[j * W + i] = v; } }
@@ -30,11 +31,13 @@ static double pct(double *v, int n, double p) { if (!n) return 0; qsort(v, n, 8,
 // One phone filming `players - 1` opponents for `secs` seconds.
 static void run(const Case *c, double secs, Score *S) {
   const double F = 1000; Beacon *b = bc_new(); int ghost = c->players == 1; int n = ghost ? 2 : c->players; bc_reset(b, n);
-  enum { MAXK = 400 }; static double real[4][MAXK], cmd[4][MAXK], arrive[4][MAXK]; int K = secs * 1000 / BC_HALF; if (K > MAXK) K = MAXK;
+  enum { MAXK = 400 }; static double real[4][MAXK], cmd[4][MAXK], arrive[4][MAXK]; int K = secs * 1000 / BC_HALF + 12; if (K > MAXK) K = MAXK;
   double start = rnd(-1500, -900);      // the flashes were already going
   for (int p = 1; p < n; p++) { double late = 0; for (int k = 0; k < K; k++) {
     double due = bc_due(p, start, k); cmd[p][k] = due + rnd(0, 6); if (c->stall && R() < c->stall) late = rnd(80, 200); else late = 0; if (k && cmd[p][k] + late < cmd[p][k - 1] + 40) cmd[p][k] = cmd[p][k - 1] + 40; cmd[p][k] += late;      // the phone reports the moment the switch really finished
     real[p][k] = cmd[p][k] + (k & 1 ? c->lagOn : c->lagOff) + gauss() * c->jit * .6; double net = rnd(c->netA, c->netB); while (R() < c->lost) net += 50; arrive[p][k] = cmd[p][k] + net; } }
+  // Player 1 is out from 2 to 4.5 s: dark, no news. Then their flash lights up, which is announced too, and carries on at their usual moments.
+  double downA = 2000, downB = 4500, litAt = 1e12; if (c->down) { int q = 0; while (q < K && (q % 2 || cmd[1][q] < downB + 60)) q++; for (int k = 0; k < q; k++) if (cmd[1][k] >= downA) arrive[1][k] = 1e12; q--; cmd[1][q] = downB; litAt = real[1][q] = fmin(downB + c->lagOn + c->down, real[1][q + 1] - 5); arrive[1][q] = downB + rnd(c->netA, c->netB); } int wiped = 0;
   if (!c->noprior) for (int p = 1; p < n; p++) bc_prior(b, p, fmax(1, c->lagOff + rnd(-6, 6)), fmax(1, c->lagOn + rnd(-6, 6)));
   double az[4], el[4]; for (int p = 1; p < n; p++) az[p] = (p - n / 2.0) * 9, el[p] = rnd(-2, 2);
   double la[8], le[8], lr[8]; for (int i = 0; i < c->lamps; i++) { la[i] = rnd(-30, 30); le[i] = rnd(4, 26) * (R() < .3 ? -1 : 1); lr[i] = rnd(2, 12); }
@@ -53,12 +56,13 @@ static void run(const Case *c, double secs, Score *S) {
     for (int i = 0; i < c->lamps; i++) { double x, y, v = 255; PUT(la[i], le[i], x, y); if (c->buzz) v = 150 + 105 * (.5 + .5 * sin(t * .6283 * 1.013 + i)); if (c->blinker && !i && fmod(t, 430) < 200) continue; spot(x, y, lr[i], 3, v); }
     for (int p = 1; p < n && !ghost; p++) {
       double a = az[p], e = el[p]; if (c->path == 3) a += 22 * sin(t / 1000 * 1.9 + ph); if (c->path == 4) a = 16 * sin(t / 1000 * .9 + p * 3.14159 + ph), e += p * 1.5; PUT(a, e, tx[p], ty[p]);
-      int k = 0; while (k < K && real[p][k] <= t) k++; int on = !k || !((k - 1) % 2 == 0); hide = c->walker && fmod(t + ph * 300, 3000) < 650;
+      int k = 0; while (k < K && real[p][k] <= t) k++; int on = !k || !((k - 1) % 2 == 0); hide = (c->walker && fmod(t + ph * 300, 3000) < 650) || (c->down && t >= downA && t < litAt);
       see[p] = tx[p] > 26 && tx[p] < W - 26 && ty[p] > 26 && ty[p] < H - 26 && !hide;
       if (on && !hide) { spot(tx[p], ty[p], c->r, c->glow, 255 * dim); if (c->mirror) spot(tx[p] + 150, ty[p] + 12, c->r * .6, c->glow * .6, 250 * dim); }
       if (see[p] && vis[p] < 0) vis[p] = t, since[p] = t; if (!see[p]) { if (since[p] > 0 && t - since[p] > 700) S->first[S->firsts++] = t - since[p], S->firsts %= 4000; vis[p] = -1; since[p] = 0; }
     }
     double now = t + rnd(18, 32);       // the picture is handled this much later
+    if (c->down && !wiped && now > downA + 40) { wiped = 1; bc_gone(b, 1); }
     for (int p = 1; p < n; p++) for (int k = 0; k < K; k++) if (!told[p][k] && arrive[p][k] <= now) { told[p][k] = 1; bc_edge(b, p, k, cmd[p][k] + c->clock, k & 1); }
     BCLight L[BC_LIGHTS]; int q = bc_find(px, W, H, W, L); bc_frame(b, t, L, q, W, H, F);
     BCTarget T[2 * BC_LIGHTS]; int z = bc_targets(b, t, T); int has[4] = {0}; S->frames++;

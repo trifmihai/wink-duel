@@ -174,7 +174,7 @@ void bc_frame(Beacon *b, double t, const BCLight *L, int n, int w, int h, float 
     int i = 0; while (i < TRACKS && b->tr[i].live) i++; if (i == TRACKS) break;
     Track *k = &b->tr[i]; memset(k, 0, sizeof *k); k->live = k->lit = k->shots = 1; memcpy(k->d, D[j], 24); k->r = L[j].r; k->born = k->last = k->change = k->from = t; k->fast = k->odd = -1e12; for (int o = 0; o < BC_PLAYERS; o++) k->done[o] = -1;
     // Nothing was here in the last pictures, and we were looking: it has just switched on.
-    float x, y; if (gapless && place(b, b->m, D[j], &x, &y) && inside(b, x, y, 30 + L[j].r)) turned(k, b->last, t, 1, turn < 140 && b->last - b->before < 60);
+    float x, y; if (gapless && place(b, b->m, D[j], &x, &y) && inside(b, x, y, 30 + L[j].r)) { turned(k, b->last, t, 1, turn < 140 && b->last - b->before < 60); k->turn[0].judged = 1; }      // can prove a player, but a light that merely appears isn't blinking
     for (int o = 0; o < BC_PLAYERS; o++) for (int e = 0; e < EDGES; e++) { const Edge *q = &b->edge[o][e]; if (b->edges[o] && q->k > k->done[o] && q->t + expect(b, o, q->on) + slack(b, o, q->on) < b->last) k->done[o] = q->k; }
     // A player was seen in this direction a moment ago, their flash is on right now, and no lamp is known here: it is them until the next change says otherwise.
     int lamp = 0; for (int a = 0; a < LAMPS; a++) if (b->lamp[a].t > t - 20000 && angle(b->lamp[a].d, D[j]) < 2.5) lamp = 1;

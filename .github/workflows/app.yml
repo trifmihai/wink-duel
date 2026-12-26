@@ -45,24 +45,28 @@ jobs:
         with:
           name: WinkDuel-${{ matrix.mac }}
           path: ios/build/WinkDuel.ipa
-      - name: Keep the app file in a draft that only the owner sees
+      - name: Keep the app file
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ios/keep.sh WinkDuel-${{ matrix.mac }}.ipa=ios/build/WinkDuel.ipa
+        run: ios/keep.sh checks-${{ matrix.mac }} WinkDuel.ipa=ios/build/WinkDuel.ipa
       - name: Build for simulated iPhones
         run: |
           cd ios && set -o pipefail
           xcodebuild -project WinkDuel.xcodeproj -scheme WinkDuel -configuration Release -sdk iphonesimulator -derivedDataPath build/dd ARCHS=$(uname -m) CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD"
-      - name: Two simulated iPhones play a duel
-        timeout-minutes: 25
-        run: ios/rehearse.sh ios/build/dd/Build/Products/Release-iphonesimulator/WinkDuel.app shots
-      - uses: actions/upload-artifact@v4
-        if: always() && !cancelled()
-        with:
-          name: pictures-${{ matrix.mac }}
-          path: shots
-      - name: Keep the pictures there too
+      - name: One simulated iPhone plays a duel against a simulated opponent
+        timeout-minutes: 12
+        run: ios/rehearse.sh ios/build/dd/Build/Products/Release-iphonesimulator/WinkDuel.app shots one
+      - name: Keep its pictures
         if: always() && !cancelled()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: cp boot.txt shots/; COPYFILE_DISABLE=1 tar czf p.tgz shots; ios/keep.sh pictures-${{ matrix.mac }}.tgz=p.tgz
+        run: cp boot.txt shots/; ios/keep.sh checks-${{ matrix.mac }} shots=shots
+      - name: A small iPhone too, then both against each other
+        if: always() && !cancelled()
+        timeout-minutes: 25
+        run: ios/rehearse.sh ios/build/dd/Build/Products/Release-iphonesimulator/WinkDuel.app shots more
+      - name: Keep those pictures
+        if: always() && !cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: cp boot.txt shots/; ios/keep.sh checks-${{ matrix.mac }} shots=shots

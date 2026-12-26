@@ -1,8 +1,8 @@
 #!/bin/bash
-# Keeps files in a draft release that only the owner sees. Usage: ios/keep.sh name=path ...
-R=repos/$GITHUB_REPOSITORY/releases
-id=$(gh api "$R?per_page=30" --jq '[.[]|select(.draft and .name=="Checks")][0].id // empty')
-[ -n "$id" ] || id=$(gh api "$R" -f tag_name=checks -f name=Checks -F draft=true --jq .id)
-for a in "$@"; do f=${a#*=}; [ -s "$f" ] || continue
-  curl -sS -o /dev/null -w "${a%%=*} %{http_code}\n" -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" --data-binary @"$f" "https://uploads.github.com/$R/$id/assets?name=$GITHUB_RUN_NUMBER-${a%%=*}"
-done
+# Keeps test results where they can be read: a branch of its own that is replaced every time. Usage: ios/keep.sh branch name=path ...
+B=$1; shift; D=${RUNNER_TEMP:-/tmp}/keep; mkdir -p "$D"
+for a in "$@"; do p=${a#*=}; [ -e "$p" ] || continue; rm -rf "$D/${a%%=*}"; cp -R "$p" "$D/${a%%=*}"; done
+cd "$D" && rm -rf .git && echo "Build $GITHUB_RUN_NUMBER of $GITHUB_SHA. Made automatically, for checking only." > README.md
+find . -name "*.png" | while read -r f; do sips -s format jpeg -Z 1400 "$f" --out "${f%.png}.jpg" >/dev/null 2>&1 && rm "$f"; done
+git init -q -b keep && git add -A && git -c user.name=github-actions -c user.email=actions@users.noreply.github.com commit -qm "Results of build $GITHUB_RUN_NUMBER"
+git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" keep:"$B" && echo "kept in $B"

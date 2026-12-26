@@ -22,10 +22,13 @@ play(){      # play <folder> <seconds> <phone:role>...: runs the app on each pho
   sim 20 io "${1%:*}" screenshot "$O/a-last.png" >/dev/null 2>&1; cp "$T"/log-* "$O"/ 2>/dev/null
   ! cat "$T"/notes-* | grep -q FAIL && [ "$(cat "$T"/notes-* | grep -c '^DONE')" = $# ]
 }
-read -r A B < "$OUT/phones"; say "app is ready, waiting for the first phone"
-ready "$A" a; play one 200 "$A:a"; ONE=$?; say "one phone with a simulated opponent: $([ $ONE = 0 ] && echo PASSED || echo FAILED)"
-xcrun simctl spawn "$A" log show --last 6m --style compact --predicate 'process == "WinkDuel" AND messageType >= error' 2>/dev/null | tail -60 > "$OUT/errors.txt" & 
-say "starting the second phone"; sim 120 boot "$B"; ready "$B" b
-play small 150 "$B:a"; say "small phone with a simulated opponent: $([ $? = 0 ] && echo PASSED || echo FAILED)"
-play two 200 "$A:a" "$B:b"; say "two phones: $([ $? = 0 ] && echo PASSED || echo FAILED)"
-exit $ONE
+read -r A B < "$OUT/phones"
+if [ "$3" = one ]; then
+  say "app is ready, waiting for the first phone"; ready "$A" a
+  play one 240 "$A:a" && say "one phone with a simulated opponent: PASSED" || { say "one phone with a simulated opponent: FAILED"; exit 1; }
+else
+  say "starting the second phone"; sim 120 boot "$B"; ready "$B" b
+  play small 300 "$B:a"; R=$?; say "small phone with a simulated opponent: $([ $R = 0 ] && echo PASSED || echo FAILED)"
+  play two 300 "$A:a" "$B:b"; Q=$?; say "two phones: $([ $Q = 0 ] && echo PASSED || echo FAILED)"
+  exit $(( R + Q ))
+fi

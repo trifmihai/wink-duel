@@ -19,11 +19,14 @@ final class Torch {
     func run(slot: Int, start: Double) {
         queue.async {
             self.turn += 1; self.slot = slot; self.start = start
-            if !self.lit { self.lit = self.apply(true) }
+            var up = 0.0
+            if !self.lit { self.lit = self.apply(true); if self.lit { up = clockMs() } }
             let now = clockMs() + self.offset()
             var k = max(0, Int(((now - start) / BC_HALF).rounded(.down)) - 2)
             while k % 2 != 0 || bc_due(Int32(slot), start, k) < now + 60 { k += 1 }
             self.next = k
+            // Lighting up is a moment to be recognised by as well. It takes the number of the change just before the first dark one.
+            if up > 0, k > 0 { self.onChange?(k - 1, up, true) }
             self.wait()
         }
     }

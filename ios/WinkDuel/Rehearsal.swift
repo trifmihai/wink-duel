@@ -18,6 +18,7 @@ enum Rehearsal {
     /// With "-partner 1" the opponent plays inside this phone too, over the same connection, so one simulated iPhone is enough.
     static let hasPartner = value("-partner") != nil
     static var partnerLit = false, partner: Partner?
+    private(set) static var playFrom = 0.0        // nobody fires in the first 8 seconds, so that there is time to picture the circle
     private static var did = Set<String>(), began = false, lastTap = 0.0, wait = 0.0, tries = 0
     private static func once(_ s: String, _ work: () -> Void) { if did.insert(s).inserted { work() } }
 
@@ -42,6 +43,7 @@ enum Rehearsal {
             }
             if g.table.ph == .count { once("count") { note("SHOT count") } }
             if g.table.ph == .play {
+                once("from") { playFrom = clockMs() + 8000 }
                 if !g.circles.isEmpty { once("circle") { note("SHOT circle") } }
                 if g.me.dead > 0 { once("dead") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { note("SHOT dead") } } } else if g.me.life < 100 { once("hurt") { note("SHOT hurt") } }
             }
@@ -57,7 +59,7 @@ enum Rehearsal {
     }
     /// Fires at whatever is under the aim, about three times a second. The host is a slower shot, so both get to feel everything.
     static func step(_ g: Game) {
-        guard isOn, g.fighting, clockMs() - lastTap > (me == "a" ? 900 : 700), let c = g.circles.first, c.d < c.r else { return }
+        guard isOn, g.fighting, playFrom > 0, clockMs() > playFrom, clockMs() - lastTap > (me == "a" ? 900 : 700), let c = g.circles.first, c.d < c.r else { return }
         lastTap = clockMs(); g.tap(radius: g.aimRadius(UIScreen.main.bounds.width, UIScreen.main.bounds.height))
     }
 }
@@ -82,6 +84,7 @@ final class Partner {
     private func light(_ on: Bool) {
         flashing = on; Rehearsal.partnerLit = on; if !on { link.clearChanges() }
         k = max(0, Int(link.time / BC_HALF) - 2); while k % 2 != 0 || bc_due(Int32(link.slot), 0, k) < link.time + 60 { k += 1 }
+        if on, k > 0 { link.changed(k - 1, clockMs(), true, nil) }
     }
     private func felt(_ h: Player) {
         host = h
@@ -99,7 +102,7 @@ final class Partner {
         if flashing, now >= bc_due(Int32(link.slot), 0, k) { let on = k % 2 == 1; Rehearsal.partnerLit = on; link.changed(k, clockMs(), on, nil); k += 1 }
         guard table.ph == .play else { return }
         if p.dead > 0, now > p.dead { p.dead = 0; p.life = 100; p.prot = now + Game.safe; light(true); link.tell(p) }
-        if p.dead == 0, host.dead == 0, now > host.prot, now - firedAt > 1600 { firedAt = now; p.shot += 1; p.hit += 1; p.dmg[0] += 1; link.tell(p) }
+        if Rehearsal.playFrom > 0, clockMs() > Rehearsal.playFrom, p.dead == 0, host.dead == 0, now > host.prot, now - firedAt > 1600 { firedAt = now; p.shot += 1; p.hit += 1; p.dmg[0] += 1; link.tell(p) }
     }
 }
 
