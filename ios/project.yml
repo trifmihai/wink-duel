@@ -1,0 +1,43 @@
+name: WinkDuel
+options:
+  bundleIdPrefix: com.trifmihai
+  deploymentTarget: {iOS: "17.0"}
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+targets:
+  WinkDuel:
+    type: application
+    platform: iOS
+    sources:
+      - WinkDuel
+      - {path: build/web, type: folder}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.trifmihai.winkduel
+    info:
+      path: WinkDuel/Info.plist
+      properties:
+        CFBundleDisplayName: Wink Duel
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {UIColorName: ""}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIStatusBarHidden: true
+        UIRequiresFullScreen: true
+        UIRequiredDeviceCapabilities: [arm64]
+        NSCameraUsageDescription: The camera finds the other players' lights. Pictures never leave your phone.
+        NSMotionUsageDescription: Used to place the reload circle around you, and to get up faster by shaking.
+        NSLocalNetworkUsageDescription: Lets the phones in a duel talk to each other directly.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate

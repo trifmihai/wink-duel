@@ -1,0 +1,87 @@
+import AVFoundation
+import CoreMedia
+
+/// The back camera at 60 pictures a second, upright. Every picture is searched for lights before it is passed on.
+final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+    enum Problem: String, Error { case denied = "NotAllowedError", missing = "NotFoundError" }
+    static let width = 720, height = 1280
+    var onPicture: ((CVPixelBuffer, [Light], Double) -> Void)?
+    private(set) var device: AVCaptureDevice?
+    private let session = AVCaptureSession()
+    private let queue = DispatchQueue(label: "camera", qos: .userInteractive)
+    private let control = DispatchQueue(label: "camera.control")
+    private let finder = Finder()
+    private var ready = false, focal = 0.785
+    #if targetEnvironment(simulator)
+    private lazy var pretend = PretendCamera { [weak self] in self?.handle($0, $1) }
+    #endif
+
+    func start(_ done: @escaping (Result<Double, Problem>) -> Void) {
+        #if targetEnvironment(simulator)
+        pretend.start(); done(.success(focal))
+        #else
+        AVCaptureDevice.requestAccess(for: .video) { ok in
+            self.control.async {
+                var answer: Result<Double, Problem> = .failure(ok ? .missing : .denied)
+                if ok, self.ready || self.prepare() { if !self.session.isRunning { self.session.startRunning() }; answer = .success(self.focal) }
+                DispatchQueue.main.async { done(answer) }
+            }
+        }
+        #endif
+    }
+    func stop() {
+        #if targetEnvironment(simulator)
+        pretend.stop()
+        #else
+        control.async { if self.session.isRunning { self.session.stopRunning() } }
+        #endif
+    }
+
+    private func prepare() -> Bool {
+        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back), let input = try? AVCaptureDeviceInput(device: device) else { return false }
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+        session.automaticallyConfiguresApplicationAudioSession = false
+        session.sessionPreset = .inputPriority
+        let output = AVCaptureVideoDataOutput()
+        guard session.canAddInput(input), session.canAddOutput(output) else { return false }
+        session.addInput(input)
+        session.addOutput(output)
+        let kind = kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kind]
+        output.alwaysDiscardsLateVideoFrames = true
+        output.setSampleBufferDelegate(self, queue: queue)
+
+        let formats = device.formats.filter {
+            let size = CMVideoFormatDescriptionGetDimensions($0.formatDescription)
+            return size.width == Self.height && size.height == Self.width && CMFormatDescriptionGetMediaSubType($0.formatDescription) == kind
+        }
+        let fast = formats.filter { $0.videoSupportedFrameRateRanges.contains { $0.maxFrameRate >= 60 } }
+        guard let format = fast.min(by: { top($0) < top($1) }) ?? formats.first, (try? device.lockForConfiguration()) != nil else { return false }
+        device.activeFormat = format
+        let rate = CMTime(value: 1, timescale: CMTimeScale(min(60, top(format))))
+        device.activeVideoMinFrameDuration = rate
+        device.activeVideoMaxFrameDuration = rate
+        // A little darker than normal, so that lights stand out from white walls.
+        device.setExposureTargetBias(max(device.minExposureTargetBias, -0.7))
+        if device.isSmoothAutoFocusSupported { device.isSmoothAutoFocusEnabled = true }
+        device.unlockForConfiguration()
+        focal = 0.5 / tan(Double(format.videoFieldOfView) * .pi / 360)
+        if let link = output.connection(with: .video) {
+            if link.isVideoRotationAngleSupported(90) { link.videoRotationAngle = 90 }
+            if link.isVideoStabilizationSupported { link.preferredVideoStabilizationMode = .off }
+        }
+        self.device = device
+        ready = true
+        return true
+    }
+    private func top(_ format: AVCaptureDevice.Format) -> Double { format.videoSupportedFrameRateRanges.map(\.maxFrameRate).max() ?? 30 }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard let picture = CMSampleBufferGetImageBuffer(sample) else { return }
+        var time = CMSampleBufferGetPresentationTimeStamp(sample)
+        if let clock = session.synchronizationClock { time = CMSyncConvertTime(time, from: clock, to: CMClockGetHostTimeClock()) }
+        handle(picture, CMTimeGetSeconds(time) * 1000)
+    }
+    private func handle(_ picture: CVPixelBuffer, _ taken: Double) { onPicture?(picture, finder.find(picture), taken) }
+}
