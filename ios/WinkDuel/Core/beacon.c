@@ -17,6 +17,12 @@ static int fill(Grid *G, int s, int reach, int from, int to, int limit, long *sx
 }
 // Windows, strip lights and screens are long or have corners. A flash is a round spot, or a short streak while you turn.
 static int pane(const int *b, int area) { int w = b[1] - b[0] + 1, h = b[3] - b[2] + 1, l = w > h ? w : h, s = w > h ? h : w; return l > 14 && (l > 2 * s || area > .9 * w * h); }
+// What a flash looks like in a door, a door frame or on the floor: a strip, or a glow that fades slowly. A flash itself is round, and burnt out almost to its edge.
+static int strip(const int *b) { int w = b[1] - b[0] + 1, h = b[3] - b[2] + 1, l = w > h ? w : h, s = w > h ? h : w; return l >= 4 && l > 1.7 * s ? BC_LONG : 0; }
+static int soft(const uint8_t *p, int row, const int *b, int s, int limit) {
+  int all = 0, core = 0, step = (b[1] - b[0] + 1) * (b[3] - b[2] + 1) > 24 ? 2 : 1; for (int y = b[2] * s; y < (b[3] + 1) * s; y += step) { const uint8_t *l = p + (long)y * row; for (int x = b[0] * s; x < (b[1] + 1) * s; x += step) { all += l[x] >= limit; core += l[x] >= 250; } }
+  return core < all * .55 ? BC_SOFT : 0;
+}
 static float rank(const BCLight *l) { return l->r > 90 ? -l->r : l->r; }         // when there are too many: the largest first, but not whole windows
 int bc_find(const uint8_t *p, int w, int h, int row, BCLight *out) {
   int s = w / GW < h / GH ? w / GW : h / GH; if (s < 1) return 0;
@@ -32,10 +38,10 @@ int bc_find(const uint8_t *p, int w, int h, int row, BCLight *out) {
       float x = (float)sx / area + .5f, y = (float)sy / area + .5f, rw = (box[1] - box[0] + 1) * .5f, rh = (box[3] - box[2] + 1) * .5f, r = sqrtf(area / 3.14159f);
       // Half out of the picture: work out where its middle really is.
       if (rh > rw) { if (!box[0]) x = box[1] + 1 - rh, r = rh; else if (box[1] == GW - 1) x = box[0] + rh, r = rh; } if (rw > rh) { if (!box[2]) y = box[3] + 1 - rw, r = rw; else if (box[3] == GH - 1) y = box[2] + rw, r = rw; }
-      all[n++] = (BCLight){x * s, y * s, r * s, 0}; continue; }
+      all[n++] = (BCLight){x * s, y * s, r * s, strip(box) | soft(p, row, box, s, limit)}; continue; }
     if (area > GW * GH * .6) continue;
     // A big bright patch, such as a white wall or a shirt lit by your own flash: only a flash or a lamp burns out to pure white in it.
-    for (int i = 0; i < area && n < 96; i++) { int q = G->cells[i]; if (G->g[q] < WHITE || G->seen[q] != 1) continue; long ux, uy; int pk, bx[4], a = fill(G, q, 1, 1, 2, WHITE, &ux, &uy, &pk, 0, bx); if (a > 1 && !pane(bx, a)) all[n++] = (BCLight){((float)ux / a + .5f) * s, ((float)uy / a + .5f) * s, sqrtf(a / 3.14159f) * s, 1}; }
+    for (int i = 0; i < area && n < 96; i++) { int q = G->cells[i]; if (G->g[q] < WHITE || G->seen[q] != 1) continue; long ux, uy; int pk, bx[4], a = fill(G, q, 1, 1, 2, WHITE, &ux, &uy, &pk, 0, bx); if (a > 1 && !pane(bx, a)) all[n++] = (BCLight){((float)ux / a + .5f) * s, ((float)uy / a + .5f) * s, sqrtf(a / 3.14159f) * s, 1 | strip(bx) | soft(p, row, bx, s, limit)}; }
   }
   int m = 0; while (m < BC_LIGHTS && m < n) { int b = m; for (int i = m + 1; i < n; i++) if (rank(&all[i]) > rank(&all[b])) b = i; BCLight t = all[m]; all[m] = all[b]; all[b] = t; out[m] = all[m]; m++; }
   return m;
@@ -47,7 +53,7 @@ typedef struct { double t; long k; int on; } Edge;
 typedef struct { double lo, hi; int on, clean, used, judged, calm; } Turn;         // the light changed somewhere between two pictures
 typedef struct {
   double from, back; int live, lit, shots, darkShots, away; double d[3], v[3], r, born, last, change, fast; float score[BC_PLAYERS]; long done[BC_PLAYERS]; int won[BC_PLAYERS], lost[BC_PLAYERS]; Turn turn[TURNS]; int turns, blinks; double odd, shaky; int off, run, row; double path[PATH][3], pathT[PATH]; int paths;
- double mute; } Track;
+ double mute, strip; } Track;
 typedef struct { double t, m[9]; } Pose;
 struct Beacon {
   int players; Edge edge[BC_PLAYERS][EDGES]; int edges[BC_PLAYERS]; long top[BC_PLAYERS];
@@ -127,14 +133,14 @@ static void judge(Beacon *b, double t) {
     }
     for (int q = 0; q < TURNS && q < k->turns; q++) { Turn *u = &k->turn[q]; if (u->judged || t < u->hi + 110) continue; int wait = 0; if (t < u->hi + 420) for (int o = 0; o < BC_PLAYERS; o++) if (b->edges[o] && b->top[o] >= 0 && b->edge[o][b->top[o] % EDGES].t + expect(b, o, 0) < u->hi + 20) wait = 1; if (wait) continue; u->judged = 1; if (u->used || !u->clean || u->hi < k->mute) continue; k->odd = t; if (++k->blinks > 1 || k->won[0] + k->won[1] + k->won[2] + k->won[3] < 2) b->unrest = t; k->row = 0; for (int o = 0; o < BC_PLAYERS; o++) if (k->score[o] > -6) k->score[o] -= 1.6f; }      // changed when nobody's flash did
   }
-  // Each player owns one light: the one that agrees best. A reflection of it agrees just as well, but is smaller.
+  // Each player owns one light: the one that agrees best. A reflection of it agrees just as well, but is smaller, or it is a strip or a soft glow.
   for (int o = 0; o < BC_PLAYERS; o++) {
     int own = b->owner[o], best = -1; double top = 0;
     if (own >= 0 && (!b->tr[own].live || b->tr[own].score[o] < .6)) own = b->owner[o] = -1;
     if (!b->edges[o]) continue;
     for (int i = 0; i < TRACKS; i++) {
       Track *k = &b->tr[i]; if (!k->live || k->score[o] < 1) continue; int other = 0; for (int p = 0; p < BC_PLAYERS; p++) if (p != o && k->score[p] > k->score[o] - .9) other = 1; if (other && i != own) continue;
-      double s = k->score[o] + (i == own ? 1.5 : 0) + 1.6 * log(k->r + 2); if (i == own && (k->away || t - k->last > 230)) s = .1;      /* only remembered: a light that is there and agrees is better */ if (best < 0 || s > top) { best = i; top = s; }
+      double s = k->score[o] + (i == own ? 1.5 : 0) + 1.6 * log(k->r + 2) - 9 * k->strip; if (i == own && (k->away || t - k->last > 230)) s = .1;      /* only remembered: a light that is there and agrees is better */ if (best < 0 || s > top) { best = i; top = s; }
     }
     if (best >= 0) { for (int p = 0; p < BC_PLAYERS; p++) if (p != o && b->owner[p] == best) { if (b->tr[best].score[p] >= b->tr[best].score[o]) best = -1; else b->owner[p] = -1; if (best < 0) break; } }
     if (best >= 0) b->owner[o] = best;
@@ -214,7 +220,7 @@ void bc_frame(Beacon *b, double t, const BCLight *L, int n, int w, int h, float 
       if (s > 0 && s < .3 && k->shots > 0 && k->run > 1) for (int a = 0; a < 3; a++) { double v = (D[j][a] - k->d[a]) / s; k->v[a] += (v - k->v[a]) * (k->shots < 6 && k->won[0] + k->won[1] + k->won[2] + k->won[3] < 3 ? 1. / (k->shots + 1) : k->lit ? .4 : .35); } 
       double sp = sqrt(dot(k->v, k->v)); if (sp > 2) for (int a = 0; a < 3; a++) k->v[a] *= 2 / sp;
       if (!k->lit) { if (!k->away) turned(k, b->last, t, 1, gapless && k->darkShots >= 2 && turn < 140 && !(L[j].big & BC_BEFORE), turn < 70); k->lit = 1; k->shots = 0; k->change = t; k->paths = 0; }
-      memcpy(k->d, D[j], 24); { int q = k->paths++ % PATH; memcpy(k->path[q], D[j], 24); k->pathT[q] = t; } k->r += (L[j].r - k->r) * .4; if (k->away) { k->from = t; if (t - k->last > 200) for (int o = 0; o < BC_PLAYERS; o++) if (k->score[o] > 2.2) k->score[o] = 2.2; } k->last = t; k->shots++; k->away = 0; continue;
+      memcpy(k->d, D[j], 24); { int q = k->paths++ % PATH; memcpy(k->path[q], D[j], 24); k->pathT[q] = t; } k->r += (L[j].r - k->r) * .4; if (turn < 60) k->strip += (((L[j].big & (BC_LONG | BC_SOFT)) != 0) - k->strip) * .25; if (k->away) { k->from = t; if (t - k->last > 200) for (int o = 0; o < BC_PLAYERS; o++) if (k->score[o] > 2.2) k->score[o] = 2.2; } k->last = t; k->shots++; k->away = 0; continue;
     }
     if (k->lit) { int still = 0; for (int q = 0; q < n; q++) if ((L[q].big & BC_STILL) && of[q] < 0 && angle(P[i], D[q]) < .7) { still = 1; of[q] = i; break; } if (still) { memcpy(k->d, P[i], 24); k->last = t; k->shots++; k->shaky = t; continue; } }      // only dimmer, or it met another light
     float x, y; int in = place(b, m, P[i], &x, &y) && inside(b, x, y, 14 + (float)k->r * .4f);
@@ -227,7 +233,7 @@ void bc_frame(Beacon *b, double t, const BCLight *L, int n, int w, int h, float 
   }
   for (int j = 0; j < n; j++) if (of[j] < 0 && !(L[j].big & BC_STILL)) {
     int i = 0; while (i < TRACKS && b->tr[i].live) i++; if (i == TRACKS) break;
-    Track *k = &b->tr[i]; memset(k, 0, sizeof *k); k->live = k->lit = k->shots = 1; memcpy(k->d, D[j], 24); k->r = L[j].r; k->born = k->last = k->change = k->from = t; k->born += i * 1e-4; k->fast = k->odd = k->shaky = -1e12; for (int o = 0; o < BC_PLAYERS; o++) k->done[o] = -1;
+    Track *k = &b->tr[i]; memset(k, 0, sizeof *k); k->live = k->lit = k->shots = 1; memcpy(k->d, D[j], 24); k->r = L[j].r; k->strip = (L[j].big & (BC_LONG | BC_SOFT)) && turn < 60; k->born = k->last = k->change = k->from = t; k->born += i * 1e-4; k->fast = k->odd = k->shaky = -1e12; for (int o = 0; o < BC_PLAYERS; o++) k->done[o] = -1;
     // Nothing was here in the last pictures, and we were looking: it has just switched on.
     float x, y; if (gapless && !(L[j].big & BC_BEFORE) && place(b, b->m, D[j], &x, &y) && inside(b, x, y, 30 + L[j].r)) { turned(k, b->last, t, 1, turn < 140 && b->last - b->before < 60, turn < 70); k->turn[0].judged = 1; }      // can prove a player, but a light that merely appears isn't blinking
     for (int o = 0; o < BC_PLAYERS; o++) for (int e = 0; e < EDGES; e++) { const Edge *q = &b->edge[o][e]; if (b->edges[o] && q->k > k->done[o] && q->t + expect(b, o, q->on) + slack(b, o, q->on) < b->last) k->done[o] = q->k; }
@@ -265,7 +271,7 @@ int bc_targets(Beacon *b, double t, BCTarget *out) {
     for (int o = 0; o < BC_PLAYERS; o++) if (b->owner[o] == i) { int calm = b->strict < 2 && (t - b->unrest > 20000 || !b->strict) && k->blinks == 0; if (k->score[o] < 2.4 && (!calm || k->lost[o] || t - k->shaky < 400 || k->r > 150)) { q.who = b->players > 2 ? -2 : -3; break; }
       if (!k->lit && t - fmax(k->last, k->back) > BC_DARK + 50 + fmax(0, expect(b, o, 1) - expect(b, o, 0))) { q.who = -2; break; }      // their flash should be back by now: they went behind something
       q.who = o; q.state = k->score[o] >= (b->players > 2 || b->strict == 2 ? 4.4 : calm ? 2.4 : 3.4) ? 2 : 1; for (int p = 0; p < BC_PLAYERS; p++) if (p != o && b->close[o < p ? o : p][o < p ? p : o]) q.state = 1; }
-    if (q.who == -1) for (int o = 0; o < BC_PLAYERS; o++) if (o != b->me && b->owner[o] >= 0 && b->tr[b->owner[o]].score[o] >= 2.4 && k->score[o] >= 3.4 && k->won[o] > 2 && k->lost[o] * 3 < k->won[o] && k->blinks == 0) { int two = 0; for (int p = 0; p < BC_PLAYERS; p++) if (p != o && k->score[p] > 0) two = 1; if (!two && (k->lit || t - k->last < BC_DARK + 50)) q.twin = 1 + o; }
+    if (q.who == -1) for (int o = 0; o < BC_PLAYERS; o++) if (o != b->me && b->owner[o] >= 0 && b->tr[b->owner[o]].score[o] >= 2.4 && k->score[o] >= 3.4 && k->won[o] > 2 && k->lost[o] * 3 < k->won[o] && k->blinks == 0 && k->strip < .5) { int two = 0; for (int p = 0; p < BC_PLAYERS; p++) if (p != o && k->score[p] > 0) two = 1; if (!two && (k->lit || t - k->last < BC_DARK + 50)) q.twin = 1 + o; }
     if (q.twin) { q.state = 2; out[n++] = q; continue; }
     if (q.who == -2) continue; int held = q.who == -3; if (held) q.who = -1;
     if (q.who < 0 && !held) { int may = 0; for (int o = 0; o < BC_PLAYERS; o++) if (b->edges[o] && b->owner[o] < 0 && k->score[o] > -1 && k->lost[o] < 1) may = 1; if (!may || !k->lit || k->blinks > 2) continue; }
@@ -289,6 +295,6 @@ static double middle(const double *v, int n) { double s[9]; memcpy(s, v, n * 8);
 int bc_ownlag(const BCOwn *o, double *off, double *on) { if (o->got[0] < 3 || o->got[1] < 3) return 0; *off = fmax(1, middle(o->at[0], o->got[0] < 9 ? o->got[0] : 9)); *on = fmax(1, middle(o->at[1], o->got[1] < 9 ? o->got[1] : 9)); return 1; }
 #ifdef DEBUG
 #include <stdio.h>
-void bc_show(Beacon *b, double t) { for (int i = 0; i < TRACKS; i++) { Track *k = &b->tr[i]; if (!k->live) continue; float x = 0, y = 0; place(b, b->m, k->d, &x, &y); int own = -1; for (int o = 0; o < 4; o++) if (b->owner[o] == i) own = o; printf("      %5.0f tr%d %s%s %4.0f,%4.0f r%.0f own%d sc %.1f %.1f %.1f w%d,%d l%d,%d blinks %d born %.0f seen %.0f v %.2f | ", t, i, k->lit ? "LIT" : "dark", k->away ? " away" : "", x, y, k->r, own, k->score[0], k->score[1], k->score[2], k->won[0], k->won[1], k->lost[0], k->lost[1], k->blinks, k->born, k->last, sqrt(dot(k->v, k->v)) * 57.3); for (int q = 0; q < TURNS && q < k->turns; q++) printf("%c%.0f-%.0f%s ", k->turn[q].on ? '+' : '-', k->turn[q].lo, k->turn[q].hi, k->turn[q].clean ? "" : "?"); puts(""); }
+void bc_show(Beacon *b, double t) { for (int i = 0; i < TRACKS; i++) { Track *k = &b->tr[i]; if (!k->live) continue; float x = 0, y = 0; place(b, b->m, k->d, &x, &y); int own = -1; for (int o = 0; o < 4; o++) if (b->owner[o] == i) own = o; printf("      %5.0f tr%d %s%s %4.0f,%4.0f r%.0f own%d strip %.2f sc %.1f %.1f %.1f w%d,%d l%d,%d blinks %d born %.0f seen %.0f v %.2f | ", t, i, k->lit ? "LIT" : "dark", k->away ? " away" : "", x, y, k->r, own, k->strip, k->score[0], k->score[1], k->score[2], k->won[0], k->won[1], k->lost[0], k->lost[1], k->blinks, k->born, k->last, sqrt(dot(k->v, k->v)) * 57.3); for (int q = 0; q < TURNS && q < k->turns; q++) printf("%c%.0f-%.0f%s ", k->turn[q].on ? '+' : '-', k->turn[q].lo, k->turn[q].hi, k->turn[q].clean ? "" : "?"); puts(""); }
   for (int o = 0; o < 4; o++) if (b->edges[o]) { printf("        p%d lag %.0f/%.0f slack %.0f/%.0f edges ", o, expect(b, o, 0), expect(b, o, 1), slack(b, o, 0), slack(b, o, 1)); for (int i = 0; i < EDGES; i++) if (b->edge[o][i].k >= 0 && b->edge[o][i].t > t - 500) printf("%c%.0f ", b->edge[o][i].on ? '+' : '-', b->edge[o][i].t); puts(""); } }
 #endif

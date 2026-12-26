@@ -29,7 +29,7 @@ final class Field: UIView {
         arrow.path = p.cgPath; arrow.fillColor = nil; arrow.strokeColor = UIColor.white.cgColor; arrow.lineWidth = 3; arrow.shadowOpacity = 1; arrow.shadowRadius = 2; arrow.shadowOffset = .zero
         // Out: the whole screen turns bright red and stays so, to light up your face for everyone else. It never blinks.
         red.backgroundColor = UIColor(displayP3Red: 1, green: 0, blue: 0, alpha: 1).cgColor; red.opacity = 0
-        // A miss: an empty ring with a bar through it falls away from the middle, and says so.
+        // A miss: an empty ring with a bar through it falls away below the middle, where it doesn't cover an opponent, and says so.
         let s = UIBezierPath(ovalIn: CGRect(x: -15, y: -15, width: 30, height: 30)); s.move(to: CGPoint(x: -10.6, y: 10.6)); s.addLine(to: CGPoint(x: 10.6, y: -10.6))
         slip.path = s.cgPath; slip.fillColor = nil; slip.strokeColor = UIColor(white: 0.9, alpha: 1).cgColor; slip.lineWidth = 2.5; slip.opacity = 0; slip.shadowOpacity = 1; slip.shadowRadius = 2; slip.shadowOffset = .zero
         Ring.write(slipText, 15); slipText.string = "MISS"; slipText.frame = CGRect(x: -35, y: 21, width: 70, height: 20); slip.addSublayer(slipText)
@@ -146,7 +146,7 @@ final class Field: UIView {
         cross.opacity = Float(max(0, min(1, 1 - (since - hold) / 0.3))); cross.strokeColor = markBig ? UIColor(red: 1, green: 0.26, blue: 0.27, alpha: 1).cgColor : UIColor.white.cgColor; cross.lineWidth = markBig ? 4 : 2.5
         let gone = now - missAt
         slip.isHidden = !g.fighting || dazzled || !g.big.isEmpty
-        slip.opacity = Float(max(0, min(1, 1 - (gone - 0.22) / 0.3))); slip.setAffineTransform(calm ? .identity : CGAffineTransform(translationX: 0, y: 26 * gone * gone / 0.27).scaledBy(x: 1 + 0.5 * max(0, 1 - gone / 0.1), y: 1 + 0.5 * max(0, 1 - gone / 0.1)))
+        slip.opacity = Float(max(0, min(1, 1 - (gone - 0.22) / 0.3))); slip.setAffineTransform(calm ? CGAffineTransform(translationX: 0, y: 84) : CGAffineTransform(translationX: 0, y: 84 + 26 * gone * gone / 0.27).scaledBy(x: 1 + 0.5 * max(0, 1 - gone / 0.1), y: 1 + 0.5 * max(0, 1 - gone / 0.1)))
         let grow = calm ? 1 : markBig ? 1.9 : 1 + 0.35 * max(0, 1 - since / 0.22); cross.setAffineTransform(CGAffineTransform(scaleX: grow, y: grow))
         aimAt(g.pick(.dot)); watch(now)
     }

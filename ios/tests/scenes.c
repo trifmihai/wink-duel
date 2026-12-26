@@ -1,5 +1,6 @@
 // 1,000 different scenes, drawn picture by picture as an iPhone camera would see them, to count circles on anything that is not an opponent's flash.
 // Scenes 0 to 799 are for tuning. Scenes 800 to 999 are set aside: run them once, at the end. Use tests/scenes.sh, which compares two versions.
+// GLOSS=1 adds what recordings of real matches showed: each flash also lights up a shiny door, frame or floor. A circle there is wrong.
 // Usage: scenes <first> <last> <step>. One line per scene; WHY=1 explains every wrong circle, DRAW=ms saves the picture taken then.
 #include "beacon.h"
 #include <math.h>
@@ -23,6 +24,7 @@ void bc_show(Beacon *, double);
 #define SAME 0
 #endif
 static unsigned long long seed; static double R(void) { seed = seed * 6364136223846793005ULL + 1442695040888963407ULL; return (seed >> 33) / 2147483648.0; }
+static unsigned long long seed2; static double G(double a, double b) { seed2 = seed2 * 6364136223846793005ULL + 1442695040888963407ULL; return a + (b - a) * ((seed2 >> 33) / 2147483648.0); }      // its own dice, so that the other scenes stay exactly the same
 static double rnd(double a, double b) { return a + (b - a) * R(); }
 static double lrnd(double a, double b) { return a * pow(b / a, R()); }
 static double gauss(void) { return sqrt(-2 * log(R() + 1e-9)) * cos(6.2831853 * R()); }
@@ -38,6 +40,8 @@ static void spot(double x, double y, double r, double glow, double L, double dx,
 static void patch(double x, double y, double w, double h, double L, double soft) {
   for (int j = fmax(0, y - h / 2); j < H && j < y + h / 2; j++) for (int i = fmax(0, x - w / 2); i < W && i < x + w / 2; i++) { double e = fmin(fmin(i - x + w / 2, x + w / 2 - i) / soft, fmin(j - y + h / 2, y + h / 2 - j) / soft); dot_(i, j, tone(L * fmin(1, e))); }
 }
+// A flash reflected by something shiny: bright in the middle, and fading over a wide area.
+static void sheen(double x, double y, double w, double h, double L) { double r = sqrt(2 * log(fmax(1.01, L / .1))); for (int j = fmax(0, y - h * r); j < H && j < y + h * r; j++) for (int i = fmax(0, x - w * r); i < W && i < x + w * r; i++) { double u = (i - x) / w, v = (j - y) / h; dot_(i, j, tone(L * exp(-.5 * (u * u + v * v)))); } }
 static void look(double yaw, double pitch, double *m) { double a = yaw / 57.29578, p = pitch / 57.29578; m[0] = cos(a); m[1] = sin(a); m[2] = 0; m[3] = sin(p) * sin(a); m[4] = -sin(p) * cos(a); m[5] = cos(p); m[6] = -sin(a) * cos(p); m[7] = cos(a) * cos(p); m[8] = sin(p); }
 typedef struct { double az, el, r, glow, L, period, duty, phase; int kind; } Lamp;                 // kind 0 steady, 1 blinking, 2 buzzing
 typedef struct { double az, el, w, h, L; int bars, screen; double cut; } Pane;
@@ -59,6 +63,7 @@ static void scene(int id) {
   double shake = lrnd(.1, 1.2), lagOff = rnd(3, 30), lagOn = rnd(8, 65), jit = rnd(2, 8), speed = rnd(.6, 1.4), fps = R() < .06 ? 30 : 60, lost = R() < .1 ? rnd(0, .1) : 0, clock = rnd(-7, 7);
   // mirror 1: their light twice. 2: also your own flash in the mirror. 3: only their reflection and your own flash.
   double mx = rnd(5, 14) * (R() < .5 ? 1 : -1), my = rnd(-2, 2), ox = rnd(-8, 8), oy = rnd(-4, 6);
+  Pane shine[4]; int gloss = getenv("GLOSS") != 0; if (gloss) { mirror = 0; seed2 = id * 104729ULL + 77; for (int i = 0; i < 8; i++) G(0, 1); for (int p = 0; p < 4; p++) { int tall = G(0, 1) < .5; double s = p ? 1 : -1; shine[p] = (Pane){G(3, 14) * (G(0, 1) < .5 ? -1 : 1), p ? G(-3, 14) : s * G(10, 26), tall ? G(1, 4) : G(4, 16), tall ? G(5, 18) : G(.7, 4), exp(G(log(.5), log(4))), 0, 0, 0}; } }
   const double F = 1000, SECS = 4500; Beacon *b = bc_new();
 #ifdef BC_STRICT
   if (getenv("FPS")) fps = atof(getenv("FPS"));                      // the "Pictures a second" option
@@ -94,6 +99,7 @@ static void scene(int id) {
     double x, y;
     for (int i = 0; i < panes; i++) { Pane *q = &pane[i]; PUT(q->az, q->el, x, y); double w = q->w / 57.3 * F, h = q->h / 57.3 * F, L = q->L * gain; if (q->screen) { long c = t / q->cut; L *= .25 + .75 * fabs(sin(c * 12.9898 + id)); } if (x < -w || x > W + w) continue; int parts = q->bars + 1; for (int j = 0; j < parts; j++) patch(x - w / 2 + w * (j + .5) / parts, y, w / parts * (parts > 1 ? .78 : 1), h, L, 4 + fabs(sx) * .5); }
     int mineOn = SHINES(0);
+    if (gloss) for (int p = 0; p < n && !alone; p++) if (SHINES(p)) { Pane *q = &shine[p]; PUT(p ? az[p] + q->az : q->az, p ? el[p] + q->el : q->el, x, y); if (x > -300 && x < W + 300) sheen(x, y, q->w / 57.3 * F / 3 + fabs(sx) / 2, q->h / 57.3 * F / 3 + fabs(sy) / 2, q->L * gain); }
     if (wall && mineOn && !alone) { PUT(az[1], el[1] - 4, x, y); patch(x, y, 300 / metres, 480 / metres, rnd(.8, .9) * gain * 1.1, 50); }          // your own flash on their shirt
     for (int i = 0; i < lamps; i++) { Lamp *l = &lamp[i]; double L = l->L; if (l->kind == 1 && fmod(t / l->period + l->phase, 1) > l->duty) continue; if (l->kind == 2) L *= .35 + .65 * (.5 + .5 * sin(t / l->period * 6.2831853 * 1.013 + l->phase)); PUT(l->az, l->el, x, y); spot(x, y, l->r, l->glow, L * gain, sx, sy); }
     double tx[4], ty[4], ux[4], uy[4]; int see[4] = {0}, hide = walker && fmod(t + ph * 300, 2600) < 600;
@@ -129,6 +135,7 @@ static void scene(int id) {
 #ifdef BC_TWIN
     for (int i = 0; i < z; i++) if (T[i].twin) T[i].who = T[i].twin - 1;       // a circle on their reflection counts as a circle on them
 #endif
+    if (gloss) { int keep = 0; for (int i = 0; i < z; i++) if (!T[i].twin) T[keep++] = T[i]; z = keep; }                  // the game doesn't draw those: only what the players see counts here
     for (int i = 0; i < z; i++) { if (T[i].who < 0) { double d = hypot(T[i].x - W / 2, T[i].y - H / 2); if (d < W / 2 && (near < 0 || d < hypot(T[near].x - W / 2, T[near].y - H / 2))) near = i; continue; }
       int p = T[i].who, any = 0; if (p > 0 && p < n && ON(p, T[i].x, T[i].y)) { has[p] = 1; continue; } for (int o = 1; o < n; o++) if (ON(o, T[i].x, T[i].y)) any = o; if (any && T[i].state == 1) { has[any] = 1; continue; } if (hide && !alone && p < n && hypot(T[i].x - tx[p], T[i].y - ty[p]) < 160) continue;
       { double d = 1e9; for (int o = 1; o < n && !alone; o++) d = fmin(d, fmin(hypot(T[i].x - tx[o], T[i].y - ty[o]), mirror ? hypot(T[i].x - ux[o], T[i].y - uy[o]) : 1e9)); if (d > 160) farOff++; }

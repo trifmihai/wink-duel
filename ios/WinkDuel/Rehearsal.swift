@@ -78,7 +78,7 @@ enum Rehearsal {
                 note("CHECK \(g.winner). shots \(g.shots.count), landed \(ok). \(g.speed ?? "no circle"). frames \(g.radar.count.frames), sound: \(g.sound.problem.isEmpty ? "ok" : g.sound.problem)")
                 let bangs = g.shots.filter { $0.result == "flashbang" }.count
                 note("CHECK flashbangs: set off \(bangs), blinded by \(g.blinds.count). reloads \(g.me.rel)")
-                note(value("-minutes") == "2" && (bangs == 0 || g.blinds.isEmpty) ? "FAIL no flashbang both ways" : !did.contains("shot circle") ? "FAIL no circle" : ok == 0 ? "FAIL no hits" : "PASS")
+                note(value("-minutes") == "2" && (bangs == 0 || g.blinds.isEmpty) ? "FAIL no flashbang both ways" : !did.contains("shot circle") ? "FAIL no circle" : ok == 0 ? "FAIL no hits" : g.full == 6 && g.me.rel == 0 ? "FAIL no reload" : "PASS")
                 func finish(_ tries: Int) {
                     if let u = g.saved, let s = try? String(contentsOf: u, encoding: .utf8) { try? s.write(toFile: "\(folder)/log-\(me).txt", atomically: true, encoding: .utf8); note("DONE") } else if tries > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { finish(tries - 1) } } else { note("FAIL no log"); note("DONE") }
                 }

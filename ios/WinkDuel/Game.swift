@@ -406,7 +406,7 @@ final class Game: ObservableObject {
         sound.setMood(!playing ? .off : me.dead > 0 ? .down : table.ph == .play && on(.heart) && (low || adrenaline > 0.72) ? .hard : .calm)
         let turn = radar.turning
         if playing, t - clothAt > 650, hypot(turn.0, turn.1) > 2.6 { clothAt = t; sound.play("cloth") }
-        if table.ph == .play, me.dead == 0, test == nil, ammo > 0, t - seenAt > 8000, t - hintAt > 14000 { hintAt = t; show("Turn until you see their flash.", 3) }
+        if table.ph == .play, me.dead == 0, test == nil, ammo > 0, !blind, lifeSky == nil, bangSky == nil, t - seenAt > 8000, t - hintAt > 14000 { hintAt = t; show("Turn until you see their flash.", 3) }
         if link?.host == true { referee() }
     }
 

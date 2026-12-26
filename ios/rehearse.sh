@@ -37,7 +37,7 @@ if [ "$3" = one ]; then
 else
   say "starting the second phone"; sim 120 boot "$B"; ready "$B" b
   MORE="-dark 1"      # as dark as a home in the evening
-  play small 300 0 "Look and feel" "" "$B:a"; R=$?; say "small phone with a simulated opponent: $([ $R = 0 ] && echo PASSED || echo FAILED)"
+  play small 300 0 "Look and feel" bullets=0 "$B:a"; R=$?; say "small phone with a simulated opponent: $([ $R = 0 ] && echo PASSED || echo FAILED)"
   MORE=""; play two 330 2 Match "" "$A:a" "$B:b"; Q=$?; say "two phones: $([ $Q = 0 ] && echo PASSED || echo FAILED)"
   exit $(( R + Q ))
 fi

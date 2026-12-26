@@ -38,12 +38,13 @@ Do this in a lit room first. Stand 3 metres apart.
 2. **Circle.** After 3, 2, 1, point the back of your phone at the other phone's flash. A red circle should be on it almost at once.
 3. **Tracking.** Swing your phone away and back. The circle should be there again straight away.
 4. **Shots.** Tap as fast as you like. Hits should sound, shake, and take 25 life each.
-5. **Reload.** After 20 shots, follow the arrow up to the reload circle and tap.
+5. **Reload.** After 20 shots, raise the phone. The reload circle is always straight above you, and reloads by itself when you point at it.
 6. **Out.** At 0 life the whole screen turns red for 8 seconds. Shake to get up faster.
-7. **Finish.** First to 3 knockouts. The result screen shows how fast the circles came, for example "Circle after 0.15 s".
-8. **Send the log.** Both phones: **Share the match log**. It has no pictures and no names.
+7. **Flashbang.** After 2 knockouts, or after being knocked out twice, look for the yellow lightning circle and shoot it. The other screen turns white for a second and can’t fire.
+8. **Finish.** First to 3 knockouts. The result screen shows how fast the circles came, for example "Circle after 0.15 s".
+9. **Send the log.** Both phones: **Share the match log**. It has no pictures and no names.
 
-Then play again at 1 metre, at 8 metres, in the dark, and outside. For sunlight, turn on **Options, Brighter flash**.
+Then play again at 1 metre, at 8 metres, in the dark, and outside. For sunlight, choose a brighter flash in the **Lab**, page Seeing.
 
 ## How it recognises a player so fast
 
