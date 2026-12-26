@@ -29,8 +29,8 @@ struct Table: Codable, Equatable {
 /// One change of a flash: number, moment on the host's clock, light on.
 struct Change: Codable { var k: Int, t: Double, on: Bool }
 private struct Message: Codable {
-    var v = 1, k = "", id: String?, slot: Int?, t: Double?, h: Double?
-    var player: Player?, table: Table?, changes: [Change]?, delay: [Double]?
+    var v = 1, k = "", id: String? = nil, slot: Int? = nil, t: Double? = nil, h: Double? = nil
+    var player: Player? = nil, table: Table? = nil, changes: [Change]? = nil, delay: [Double]? = nil
 }
 
 /// Connects 2 to 4 iPhones directly with each other, over Wi-Fi or without any network. The host's phone is the middle.

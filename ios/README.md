@@ -1,0 +1,39 @@
+# Wink Duel for iPhone
+
+A real iPhone app, not a web page. It is free, and you don't need a Mac. You do need a Windows laptop for a few minutes, once per iPhone, and again about every 7 days.
+
+Download the app file: https://github.com/trifmihai/wink-duel/releases/download/app/WinkDuel.ipa
+
+## Install it
+
+Do steps 1 to 3 once on the laptop.
+
+1. On the laptop, install **Sideloadly** from https://sideloadly.io. It is a free program from another company, not from Apple or from us.
+2. It needs Apple's own iTunes and iCloud **from Apple's website**, not from the Microsoft Store. Sideloadly's page links to both. If you have the Store versions, uninstall them first.
+3. Download `WinkDuel.ipa` with the link above.
+4. Connect the iPhone with a cable. Tap **Trust** on the iPhone.
+5. Open Sideloadly, drag `WinkDuel.ipa` into it, type an Apple account's email and press **Start**. It asks for the password and the code that appears on your iPhone. Apple needs them to sign the app. If you would rather not type your own, make a second free Apple account just for this.
+6. On the iPhone: **Settings, General, VPN & Device Management**, tap your account, then **Trust**.
+7. On the iPhone: **Settings, Privacy & Security, Developer Mode**, turn it on. The iPhone restarts. This switch only appears after step 5.
+8. Open Wink Duel. Allow the camera, and allow it to find devices on your local network.
+
+Do steps 4 to 8 for the second iPhone too. Both iPhones need iOS 17 or later.
+
+After about 7 days the app stops opening. Repeat steps 4 and 5 to renew it. Don't delete the old app first. A free account can have 3 such apps on an iPhone at once.
+
+## Play
+
+1. Turn on Wi-Fi and Bluetooth on both iPhones. They connect directly. No internet, code or link.
+2. One taps **Start a duel**. The other taps **Join a duel** and picks the name.
+3. The first one taps **Start**. Point the back of your iPhone at the other player.
+4. A white circle is a light that may be a player. A red circle is the other player. Tap anywhere to fire.
+
+Don't play if flashing lights can affect you or anyone near you. Stay at least a metre apart.
+
+## How it recognises a player so fast
+
+Every phone sends the others the exact moment its flash went dark or came back. The camera sees 60 pictures a second. When a light changes at the moment a phone said it changed, that light is that player. There are almost 6 such moments a second, with fewer than 3 flashes a second. Motion sensors keep the circle on the light while you turn.
+
+- `WinkDuel/Core/beacon.c` does the recognising. `tests/beacon.c` draws camera pictures of 30 situations and checks every circle against the truth.
+- After a match, **Share the match log** gives a text file with where bright spots were, how the phone moved and when flashes changed. It has no pictures and no names. `tests/replay.c` runs it through the same code again.
+- `rehearse.sh` lets two simulated iPhones play a whole duel. It runs on GitHub's Mac on every change.

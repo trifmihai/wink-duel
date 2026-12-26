@@ -38,15 +38,6 @@ jobs:
         with:
           name: WinkDuel
           path: ios/build/WinkDuel.ipa
-  rehearse:
-    runs-on: macos-26
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - name: Prepare
-        run: |
-          brew install xcodegen >/dev/null
-          cd ios && node sounds.js build/sounds && xcodegen
       - name: Build for simulated iPhones
         run: |
           cd ios && set -o pipefail

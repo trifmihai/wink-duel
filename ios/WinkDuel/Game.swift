@@ -14,9 +14,20 @@ final class Game: ObservableObject {
     enum Screen { case home, seek, game }
     struct Tag: Identifiable, Equatable { let id = UUID(), text: String, good: Bool }
     struct Row: Identifiable { let id: Int, name: String, title: String, ko: Int, shot: Int, hit: Int }
-    @Published var screen = Screen.home, message = "", busy = false
-    @Published var table = Table(), me = Player(), others: [Int: Player] = [:], slot = 0
-    @Published var ammo = Game.bullets, say = "", big = "", tag: Tag?, practice = false, waiting = false, motionOff = false
+    @Published var screen = Screen.home
+    @Published var message = ""
+    @Published var busy = false
+    @Published var table = Table()
+    @Published var me = Player()
+    @Published var others: [Int: Player] = [:]
+    @Published var slot = 0
+    @Published var ammo = Game.bullets
+    @Published var say = ""
+    @Published var big = ""
+    @Published var tag: Tag?
+    @Published var practice = false
+    @Published var waiting = false
+    @Published var motionOff = false
     @Published var rules = Rules() { didSet { UserDefaults.standard.set([rules.arrow, rules.prot, rules.heart, rules.titles], forKey: "rules") } }
     @Published var name = "" { didSet { UserDefaults.standard.set(name, forKey: "name") } }
     @Published var bright = false { didSet { UserDefaults.standard.set(bright, forKey: "bright"); torch.setLevel(bright ? 0.9 : 0.35) } }
@@ -32,14 +43,14 @@ final class Game: ObservableObject {
     struct Circle { var light: Radar.Light, at: CGPoint, r: Double; var d: Double { hypot(at.x, at.y) } }
     private(set) var circles: [Circle] = []                          // red: recognised opponents. In practice: any light
     private(set) var maybe: Circle?                                  // white: the light nearest your aim that could be an opponent
-    struct Sky { var dir: [Double], born: Double, at: CGPoint?, side = CGPoint.zero }
+    struct Sky { var dir: [Double], born: Double, at: CGPoint? = nil, side = CGPoint.zero }
     private(set) var reloadSky: Sky?, lifeSky: Sky?
     var adrenaline = 0.0                                              // 0 to 1: drives your heart, your breathing and how steady you hold the camera
     private var cut = 0.0, seenLife = 0, taken = [0, 0, 0, 0], fed: [String: Int] = [:], round = -1
     private var ticker: Timer?, beatAt = 0.0, clothAt = 0.0, paceAt = 0.0, seenAt = 0.0, hintAt = 0.0, sayTurn = 0
     private struct Late { var born: Double, at: Double, note: Int }
     private var late: [Late] = []
-    struct Shot: Codable { var n: Int, at: Double, result: String, who: Int?, off: Double?, size: Double?, waited: Double?, metres: Int?, asked: String? }
+    struct Shot: Codable { var n: Int, at: Double, result: String, who: Int? = nil, off: Double? = nil, size: Double? = nil, waited: Double? = nil, metres: Int? = nil, asked: String? = nil }
     private(set) var shots: [Shot] = []
     private var flashFrom: [Int: Double] = [:], met: Set<Double> = []
     /// How long each circle took, from the moment the camera could first see that opponent flash. In ms.
