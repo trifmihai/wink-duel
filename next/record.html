@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- the detector library tries to report usage to Google: only these addresses are allowed -->
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' data: blob: https://cdn.jsdelivr.net https://storage.googleapis.com https://0.peerjs.com wss://0.peerjs.com">
+<title>Wink Duel: record test clips</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex">
+<style>
+@font-face{font-family:Mono;src:url(mono.woff2) format("woff2");font-weight:400 700;font-stretch:75% 100%;font-display:swap}
+:root{color-scheme:dark;--ink:#f1f1f3;--dim:#a9aab1;--red:#ff4245;--line:#ffffff33}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+body{background:#0b0b0d;color:var(--ink);font:15px/1.5 Mono,ui-monospace,monospace;-webkit-text-size-adjust:100%;overscroll-behavior:none}
+main{padding:calc(env(safe-area-inset-top) + 24px) 22px calc(env(safe-area-inset-bottom) + 28px);display:grid;gap:18px;max-width:520px;margin:auto}
+h1{font-size:28px;line-height:1.1}h2{font-size:20px;line-height:1.25}p,li,small{color:var(--dim)}small{font-size:13px}ul{padding-left:18px}
+button,input{font:600 16px Mono,ui-monospace,monospace;color:var(--ink);min-height:52px;border:1px solid var(--line);background:#141417;border-radius:3px;width:100%}
+button.go{background:var(--red);color:#14090a;border:0;font-size:18px;min-height:60px}button:disabled{opacity:.4}button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+input{text-align:center;text-transform:uppercase;letter-spacing:.15em}input::placeholder{letter-spacing:0;text-transform:none;font-weight:400;color:var(--dim)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#lights,#clips{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}#clips{grid-template-columns:repeat(5,1fr)}
+#lights button,#clips button{min-height:48px;font-size:14px;padding:0}[aria-pressed=true]{border:2px solid var(--red)}.done::after{content:" ✓";color:var(--red)}
+#stage{position:fixed;inset:0;background:#000}#stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#cue{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 110px);text-align:center;padding:16px 20px;font-size:27px;line-height:1.2;font-weight:700;background:#000b;text-wrap:balance}
+#left{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 22px);text-align:center;font-size:18px;font-weight:700}#left b{color:var(--red)}
+#dot{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:4px;background:var(--red)}
+#stop{position:absolute;left:22px;right:22px;bottom:calc(env(safe-area-inset-bottom) + 26px);width:auto;background:#000a}
+#msg{color:var(--ink);font-weight:600}pre{white-space:pre-wrap;font:14px/1.6 Mono,monospace}
+.speed #home>:not(#out){display:none}
+</style></head><body>
+<main id="home">
+<h1>Record test clips</h1>
+<p>Two iPhones, about 2 minutes for each kind of light. The videos stay on your phones until you send them.</p>
+<p id="msg" role="status" hidden></p>
+<button id="host" class="go">Start on this phone</button>
+<form id="jf" class="row"><input id="code" aria-label="Code" placeholder="Code" maxlength="4" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"><button id="join">Join</button></form>
+<ul><li>The phones flash up to 3 times a second each. Don't do this if flashing lights can affect you or anyone near you.</li><li>In the dark, clear the floor first and only step where you know it's safe.</li><li>In the sun, never point the phone at the sun.</li><li>Ask anyone who walks through first. They will be on video.</li></ul>
+<div id="old" hidden><h2>Saved on this phone</h2><p id="oldlist"></p><div id="oldb" style="display:grid;gap:8px;margin-top:10px"></div></div>
+<h2>Speed check</h2><p>About 2 minutes, on one phone. Point it at a person 3 metres away. It downloads 45 MB, so use Wi-Fi.</p>
+<button id="speed">Check this phone's speed</button><pre id="out"></pre><button id="copy" hidden>Copy the result</button>
+</main>
+<main id="room" hidden>
+<div><small id="who"></small><h1 id="codeview"></h1></div>
+<p id="status" role="status"></p>
+<div id="hostui" style="display:grid;gap:14px"><h2>Light</h2><div id="lights"></div><h2>Clip</h2><div id="clips"></div></div>
+<div><h2 id="ct"></h2><p id="ci"></p></div>
+<button id="rec" class="go" disabled>Record 15 seconds</button>
+<button id="save" hidden></button><p id="savehelp" hidden><small>In the menu that opens, choose “Save to Files”. Don't pick Photos, it can shrink the videos.</small></p>
+<button id="leave">Finish</button>
+</main>
+<div id="stage" hidden><video id="v" playsinline muted autoplay></video><div id="dot"></div><div id="left"></div><div id="cue" role="status"></div><button id="stop">Stop</button></div>
+<script src="../peerjs.min.js"></script><script src="tracker.js?v=12"></script><script src="net.js?v=10"></script><script src="record.js?v=1"></script>
+</body></html>

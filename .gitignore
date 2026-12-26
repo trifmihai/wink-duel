@@ -1,0 +1,7 @@
+# Test footage shows real people. It must never be published here.
+*.mp4
+*.mov
+*.webm
+*-data-A*
+*-data-B*
+footage/

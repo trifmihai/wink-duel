@@ -67,6 +67,7 @@ Known limits
 - `next/`: the new version (`tracker.js` finds players, `game.js` has the rules, `net.js` connects phones, `sound.js` makes the sounds, `view.js` draws the bodycam lens, `menu.js` draws the start screen, `mono.woff2` is Martian Mono under the SIL Open Font License)
 - `tests/`: simulated phones and camera
 - `peerjs.min.js`: PeerJS 1.5.5, which connects the two phones (MIT, see `peerjs.LICENSE`)
+- `next/record.html`, `next/record.js`: records test clips for improving the tracking. Clips stay on the phone until the player shares them, and never belong in this project (`.gitignore` refuses videos). `tests/record.js` checks it, `tests/align.js` puts a clip on the phones' shared clock
 
 The phones talk to each other directly where possible. The public PeerJS service introduces them and may relay game messages. Camera images never leave the phone. A name you type stays on your phone and is sent only to the phones in your duel.
 
