@@ -1,0 +1,99 @@
+#if targetEnvironment(simulator)
+import CoreMedia
+import CoreVideo
+import SwiftUI
+
+/// Only for automatic checks on a Mac, where a simulated iPhone has no camera and no flash. Two simulated iPhones play
+/// each other: each one's flash is a file, and each one's camera draws a room with the other one's flash in it.
+enum Rehearsal {
+    static func value(_ name: String) -> String? { let a = ProcessInfo.processInfo.arguments; return a.firstIndex(of: name).flatMap { $0 + 1 < a.count ? a[$0 + 1] : nil } }
+    static let me = value("-rehearse") ?? "", isOn = !me.isEmpty, folder = value("-folder") ?? NSTemporaryDirectory()
+    static func file(_ who: String) -> String { "\(folder)/flash-\(who)" }
+    static func flash(_ on: Bool) { if isOn { FileManager.default.createFile(atPath: file(me), contents: Data((on ? "1" : "0").utf8)) } }
+    static func note(_ text: String) {
+        let path = "\(folder)/notes-\(me)"
+        if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
+        if let f = FileHandle(forWritingAtPath: path) { f.seekToEndOfFile(); f.write(Data((text + "\n").utf8)); f.closeFile() }
+    }
+    private static var did = Set<String>(), began = false, lastTap = 0.0, wait = 0.0, tries = 0
+    private static func once(_ s: String, _ work: () -> Void) { if did.insert(s).inserted { work() } }
+
+    static func begin(_ g: Game, _ finder: Finder) {
+        guard isOn, !began else { return }
+        began = true; flash(false); note("READY")
+        g.name = me == "a" ? "Alex" : "Sam"
+        var searching = 0
+        Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
+            if g.screen != .game, !g.message.isEmpty { once("m" + g.message) { note("SAYS " + g.message) } }
+            if FileManager.default.fileExists(atPath: "\(folder)/go"), g.screen == .home, !did.contains("in") {
+                if me == "a" { once("in") { g.start(host: true) } } else { g.screen = .seek; finder.start() }
+            }
+            if g.screen == .seek, !g.busy {
+                searching += 1
+                if let d = finder.duels.first { once("in") { note("SHOT join"); note("CHECK found nearby: \(d.name)"); DispatchQueue.main.asyncAfter(deadline: .now() + 2) { g.start(join: d) } } } else if searching > 30 { once("in") { note("NOTE nearby search found nothing here, connecting directly"); g.start(here: true) } }
+            }
+            guard g.screen == .game else { return }
+            if g.table.ph == .lobby, me == "a" {
+                once("lobby") { note("SHOT lobby") }
+                if !g.others.isEmpty { once("begin") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { note("CHECK joined: \(g.nameOf(1))"); g.begin() } } }
+            }
+            if g.table.ph == .count { once("count") { note("SHOT count") } }
+            if g.table.ph == .play {
+                if !g.circles.isEmpty { once("circle") { note("SHOT circle") } }
+                if g.me.dead > 0 { once("dead") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { note("SHOT dead") } } } else if g.me.life < 100 { once("hurt") { note("SHOT hurt") } }
+            }
+            if g.table.ph == .end { once("end") {
+                note("SHOT result")
+                let ok = g.shots.filter { $0.result == "hit" }.count
+                note("CHECK \(g.winner). shots \(g.shots.count), landed \(ok). \(g.speed ?? "no circle"). frames \(g.radar.count.frames), sound: \(g.sound.problem.isEmpty ? "ok" : g.sound.problem)")
+                note(g.quick.isEmpty || ok == 0 ? "FAIL no hits" : "PASS")
+                if let u = g.log(), let s = try? String(contentsOf: u, encoding: .utf8) { try? s.write(toFile: "\(folder)/log-\(me).txt", atomically: true, encoding: .utf8) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { note("DONE") }
+            } }
+        }
+    }
+    /// Fires at whatever is under the aim, about three times a second. The host is a slower shot, so both get to feel everything.
+    static func step(_ g: Game) {
+        guard isOn, g.fighting, clockMs() - lastTap > (me == "a" ? 900 : 700), let c = g.circles.first, c.d < c.r else { return }
+        lastTap = clockMs(); g.tap(radius: g.aimRadius(UIScreen.main.bounds.width, UIScreen.main.bounds.height))
+    }
+}
+
+final class PretendCamera {
+    private let send: (CVPixelBuffer, Double) -> Void
+    private let queue = DispatchQueue(label: "pretend", qos: .userInteractive)
+    private var timer: DispatchSourceTimer?, pool: CVPixelBufferPool?, room = [UInt8]()
+    init(_ send: @escaping (CVPixelBuffer, Double) -> Void) { self.send = send }
+
+    func start() {
+        guard timer == nil else { return }
+        let w = Camera.width, h = Camera.height
+        CVPixelBufferPoolCreate(nil, nil, [kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVPixelBufferWidthKey: w, kCVPixelBufferHeightKey: h, kCVPixelBufferIOSurfacePropertiesKey: [:] as [String: Any], kCVPixelBufferMetalCompatibilityKey: true] as CFDictionary, &pool)
+        room = (0..<(w * h)).map { i in let x = Double(i % w) / Double(w) - 0.5, y = Double(i / w) / Double(h) - 0.5; let far = max(abs(x) * 1.6, abs(y)); return UInt8(min(190, 40 + 150 * far + (far < 0.12 ? 30 : 0))) }
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .now(), repeating: .milliseconds(33), leeway: .milliseconds(2))
+        t.setEventHandler { [weak self] in self?.picture() }
+        t.resume(); timer = t
+    }
+    func stop() { timer?.cancel(); timer = nil }
+
+    private func picture() {
+        guard let pool else { return }
+        var made: CVPixelBuffer?
+        CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made)
+        guard let p = made else { return }
+        let now = clockMs()
+        let other = Rehearsal.me == "a" ? "b" : "a", on = (try? Data(contentsOf: URL(fileURLWithPath: Rehearsal.file(other)))).map { $0.first == 49 } ?? false
+        CVPixelBufferLockBaseAddress(p, [])
+        let row = CVPixelBufferGetBytesPerRowOfPlane(p, 0), y = CVPixelBufferGetBaseAddressOfPlane(p, 0)!.assumingMemoryBound(to: UInt8.self), w = Camera.width, h = Camera.height
+        room.withUnsafeBufferPointer { r in for j in 0..<h { memcpy(y + j * row, r.baseAddress! + j * w, w) } }
+        if on {
+            let cx = 360 + Int(sin(now / 500) * 30), cy = 640
+            for j in -40...40 { for i in -40...40 { let d = Double(i * i + j * j).squareRoot(); if d < 40 { let v = d < 16 ? 255 : UInt8(255 * (1 - (d - 16) / 24)); let q = (cy + j) * row + cx + i; if y[q] < v { y[q] = v } } } }
+        }
+        memset(CVPixelBufferGetBaseAddressOfPlane(p, 1)!, 128, CVPixelBufferGetBytesPerRowOfPlane(p, 1) * h / 2)
+        CVPixelBufferUnlockBaseAddress(p, [])
+        send(p, now)
+    }
+}
+#endif

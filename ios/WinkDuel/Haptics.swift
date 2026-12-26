@@ -1,37 +1,53 @@
 import CoreHaptics
 
-/// Vibration: a kick for every shot, a thump when you're hit, and a failing heartbeat when you're knocked out.
+/// What you feel: a kick for every shot, a knock when it lands, a thump when you're hit, your own heart, and its last beats when you're out.
 final class Haptics {
+    enum Kind { case shot, dry, hit, near, hurt, beat, out, knockout, reload, revive, tick }
     private var engine: CHHapticEngine?
+    private let queue = DispatchQueue(label: "haptics", qos: .userInteractive)
 
     func start() {
-        guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }
-        if engine == nil {
-            engine = try? CHHapticEngine()
-            engine?.playsHapticsOnly = true
-            engine?.resetHandler = { [weak self] in try? self?.engine?.start() }
+        queue.async {
+            guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }
+            if self.engine == nil {
+                self.engine = try? CHHapticEngine()
+                self.engine?.playsHapticsOnly = true
+                self.engine?.isAutoShutdownEnabled = false
+                self.engine?.resetHandler = { [weak self] in try? self?.engine?.start() }
+            }
+            try? self.engine?.start()
         }
-        try? engine?.start()
     }
-    func play(_ kind: String) {
+    func stop() { queue.async { self.engine?.stop() } }
+
+    /// power: 0 to 1, for sensations that grow, such as your heart.
+    func play(_ kind: Kind, _ power: Float = 1) {
         var events: [CHHapticEvent] = []
-        func tap(_ at: Double, _ power: Float, _ sharp: Float) {
-            events.append(CHHapticEvent(eventType: .hapticTransient, parameters: [.init(parameterID: .hapticIntensity, value: power), .init(parameterID: .hapticSharpness, value: sharp)], relativeTime: at))
+        func tap(_ at: Double, _ p: Float, _ sharp: Float) {
+            events.append(CHHapticEvent(eventType: .hapticTransient, parameters: [.init(parameterID: .hapticIntensity, value: min(1, p * power)), .init(parameterID: .hapticSharpness, value: sharp)], relativeTime: at))
         }
-        func rumble(_ at: Double, _ length: Double, _ power: Float, _ sharp: Float) {
-            events.append(CHHapticEvent(eventType: .hapticContinuous, parameters: [.init(parameterID: .hapticIntensity, value: power), .init(parameterID: .hapticSharpness, value: sharp)], relativeTime: at, duration: length))
+        func rumble(_ at: Double, _ length: Double, _ p: Float, _ sharp: Float, fade: Float = -1) {
+            events.append(CHHapticEvent(eventType: .hapticContinuous, parameters: [.init(parameterID: .hapticIntensity, value: min(1, p * power)), .init(parameterID: .hapticSharpness, value: sharp), .init(parameterID: .decayTime, value: Float(length)), .init(parameterID: .sustained, value: fade < 0 ? 0 : 1)], relativeTime: at, duration: length))
         }
         switch kind {
-        case "shot": tap(0, 1, 0.75); rumble(0.012, 0.07, 0.55, 0.25)
-        case "hurt": tap(0, 1, 0.3); rumble(0, 0.22, 1, 0.15); tap(0.13, 0.7, 0.2)
-        case "beat": tap(0, 0.8, 0.1)
-        case "out":
-            rumble(0, 0.55, 1, 0.1)
-            for (i, at) in [0.9, 1.75, 2.75, 3.9].enumerated() { let p = 1 - Float(i) * 0.2; tap(at, p, 0.15); rumble(at, 0.1, p, 0.05); tap(at + 0.2, p * 0.7, 0.1) }
-        default: return
+        case .shot: tap(0, 1, 0.85); tap(0.018, 0.8, 0.3); rumble(0.012, 0.11, 0.8, 0.22)
+        case .dry: tap(0, 0.45, 1); tap(0.05, 0.25, 0.9)
+        case .hit: tap(0, 0.9, 0.55); tap(0.07, 0.6, 0.4)
+        case .near: tap(0, 0.55, 1); rumble(0.01, 0.12, 0.35, 0.8)
+        case .hurt: tap(0, 1, 0.35); rumble(0, 0.4, 1, 0.1); tap(0.09, 1, 0.15); tap(0.2, 0.7, 0.1); rumble(0.4, 0.5, 0.35, 0.05)
+        case .beat: tap(0, 0.9, 0.12); rumble(0, 0.07, 0.6, 0.05); tap(0.19, 0.6, 0.08)
+        case .knockout: tap(0, 1, 0.5); tap(0.09, 1, 0.4); rumble(0.1, 0.45, 0.9, 0.2); tap(0.34, 0.9, 0.2)
+        case .reload: tap(0, 0.6, 0.8); rumble(0.05, 0.2, 0.3, 0.5); tap(0.34, 0.9, 0.6); tap(0.72, 1, 0.7)
+        case .revive: rumble(0, 0.7, 0.4, 0.2, fade: 1); tap(0.75, 0.8, 0.4)
+        case .tick: tap(0, 0.6, 0.7)
+        case .out:
+            rumble(0, 0.8, 1, 0.08, fade: 1)
+            // Your heart, further and further apart, and weaker.
+            for (i, at) in [1.0, 1.85, 2.85, 4.0, 5.35].enumerated() { let p = 1 - Float(i) * 0.16; tap(at, p, 0.15); rumble(at, 0.11, p, 0.05); tap(at + 0.21, p * 0.7, 0.1) }
         }
-        if let pattern = try? CHHapticPattern(events: events, parameters: []), let player = try? engine?.makePlayer(with: pattern) {
-            do { try player.start(atTime: CHHapticTimeImmediate) } catch { try? engine?.start(); try? player.start(atTime: CHHapticTimeImmediate) }
+        queue.async {
+            guard let engine = self.engine, let pattern = try? CHHapticPattern(events: events, parameters: []), let player = try? engine.makePlayer(with: pattern) else { return }
+            do { try player.start(atTime: CHHapticTimeImmediate) } catch { try? engine.start(); try? player.start(atTime: CHHapticTimeImmediate) }
         }
     }
 }

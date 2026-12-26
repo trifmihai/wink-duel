@@ -1,0 +1,99 @@
+import CoreMotion
+import CoreVideo
+import Foundation
+
+/// Joins the camera, the motion sensors and the moments the other phones report, and answers one question: who is where in the picture?
+/// The recognising itself is in Core/beacon.c, which is tested on its own. Safe to use from any queue.
+final class Radar {
+    struct Light { var x: Double, y: Double, r: Double, who: Int, state: Int, born: Double, seen: Double }
+    private let b = bc_new()!, lock = NSLock(), motion = CMMotionManager(), queue = OperationQueue()
+    private var own = BCOwn(), switched = 0.0, switchedOn = true, newest = 0.0, frames = 0, lights = 0
+    private var axes: (right: [Double], up: [Double], forward: [Double])?, before: (t: Double, forward: [Double])?, spin = [0.0, 0.0]
+    private var log: [(Character, Double, [Double])] = []
+    var onShake: (() -> Void)?
+    private var shookAt = 0.0
+
+    init() { queue.maxConcurrentOperationCount = 1; queue.qualityOfService = .userInteractive }
+    deinit { bc_free(b) }
+    private func locked<T>(_ work: () -> T) -> T { lock.lock(); defer { lock.unlock() }; return work() }
+    private func note(_ kind: Character, _ t: Double, _ v: [Double]) { log.append((kind, t, v)); if log.count > 40000 { log.removeFirst(8000) } }
+
+    // ---- which way the phone points
+    func start() {
+        guard motion.isDeviceMotionAvailable else { return }
+        motion.deviceMotionUpdateInterval = 0.01
+        motion.startDeviceMotionUpdates(using: .xArbitraryZVertical, to: queue) { [weak self] m, _ in if let m { self?.moved(m) } }
+    }
+    func stop() { motion.stopDeviceMotionUpdates(); locked { axes = nil; before = nil } }
+    private func moved(_ m: CMDeviceMotion) {
+        let r = m.attitude.rotationMatrix, g = m.gravity, t = m.timestamp * 1000
+        // The phone's own axes, written in the room's directions. Gravity shows which way round the matrix is meant.
+        let rows = [[r.m11, r.m12, r.m13], [r.m21, r.m22, r.m23], [r.m31, r.m32, r.m33]], cols = [[r.m11, r.m21, r.m31], [r.m12, r.m22, r.m32], [r.m13, r.m23, r.m33]]
+        func off(_ a: [[Double]]) -> Double { abs(a[0][2] + g.x) + abs(a[1][2] + g.y) + abs(a[2][2] + g.z) }
+        let a = off(rows) <= off(cols) ? rows : cols, forward = a[2].map { -$0 }, u = m.userAcceleration
+        locked {
+            axes = (a[0], a[1], forward)
+            if let p = before, t - p.t > 15 { let s = 1000 / (t - p.t); spin = [dot(forward, a[0]) - dot(p.forward, a[0]), dot(forward, a[1]) - dot(p.forward, a[1])].map { $0 * s }; before = (t, forward) } else if before == nil { before = (t, forward) }
+            var pose = a[0] + a[1] + forward
+            bc_pose(b, t, &pose); note("P", t, pose)
+        }
+        if (u.x * u.x + u.y * u.y + u.z * u.z).squareRoot() > 1.33, t - shookAt > 140 { shookAt = t; DispatchQueue.main.async { self.onShake?() } }
+    }
+    private func dot(_ a: [Double], _ b: [Double]) -> Double { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
+    var hasMotion: Bool { locked { axes != nil } }
+    /// How fast the picture sweeps sideways and up, in radians a second.
+    var turning: (Double, Double) { locked { (spin[0], spin[1]) } }
+    /// A direction exactly `away` degrees from where the phone points now and `up` degrees above the horizon, so everyone turns equally far.
+    func direction(up: Double, away: Double) -> [Double]? {
+        guard let f = locked({ axes?.forward }) else { return nil }
+        let e = asin(max(-1, min(1, f[2]))), az = atan2(f[1], f[0]), u = up * .pi / 180
+        let c = max(-1, min(1, (cos(away * .pi / 180) - sin(e) * sin(u)) / max(0.02, cos(e) * cos(u)))), h = az + acos(c) * (Bool.random() ? -1 : 1)
+        return [cos(u) * cos(h), cos(u) * sin(h), sin(u)]
+    }
+    /// Where such a direction is in the picture taken at `t`, from its middle in picture points. nil: behind you, `side` then says which way to turn.
+    func find(_ d: [Double], at t: Double) -> (point: CGPoint?, side: CGPoint) {
+        locked {
+            var x: Float = 0, y: Float = 0, dir = d
+            let ok = bc_place(b, t, &dir, &x, &y) != 0, side = axes.map { CGPoint(x: dot(d, $0.right), y: -dot(d, $0.up)) } ?? .zero
+            return (ok ? CGPoint(x: Double(x) - 360, y: Double(y) - 640) : nil, side)
+        }
+    }
+
+    // ---- pictures and flashes
+    func picture(_ p: CVPixelBuffer, _ t: Double, _ focal: Double) {
+        CVPixelBufferLockBaseAddress(p, .readOnly); defer { CVPixelBufferUnlockBaseAddress(p, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddressOfPlane(p, 0) else { return }
+        let luma = base.assumingMemoryBound(to: UInt8.self), w = Int32(CVPixelBufferGetWidthOfPlane(p, 0)), h = Int32(CVPixelBufferGetHeightOfPlane(p, 0)), row = Int32(CVPixelBufferGetBytesPerRowOfPlane(p, 0))
+        var found = [BCLight](repeating: BCLight(), count: Int(BC_LIGHTS))
+        let n = bc_find(luma, w, h, row, &found), bright = bc_brightness(luma, w, h, row)
+        locked {
+            bc_frame(b, t, found, n, w, h, Float(focal))
+            if switched > 0 { bc_own(&own, t, bright, switched, switchedOn ? 1 : 0) }
+            newest = t; frames += 1; lights = Int(n)
+            note("F", t, [focal, bright] + found.prefix(Int(n)).flatMap { [Double($0.x), Double($0.y), Double($0.r), Double($0.big)] })
+        }
+    }
+    func reset(players: Int) { locked { bc_reset(b, Int32(players)); note("R", clockMs(), [Double(players)]) } }
+    func gone(_ who: Int) { locked { bc_gone(b, Int32(who)); note("G", clockMs(), [Double(who)]) } }
+    /// Another phone's flash changed at `t` on this phone's clock.
+    func changed(_ who: Int, _ k: Int, _ t: Double, _ on: Bool) { locked { bc_edge(b, Int32(who), k, t, on ? 1 : 0); note("E", clockMs(), [Double(who), Double(k), t, on ? 1 : 0]) } }
+    func delay(_ who: Int, _ off: Double, _ on: Double) { locked { bc_prior(b, Int32(who), off, on); note("D", clockMs(), [Double(who), off, on]) } }
+    /// This phone's own flash changed.
+    func mine(_ t: Double, _ on: Bool) { locked { switched = t; switchedOn = on } }
+    /// How long this phone's own flash takes before the room really changes, once that is known.
+    var ownDelay: (off: Double, on: Double)? { locked { var a = 0.0, c = 0.0; return bc_ownlag(&own, &a, &c) != 0 ? (a, c) : nil } }
+    var last: Double { locked { newest } }
+    var count: (frames: Int, lights: Int) { locked { (frames, lights) } }
+    /// Every light that is, or may be, a player, in the picture taken at `t`. Measured from the picture's middle.
+    func seen(at t: Double) -> [Light] {
+        locked {
+            var out = [BCTarget](repeating: BCTarget(), count: 2 * Int(BC_LIGHTS))
+            let n = Int(bc_targets(b, t, &out))
+            return out.prefix(n).map { Light(x: Double($0.x) - 360, y: Double($0.y) - 640, r: Double($0.r), who: Int($0.who), state: Int($0.state), born: $0.born, seen: $0.seen) }
+        }
+    }
+    func learned(_ who: Int) -> [Double] { locked { var a = 0.0, c = 0.0, n: Int32 = 0; bc_lag(b, Int32(who), &a, &c, &n); return [a, c, Double(n)] } }
+    /// Everything the recogniser was given: where bright spots were, how the phone was held, when flashes changed. No pictures.
+    /// tests/replay.c runs it through the same code again.
+    func recording() -> String { locked { log.map { "\($0.0) " + ([$0.1] + $0.2).map { String(format: "%.4f", $0) }.joined(separator: " ") }.joined(separator: "\n") } }
+}

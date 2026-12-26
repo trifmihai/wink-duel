@@ -10,13 +10,16 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    SWIFT_OBJC_BRIDGING_HEADER: WinkDuel/Core/bridge.h
+    GCC_C_LANGUAGE_STANDARD: gnu17
+    GCC_WARN_INHIBIT_ALL_WARNINGS: "YES"
 targets:
   WinkDuel:
     type: application
     platform: iOS
     sources:
       - WinkDuel
-      - {path: build/web, type: folder}
+      - {path: build/sounds, type: folder}
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.trifmihai.winkduel
@@ -35,9 +38,8 @@ targets:
         NSCameraUsageDescription: The camera finds the other players' lights. Pictures never leave your phone.
         NSMotionUsageDescription: Used to place the reload circle around you, and to get up faster by shaking.
         NSLocalNetworkUsageDescription: Lets the phones in a duel talk to each other directly.
-        UIApplicationSceneManifest:
-          UIApplicationSupportsMultipleScenes: false
-          UISceneConfigurations:
-            UIWindowSceneSessionRoleApplication:
-              - UISceneConfigurationName: Default
-                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+        UIApplicationSceneManifest: {UIApplicationSupportsMultipleScenes: false}
+        NSBonjourServices: [_winkduel._udp]
+        UIAppFonts: [WinkMono-Regular.ttf, WinkMono-SemiBold.ttf, WinkMono-Bold.ttf]
+        ITSAppUsesNonExemptEncryption: false
+        CADisableMinimumFrameDurationOnPhone: true

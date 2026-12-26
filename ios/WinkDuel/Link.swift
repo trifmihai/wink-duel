@@ -1,0 +1,248 @@
+import Foundation
+import Network
+import QuartzCore
+
+/// What a phone tells the others about its player. Only running totals and current values, so a lost message is repaired by the next one.
+struct Player: Codable, Equatable {
+    var name = "", rd = -1, life = 100, dead = 0.0, prot = 0.0, again = 0, up = true
+    var dmg = [0, 0, 0, 0], kod = [0, 0, 0, 0], near = [0, 0, 0, 0]
+    var shot = 0, hit = 0, dry = 0, rel = 0, pick = 0, shake = 0, got = 0, claimN = 0, claimMs = 0.0
+
+    /// Never trust numbers from another phone.
+    func clean() -> Player {
+        var p = self
+        func n(_ v: Int) -> Int { min(100_000, max(-1, v)) }
+        func four(_ a: [Int]) -> [Int] { (0..<4).map { $0 < a.count ? max(0, n(a[$0])) : 0 } }
+        p.name = Player.tidy(name); p.rd = n(rd); p.life = min(100, max(0, life)); p.again = n(again)
+        p.dmg = four(dmg); p.kod = four(kod); p.near = four(near)
+        p.shot = n(shot); p.hit = n(hit); p.dry = n(dry); p.rel = n(rel); p.pick = n(pick); p.shake = n(shake); p.got = n(got); p.claimN = n(claimN)
+        return p
+    }
+    static func tidy(_ s: String) -> String { String(s.filter { $0.isLetter || $0.isNumber || " ._-".contains($0) }.prefix(10)).trimmingCharacters(in: .whitespaces) }
+}
+struct Rules: Codable, Equatable { var arrow = true, prot = true, heart = true, titles = true, range = false }
+/// What the host decides for everyone.
+struct Table: Codable, Equatable {
+    enum Phase: Int, Codable { case lobby, count, play, end }
+    var ph = Phase.lobby, rd = 0, at = 0.0, win = -1, rules = Rules(), pickN = 0, pickWho = -1, ko = [0, 0, 0, 0], note = "", seats = [true, false, false, false]
+}
+/// One change of a flash: number, moment on the host's clock, light on.
+struct Change: Codable { var k: Int, t: Double, on: Bool }
+private struct Message: Codable {
+    var v = 1, k = "", id: String?, slot: Int?, t: Double?, h: Double?
+    var player: Player?, table: Table?, changes: [Change]?, delay: [Double]?
+}
+
+/// Connects 2 to 4 iPhones directly with each other, over Wi-Fi or without any network. The host's phone is the middle.
+final class Link {
+    struct Found: Identifiable, Equatable { let id: String, name: String; fileprivate let endpoint: NWEndpoint }
+    static let service = "_winkduel._udp"
+    let host: Bool
+    private(set) var slot = 0
+    // On the main queue:
+    var onPlayer: ((Int, Player) -> Void)?, onGone: ((Int) -> Void)?, onTable: ((Table) -> Void)?, onJoined: (() -> Void)?, onEnd: ((String) -> Void)?
+    // On the link's own queue, straight away:
+    var onChanges: ((Int, [Change], [Double]) -> Void)?
+
+    private let queue = DispatchQueue(label: "link", qos: .userInteractive), me = String(UUID().uuidString.prefix(12))
+    private var listener: NWListener?, name = "", closed = false, timer: DispatchSourceTimer?, beat = 0
+    private struct Guest { var slot: Int, line: NWConnection, heard: Double }
+    private var guests: [String: Guest] = [:]
+    private var door: NWEndpoint?, line: NWConnection?, heard = clockMs(), dialled = 0.0, joined = false
+    private var mine = Player(), table: Table?, others: [Int: Player] = [:], recent: [Change] = [], delay: [Double] = []
+    private var pings: [(rtt: Double, off: Double)] = []
+    private let lock = NSLock()
+    private var off = 0.0
+
+    init(host: Bool) { self.host = host }
+    /// This phone's clock + offset = the host's clock.
+    var offset: Double { lock.lock(); defer { lock.unlock() }; return off }
+    var time: Double { clockMs() + offset }
+    var clock: [Double] { queue.sync { pings.min { $0.rtt < $1.rtt }.map { [$0.rtt, $0.off] } ?? [] } }
+
+    private static var ways: NWParameters {
+        let p = NWParameters.udp
+        p.includePeerToPeer = true                     // also works with no Wi-Fi network at all
+        p.serviceClass = .interactiveVideo
+        p.allowLocalEndpointReuse = true
+        return p
+    }
+
+    // ---- host
+    func open(name: String) {
+        self.name = name.isEmpty ? "A duel" : name
+        queue.async { self.listen(); self.keepUp() }
+    }
+    private func listen() {
+        guard !closed else { return }
+        #if targetEnvironment(simulator)
+        let made = try? NWListener(using: Self.ways, on: 45871)
+        #else
+        let made = try? NWListener(using: Self.ways)
+        #endif
+        guard let l = made else { DispatchQueue.main.async { self.onEnd?("This phone couldn't open a duel. Turn Wi-Fi on and try again.") }; return }
+        l.service = NWListener.Service(name: "\(name)~\(me.prefix(4))", type: Self.service)
+        l.newConnectionHandler = { [weak self] c in guard let self else { return }; c.start(queue: self.queue); self.hear(c) }
+        l.stateUpdateHandler = { [weak self, weak l] s in
+            guard let self, self.listener === l else { return }
+            if case .failed = s { l?.cancel(); self.queue.asyncAfter(deadline: .now() + 0.5) { self.listen() } }
+        }
+        l.start(queue: queue); listener = l
+    }
+
+    // ---- guest
+    func join(_ f: Found) { queue.async { self.door = f.endpoint; self.heard = clockMs(); self.dial(); self.keepUp() } }
+    func joinHere() { queue.async { self.door = .hostPort(host: "127.0.0.1", port: 45871); self.heard = clockMs(); self.dial(); self.keepUp() } }
+    private func dial() {
+        guard !closed, let door else { return }
+        line?.cancel(); dialled = clockMs()
+        let c = NWConnection(to: door, using: Self.ways)
+        line = c
+        c.start(queue: queue); hear(c)
+        for i in 0..<10 { queue.asyncAfter(deadline: .now() + Double(i) * 0.09) { if self.line === c { self.ping() } } }
+    }
+    private func ping() { send(Message(k: "p", t: clockMs()), line) }
+
+    // ---- both
+    private func hear(_ c: NWConnection) {
+        c.receiveMessage { [weak self, weak c] data, _, _, error in
+            guard let self, let c, !self.closed else { return }
+            if let data, data.count < 6000, let m = try? JSONDecoder().decode(Message.self, from: data), m.v == 1 { self.got(m, c) }
+            if error == nil { self.hear(c) }
+        }
+    }
+    private func send(_ m: Message, _ c: NWConnection?) {
+        guard let c, let d = try? JSONEncoder().encode(m) else { return }
+        c.send(content: d, completion: .contentProcessed { _ in })
+    }
+    private func tellAll(_ m: Message, but: Int = -1) { for g in guests.values where g.slot != but { send(m, g.line) } }
+
+    private func got(_ m: Message, _ c: NWConnection) {
+        host ? asHost(m, c) : asGuest(m, c)
+    }
+    private func asHost(_ m: Message, _ c: NWConnection) {
+        if m.k == "p" { return send(Message(k: "q", t: m.t, h: clockMs()), c) }
+        guard let id = m.id, id.count <= 12 else { return }
+        if m.k == "bye" { if let g = guests.removeValue(forKey: id) { left(g.slot) }; return }
+        if guests[id] == nil {
+            guard m.k == "s" else { return }
+            guard let free = (1...3).first(where: { s in !guests.values.contains { $0.slot == s } }) else { return send(Message(k: "full"), c) }
+            guests[id] = Guest(slot: free, line: c, heard: clockMs())
+        }
+        if guests[id]!.line !== c { guests[id]!.line.cancel(); guests[id]!.line = c }
+        guests[id]!.heard = clockMs()
+        let slot = guests[id]!.slot
+        if let ch = m.changes { pass(slot, ch, m.delay); tellAll(Message(k: "e", slot: slot, changes: Array(ch.prefix(8)), delay: m.delay), but: slot) }
+        if let p = m.player?.clean() {
+            let new = others[slot] != p; others[slot] = p
+            if new { tellAll(Message(k: "o", slot: slot, player: p), but: slot) }
+            DispatchQueue.main.async { self.onPlayer?(slot, p) }
+            if m.k == "s", let table { send(Message(k: "w", slot: slot, table: table), c) }
+        }
+    }
+    private func left(_ slot: Int) { others[slot] = nil; DispatchQueue.main.async { self.onGone?(slot) } }
+    private func asGuest(_ m: Message, _ c: NWConnection) {
+        guard c === line else { return }
+        heard = clockMs()
+        switch m.k {
+        case "q":
+            guard let t = m.t, let h = m.h else { return }
+            let now = clockMs(), rtt = now - t
+            guard rtt >= 0, rtt < 3000 else { return }
+            let new = (rtt: rtt, off: h + rtt / 2 - now)
+            // A phone's clock stops while it sleeps. If this answer can't be true with the old clock, start measuring again.
+            if pings.contains(where: { abs($0.off - new.off) > ($0.rtt + rtt) / 2 + 40 }) { pings = [] }
+            pings = pings.suffix(23) + [new]
+            let best = pings.min { $0.rtt < $1.rtt }!.off
+            lock.lock(); off = best; lock.unlock()
+        case "w":
+            guard let t = m.table, let s = m.slot, (1...3).contains(s), t.ko.count == 4, t.seats.count == 4, t.at.isFinite else { return }
+            slot = s; table = t
+            let first = !joined; joined = true
+            DispatchQueue.main.async { if first { self.onJoined?() }; self.onTable?(t) }
+        case "o":
+            guard let s = m.slot, (0...3).contains(s), let p = m.player?.clean() else { return }
+            others[s] = p; DispatchQueue.main.async { self.onPlayer?(s, p) }
+        case "e": if let s = m.slot, let ch = m.changes { pass(s, ch, m.delay) }
+        case "full": end("That duel already has 4 players.")
+        case "bye": end("The host ended the duel.")
+        default: break
+        }
+    }
+    private func pass(_ s: Int, _ ch: [Change], _ d: [Double]?) {
+        guard (0...3).contains(s), s != slot else { return }
+        onChanges?(s, ch.prefix(8).filter { $0.t.isFinite && $0.k >= 0 }, d ?? [])
+    }
+    private func end(_ why: String) { DispatchQueue.main.async { self.onEnd?(why) } }
+
+    /// This phone's flash changed. Sent at once, together with the changes before it in case one got lost.
+    func changed(_ k: Int, _ t: Double, _ on: Bool, _ own: (off: Double, on: Double)?) {
+        let shared = t + offset
+        queue.async {
+            self.recent = self.recent.suffix(5) + [Change(k: k, t: shared, on: on)]
+            self.delay = own.map { [$0.off, $0.on] } ?? []
+            self.sendChanges()
+        }
+    }
+    private func sendChanges() {
+        guard !recent.isEmpty else { return }
+        let m = Message(k: "e", id: host ? nil : me, slot: slot, changes: recent, delay: delay)
+        host ? tellAll(m) : send(m, line)
+    }
+    func clearChanges() { queue.async { self.recent = [] } }
+    func tell(_ p: Player) { queue.async { self.mine = p; self.sendMine() } }
+    private func sendMine() { host ? tellAll(Message(k: "o", slot: 0, player: mine)) : send(Message(k: "s", id: me, player: mine), line) }
+    func share(_ t: Table) { queue.async { self.table = t; for g in self.guests.values { self.send(Message(k: "w", slot: g.slot, table: t), g.line) } } }
+
+    /// Four times a second: everything is repeated, silent phones are dropped, and lost lines are dialled again.
+    private func keepUp() {
+        guard timer == nil else { return }
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .now() + 0.05, repeating: 0.25)
+        t.setEventHandler { [weak self] in self?.upkeep() }
+        t.resume(); timer = t
+    }
+    private func upkeep() {
+        guard !closed else { return }
+        beat += 1
+        sendMine(); sendChanges()
+        if host {
+            for (id, g) in guests where clockMs() - g.heard > 6000 { guests[id] = nil; g.line.cancel(); left(g.slot) }
+            for g in guests.values { if let table { send(Message(k: "w", slot: g.slot, table: table), g.line) }; for (s, p) in others where s != g.slot { send(Message(k: "o", slot: s, player: p), g.line) } }
+        } else {
+            if beat % 4 == 0 { ping() }
+            let quiet = clockMs() - heard
+            if quiet > 12000 { end(joined ? "Lost the connection to the host." : "Couldn't reach that phone. Keep both phones close, with Wi-Fi and Bluetooth on."); heard = clockMs() } else if quiet > 1800, clockMs() - dialled > 2500 { dial() }
+        }
+    }
+    func close() {
+        queue.async {
+            guard !self.closed else { return }
+            let bye = Message(k: "bye", id: self.host ? nil : self.me)
+            self.host ? self.tellAll(bye) : self.send(bye, self.line)
+            self.closed = true; self.timer?.cancel()
+            self.queue.asyncAfter(deadline: .now() + 0.3) { self.listener?.cancel(); self.line?.cancel(); for g in self.guests.values { g.line.cancel() } }
+        }
+    }
+}
+
+/// Lists the duels that phones nearby have opened.
+final class Finder: ObservableObject {
+    @Published var duels: [Link.Found] = []
+    @Published var blocked = false
+    private var browser: NWBrowser?
+    func start() {
+        guard browser == nil else { return }
+        let p = NWParameters.udp; p.includePeerToPeer = true
+        let b = NWBrowser(for: .bonjour(type: Link.service, domain: nil), using: p)
+        b.browseResultsChangedHandler = { [weak self] results, _ in
+            self?.duels = results.compactMap { r in
+                guard case .service(let name, _, _, _) = r.endpoint else { return nil }
+                return Link.Found(id: name, name: Player.tidy(name.split(separator: "~").first.map(String.init) ?? ""), endpoint: r.endpoint)
+            }.sorted { $0.id < $1.id }
+        }
+        b.stateUpdateHandler = { [weak self] s in if case .waiting = s { self?.blocked = true } else if case .ready = s { self?.blocked = false } }
+        b.start(queue: .main); browser = b
+    }
+    func stop() { browser?.cancel(); browser = nil; duels = []; blocked = false }
+}

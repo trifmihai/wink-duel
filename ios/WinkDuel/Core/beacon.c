@@ -199,6 +199,7 @@ int bc_targets(Beacon *b, double t, BCTarget *out) {
     Track *k = &b->tr[i]; if (!k->live) continue; double p[3], s = fmin(fmax(t - k->last, 0), 250) / 1000; for (int a = 0; a < 3; a++) p[a] = k->d[a] + k->v[a] * s; unit(p);
     BCTarget q = {0, 0, (float)k->r, -1, 0, k->last, k->born}; if (k->away || !place(b, m, p, &q.x, &q.y) || !inside(b, q.x, q.y, -(float)k->r)) continue;
     for (int o = 0; o < BC_PLAYERS; o++) if (b->owner[o] == i) { q.who = o; q.state = k->score[o] >= 2.4 ? 2 : 1; for (int p = 0; p < BC_PLAYERS; p++) if (p != o && b->close[o < p ? o : p][o < p ? p : o]) q.state = 1; }
+    if (q.who < 0 && b->players < 2) { if (k->lit && k->r < 60 && t - k->last < 120) out[n++] = q; continue; }      // practising alone: any light will do
     if (q.who < 0) { int may = 0; for (int o = 0; o < BC_PLAYERS; o++) if (b->edges[o] && b->owner[o] < 0 && k->score[o] > -1 && k->lost[o] < 1) may = 1; if (!may || !k->lit || k->blinks > 2) continue; }
     out[n++] = q;
   }

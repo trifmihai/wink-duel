@@ -1,29 +1,29 @@
 import AVFoundation
 import CoreMedia
 
-/// The back camera at 60 pictures a second, upright. Every picture is searched for lights before it is passed on.
+/// The back camera at 60 pictures a second, upright. Every picture is handed on the moment it arrives.
 final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
-    enum Problem: String, Error { case denied = "NotAllowedError", missing = "NotFoundError" }
+    enum Problem: Error { case denied, missing }
     static let width = 720, height = 1280
-    var onPicture: ((CVPixelBuffer, [Light], Double) -> Void)?
+    /// On the camera's own queue: the picture, when it was taken (ms on this phone's clock), and the focal length in pixels.
+    var onPicture: ((CVPixelBuffer, Double, Double) -> Void)?
     private(set) var device: AVCaptureDevice?
     private let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "camera", qos: .userInteractive)
     private let control = DispatchQueue(label: "camera.control")
-    private let finder = Finder()
     private var ready = false, focal = 0.785
     #if targetEnvironment(simulator)
     private lazy var pretend = PretendCamera { [weak self] in self?.handle($0, $1) }
     #endif
 
-    func start(_ done: @escaping (Result<Double, Problem>) -> Void) {
+    func start(_ done: @escaping (Problem?) -> Void) {
         #if targetEnvironment(simulator)
-        pretend.start(); done(.success(focal))
+        pretend.start(); DispatchQueue.main.async { done(nil) }
         #else
         AVCaptureDevice.requestAccess(for: .video) { ok in
             self.control.async {
-                var answer: Result<Double, Problem> = .failure(ok ? .missing : .denied)
-                if ok, self.ready || self.prepare() { if !self.session.isRunning { self.session.startRunning() }; answer = .success(self.focal) }
+                var answer: Problem? = ok ? .missing : .denied
+                if ok, self.ready || self.prepare() { if !self.session.isRunning { self.session.startRunning() }; answer = nil }
                 DispatchQueue.main.async { done(answer) }
             }
         }
@@ -83,5 +83,5 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         if let clock = session.synchronizationClock { time = CMSyncConvertTime(time, from: clock, to: CMClockGetHostTimeClock()) }
         handle(picture, CMTimeGetSeconds(time) * 1000)
     }
-    private func handle(_ picture: CVPixelBuffer, _ taken: Double) { onPicture?(picture, finder.find(picture), taken) }
+    private func handle(_ picture: CVPixelBuffer, _ taken: Double) { onPicture?(picture, taken, focal * Double(Self.height)) }
 }

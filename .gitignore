@@ -5,3 +5,6 @@
 *-data-A*
 *-data-B*
 footage/
+ios/build/
+ios/*.xcodeproj
+ios/WinkDuel/Info.plist

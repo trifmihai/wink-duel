@@ -12,7 +12,7 @@ typedef struct { float x, y, r; int who, state; double seen, born; } BCTarget;  
 typedef struct Beacon Beacon;
 Beacon *bc_new(void);
 void bc_free(Beacon *);
-void bc_reset(Beacon *, int players);                               // players: how many are in the match, this phone included
+void bc_reset(Beacon *, int players);                               // players: how many are in the match, this phone included. 1: practice, any light will do
 // When player `slot` should change its flash. k counts changes: even is dark, odd is light again.
 double bc_due(int slot, double start, long k);
 int bc_find(const uint8_t *luma, int w, int h, int row, BCLight *out);     // out holds BC_LIGHTS
