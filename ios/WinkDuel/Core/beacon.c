@@ -200,7 +200,6 @@ static int stands(const uint8_t *g, double x, double y, double r) {
   }
   return least < 0 ? 0 : least;
 }
-static int peak(const uint8_t *g, double x, double y) { int cx = x, cy = y, top = 0; if (cx < 1 || cy < 1 || cx > GW - 2 || cy > GH - 2) return 255; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (g[(cy + j) * GW + cx + i] > top) top = g[(cy + j) * GW + cx + i]; return top; }
 int bc_check(Beacon *b, double t, BCLight *L, int n, int w, int h, float f) {
   if (!grid) return n; double m[9], s = w / GW < h / GH ? w / GW : h / GH; held(b, t, m); int had = n; const uint8_t *g = grid->g;
   if (b->wasOk && t - b->last < 90) {
@@ -212,7 +211,7 @@ int bc_check(Beacon *b, double t, BCLight *L, int n, int w, int h, float f) {
     }
     for (int j = 0; j < had; j++) {                                     // lights that seem new
       double d[3], a = (L[j].x - w * .5) / f, c = -(L[j].y - h * .5) / f; float u, v; for (int i = 0; i < 3; i++) d[i] = m[6 + i] + m[i] * a + m[3 + i] * c; unit(d); if (!place(b, b->m, d, &u, &v)) continue;
-      int before = stands(b->was, u / s, v / s, L[j].r / s), now = stands(g, L[j].x / s, L[j].y / s, L[j].r / s); if (before > 15 && before > now * .3 && (b->players > 2 || peak(b->was, u / s, v / s) >= peak(g, L[j].x / s, L[j].y / s) - 20)) L[j].big |= BC_BEFORE;          // something already there that is now much brighter is a flash in front of it. Only between two players, where it can't be the wrong one
+      int before = stands(b->was, u / s, v / s, L[j].r / s), now = stands(g, L[j].x / s, L[j].y / s, L[j].r / s); if (before > 15 && before > now * .3) L[j].big |= BC_BEFORE;
     }
     b->w = ow; b->h = oh;
   }

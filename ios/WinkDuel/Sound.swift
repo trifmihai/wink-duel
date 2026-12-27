@@ -210,10 +210,10 @@ final class Sound {
             self.engine.stop(); self.fitted = "other 1"
             NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: self.engine)
             self.queue.async {
-                self.engine.mainMixerNode.installTap(onBus: 0, bufferSize: 512, format: nil) { b, _ in
-                    guard heard < 0, let d = b.floatChannelData?[0] else { return }
-                    var top: Float = 0; for i in 0..<Int(b.frameLength) { top = max(top, abs(d[i])) }
-                    if top > 0.02 { heard = (CACurrentMediaTime() - from) * 1000 }
+                // iOS hands over the sound in long pieces, some 0.4 s at once. When a sound was heard is written in the piece, not when the piece arrives.
+                self.engine.mainMixerNode.installTap(onBus: 0, bufferSize: 512, format: nil) { b, when in
+                    guard heard < 0, when.isHostTimeValid, let d = b.floatChannelData?[0], let i = (0..<Int(b.frameLength)).first(where: { abs(d[$0]) > 0.02 }) else { return }
+                    heard = (AVAudioTime.seconds(forHostTime: when.hostTime) + Double(i) / b.format.sampleRate - from) * 1000
                 }
                 for i in 0..<12 { self.play("shot", after: Double(i) * 0.05) }
             }
