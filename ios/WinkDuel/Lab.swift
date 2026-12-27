@@ -52,7 +52,7 @@ enum Opt: String, CaseIterable, Identifiable {
         case .life: return Info(title: "Life circles", names: ["Never", "Sometimes", "Often"], normal: 1)
         case .bang: return Info(title: "Flashbangs", names: ["Never", "After 2 kills or deaths", "From the start"], normal: 1, note: "Shoot the lightning circle to take one. Its button, bottom left, sets it off when you want: everyone else’s screen goes white and they can’t fire. It is one single flash, softer when Reduce Motion is on.")
         case .blind: return Info(title: "A flashbang blinds for", names: ["1 s", "2 s", "3 s"], normal: 0)
-        case .monster: return box("Monster", false, "When no opponent is near, something may stand in the room, and scream at you. It can’t hurt you and gives no points. Shoot it to make it go, which costs the bullet, or let it pass. It is gone the moment a player could be in view.")
+        case .monster: return Info(title: "Monster", names: ["Off", "A different one every time", "Screams", "Stands still", "Only in your flash", "Crawls", "Behind you"], normal: 0, note: "When no opponent is near, something may be in the room, and some of them scream. Sometimes nothing comes. It can’t hurt you and gives no points. Shoot it to make it go, which costs the bullet, or look away. It is gone the moment a player could be in view.")
         case .heal: return box("Life slowly returns if nobody hits you", false)
         case .prize: return Info(title: "A knockout gives you", names: ["Nothing", "25 life", "Full bullets"], normal: 0)
         case .start: return Info(title: "Time to spread out first", names: ["3 s", "10 s", "20 s"], normal: 0)

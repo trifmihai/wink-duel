@@ -4,9 +4,10 @@ import AVFoundation
 /// They are played the way a chest camera would hear them: through one overloaded microphone that goes dull for a moment after a hit.
 final class Sound {
     enum Mood { case off, calm, hard, down }
-    private static let level: [String: Float] = ["shot": 1, "far": 0.5, "casing": 0.13, "hit": 1, "hurt": 1, "empty": 0.5, "reload": 0.6, "heart": 0.6, "knockout": 0.8, "down": 1, "pulse": 0.9, "buzz": 0.7, "kick": 0.85, "whiz": 0.55, "crack": 0.5, "revive": 0.5, "pickup": 0.45, "tick": 0.35, "cloth": 0.16, "air": 0.1, "calm": 0.05, "hard": 0.2, "flashbang": 1, "ringing": 0.3, "pain": 0.9, "death": 1, "theirs": 0.7, "scream": 0.8]
+    private static let level: [String: Float] = ["shot": 1, "far": 0.5, "casing": 0.13, "hit": 1, "hurt": 1, "empty": 0.5, "reload": 0.6, "heart": 0.6, "knockout": 0.8, "down": 1, "pulse": 0.9, "buzz": 0.7, "kick": 0.85, "whiz": 0.55, "crack": 0.5, "revive": 0.5, "pickup": 0.45, "tick": 0.35, "cloth": 0.16, "air": 0.1, "calm": 0.05, "hard": 0.2, "flashbang": 1, "ringing": 0.3, "pain": 0.9, "death": 1, "theirs": 0.7, "scream": 0.6, "roar": 0.75, "shriek": 0.55, "breath": 0.7, "skitter": 0.8, "creak": 0.4]          // the last six are the monsters. None is louder than your own fall
     private static let inside: Set<String> = ["hurt", "pulse", "buzz", "kick", "crack", "down", "heart", "revive", "flashbang", "ringing", "pain", "death"]     // felt in your own body, so never dulled
-    private static let vary: [String: Double] = ["shot": 0.05, "far": 0.08, "casing": 0.14, "cloth": 0.3, "hit": 0.08, "whiz": 0.2, "crack": 0.12, "kick": 0.06, "pain": 0.05, "death": 0.04, "theirs": 0.05]
+    private static let vary: [String: Double] = ["shot": 0.05, "far": 0.08, "casing": 0.14, "cloth": 0.3, "hit": 0.08, "whiz": 0.2, "crack": 0.12, "kick": 0.06, "pain": 0.05, "death": 0.04, "theirs": 0.05, "scream": 0.06, "roar": 0.06, "shriek": 0.07, "breath": 0.08, "skitter": 0.08, "creak": 0.12]
+    private static let monsters: Set<String> = ["scream", "roar", "shriek", "breath", "skitter", "creak"]
     private var engine = AVAudioEngine(), world = AVAudioMixerNode(), body = AVAudioMixerNode(), dull = AVAudioUnitEQ(numberOfBands: 1), squash = Sound.squasher()
     private static func squasher() -> AVAudioUnitEffect { AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_DynamicsProcessor, componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0)) }
     private var outer: [AVAudioPlayerNode] = [], inner: [AVAudioPlayerNode] = [], turn = [0, 0]
@@ -91,7 +92,8 @@ final class Sound {
         let files = Sounds.choice(name, picked)?.files ?? [name], v = Self.vary[name] ?? 0.025
         return files.flatMap { f -> [AVAudioPCMBuffer] in
             guard let url = Bundle.main.url(forResource: f, withExtension: "wav", subdirectory: "sounds") ?? Bundle.main.url(forResource: f, withExtension: "wav"), let file = try? AVAudioFile(forReading: url), let read = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)), (try? file.read(into: read)) != nil else { problem = "missing \(f)"; return [] }
-            return ["air", "calm", "hard", "flashbang", "ringing"].contains(name) ? [read] : [1, 1 - v, 1 - v / 2, 1 + v / 2, 1 + v].compactMap { Self.stretch(read, $0, format) }
+            let k = Self.monsters.contains(name) ? file.processingFormat.sampleRate / format.sampleRate : 1          // these are files with 48,000 values a second
+            return ["air", "calm", "hard", "flashbang", "ringing"].contains(name) ? [read] : [1, 1 - v, 1 - v / 2, 1 + v / 2, 1 + v].compactMap { Self.stretch(read, $0 * k, format) }
         }
     }
     /// Another sound for one moment of the game, from now on.
@@ -112,6 +114,9 @@ final class Sound {
         }
     }
     private weak var cry: AVAudioPlayerNode?
+    private var holdTo = 0.0
+    /// Your breath and the air of the room stop for a moment. 0: they are back.
+    func hold(_ s: Double) { queue.async { self.holdTo = CACurrentMediaTime() + s } }
     /// The monster is gone: its scream breaks off within 40 ms.
     func cut() { queue.async { guard let p = self.cry else { return }; self.cry = nil; let v = p.volume; for i in 1...4 { self.queue.asyncAfter(deadline: .now() + Double(i) * 0.01) { p.volume = v * (1 - Float(i) / 4); if i == 4 { p.stop(); if p.engine === self.engine, self.engine.isRunning { p.play() } } } } } }
     func hush() { queue.async { self.ear?.stop() } }
@@ -171,14 +176,14 @@ final class Sound {
         let due = CACurrentMediaTime() + after
         queue.asyncAfter(deadline: .now() + after) {
             guard CACurrentMediaTime() - due < 0.12, self.running, self.engine.isRunning, let b = self.store[name]?.randomElement() else { return }
-            if name == "scream" { self.cry = nil }
+            let monster = Self.monsters.contains(name); if monster { self.cry = nil }
             let own = Self.inside.contains(name), list = own ? self.inner : self.outer, i = own ? 1 : 0
             self.turn[i] = (self.turn[i] + 1) % list.count
             let p = list[self.turn[i]]
             p.volume = (Self.level[name] ?? 0.5) * gain * (name == "far" && self.onPhone ? 1.5 : 1); p.pan = side          // the phone's own speaker hardly plays the deep part of a shot far away
             p.scheduleBuffer(b, at: nil, options: .interrupts)
             if !p.isPlaying { p.play() }
-            if name == "scream" { self.cry = p } else if self.cry === p { self.cry = nil }          // that voice belongs to another sound now
+            if monster { self.cry = p } else if self.cry === p { self.cry = nil }          // that voice belongs to another sound now
         }
     }
     /// Ears: everything goes dull at once and clears over some seconds. 0 seconds: it stays that way.
@@ -199,7 +204,7 @@ final class Sound {
         // iOS doesn't always say when an interruption is over. Once a second: may we play again? During a call the answer is no.
         if running, called, now - asked > 1 { asked = now; if (try? AVAudioSession.sharedInstance().setActive(true)) != nil { called = false } }
         if running, now - checked > 0.25 { checked = now; refit() }
-        for b in beds.values where abs(b.player.volume - b.goal) > 0.0005 { b.player.volume += (b.goal - b.player.volume) * 0.09 }
+        for b in beds.values { let goal = now < holdTo ? 0 : b.goal; if abs(b.player.volume - goal) > 0.0005 { b.player.volume += (goal - b.player.volume) * 0.09 } }
         if let e = ears { let k = min(1, (CACurrentMediaTime() - e.start) / e.length); dull.bands[0].frequency = e.from * pow(16000 / e.from, Float(k)); if k >= 1 { ears = nil } }
     }
     #if targetEnvironment(simulator)

@@ -44,7 +44,7 @@ enum Rehearsal {
     /// Pulls out the headphones, so to speak, five times, and measures how long nothing is heard.
     private static var silences: [Double] = []
     private static func plugs(_ g: Game) { g.sound.pullPlug { ms in silences.append(ms); if silences.count < 5 { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { plugs(g) } } else { let worst = silences.contains { $0 < 0 } ? -1 : silences.max()!; note("CHECK sound back after \(silences.map { "\(Int($0))" }.joined(separator: ", ")) ms"); if worst < 0 || worst > 500 { note("FAIL sound took too long to come back") } } } }
-    private static var saw = 0, lastBeast = 0.0
+    private static var saw = Set<String>()
     private(set) static var playFrom = 0.0        // nobody fires in the first 8 seconds, so that there is time to picture the circle
     /// Picks every sound there is once, as a person would in the Sounds menu, then goes back to the normal ones.
     @MainActor static func trySounds(_ g: Game) async {
@@ -95,7 +95,7 @@ enum Rehearsal {
                 note("NUMBERS " + g.table.stats.enumerated().map { "\($0.offset):" + $0.element.map(String.init).joined(separator: "/") }.joined(separator: " "))
                 note("FLASH " + pattern + ". camera at its darkest \(g.radar.darkest)")
                 note("CHECK \(g.winner). shots \(g.shots.count), landed \(ok). \(g.speed ?? "no circle"). frames \(g.radar.count.frames), sound: \(g.sound.problem.isEmpty ? "ok" : g.sound.problem)")
-                if value("-hide") != nil { note(saw > 0 ? "CHECK the monster came \(saw) times, never together with a circle" : "FAIL no monster") }
+                if value("-hide") != nil { note(saw.count == Game.Fright.allCases.count ? "CHECK all \(saw.count) monsters came, never together with a circle" : "FAIL only these monsters came: \(saw.sorted().joined(separator: ", "))") }
                 note((value("-day") != nil) == g.radar.isDay ? "CHECK \(g.radar.isDay ? "daylight, seen as day" : "no daylight, seen as dark")" : "FAIL day and dark mixed up")
                 if g.births > 60 { note("FAIL the circle was new again and again: \(g.births) times") }
                 let bangs = g.me.bang, taken = g.shots.filter { $0.result == "flashbang" }.count
@@ -213,9 +213,9 @@ enum Rehearsal {
         }
         // One picture of everything that can be found or can happen.
         if let b = g.beast {
-            if b.born != lastBeast { lastBeast = b.born; saw += 1 }
+            if b.worst { saw.insert("\(b.kind)") }
             if !g.circles.isEmpty { note("FAIL monster together with an opponent") }
-            if b.face, b.half > 100 { shoot("monster-face", still: true) } else if !b.face, b.shown > 0.9, did.contains("shot monster-face") { shoot("monster", still: true) }
+            if b.worst, b.shown > 0.9 { shoot("monster-\(b.kind)", still: true) }
         }
         if g.blind { shoot("flashbang", after: 0.15, still: true) } else if g.reloadSky?.spoken == true { shoot("reload", still: true) } else if g.bangSky != nil { shoot("find-flashbang", still: true) } else if g.lifeSky != nil { shoot("life", still: true) }
         // A flashbang that was taken: nothing may happen by itself. After 3 seconds the button is pressed.

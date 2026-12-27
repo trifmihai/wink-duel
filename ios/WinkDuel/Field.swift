@@ -166,7 +166,7 @@ final class Field: UIView {
             g.look(t, width: w, height: h) { px, py in Lens.bend(CGPoint(x: px * k - s.0 * h / 2, y: py * k + s.1 * h / 2), h) }
             for c in g.circles { whereabouts[c.light.who] = (c.at, c.r, now) }
             circles(now)
-            if let b = g.beast { g.lens.look.ghost = [f(b.at.x * 2 / bounds.height), f(-b.at.y * 2 / bounds.height), f(b.half * 2 / bounds.height), f(b.shown)]; g.lens.look.face = b.face; g.lens.look.gone = b.shot > 0 ? f(min(1, (clockMs() - b.shot) / 250)) : 0 }
+            if let b = g.beast { g.lens.look.ghost = [f(b.at.x * 2 / bounds.height), f(-b.at.y * 2 / bounds.height), f(b.half * 2 / bounds.height), f(b.shown)]; g.lens.look.face = b.picture; g.lens.look.front = b.front; g.lens.look.mirror = b.mirror; g.lens.look.gone = b.shot > 0 ? f(min(1, (clockMs() - b.shot) / 250)) : 0 }
             if (dead < 0.985 || cover < 1) && whiteness < 0.98 || t - drawn > 300 { drawn = t; g.lens.view.draw() }
             moved = calm ? .identity : CGAffineTransform(translationX: x, y: y).rotated(by: tilt).scaledBy(x: size, y: size); rings.setAffineTransform(moved)          // only together with a new picture, or the circles would jump off the lights
         }

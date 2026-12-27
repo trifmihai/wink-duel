@@ -316,7 +316,7 @@ final class Game: ObservableObject {
         }
         func sky(_ s: inout Sky?) { guard s != nil else { return }; let f = radar.find(s!.dir, at: t); s!.at = f.point.map { place($0.x, $0.y) }; s!.side = f.side }
         if reloadSky != nil, let d = radar.above(Game.skyUp) { reloadSky!.dir = d }          // whichever way you face, it is straight above
-        sky(&reloadSky); sky(&lifeSky); sky(&bangSky); haunt(all, t, h)
+        sky(&reloadSky); sky(&lifeSky); sky(&bangSky); haunt(all, t, w, h)
         // Raise the phone and keep it there for a moment: that reloads, with or without a tap.
         // From half a magazine down its circle already waits there, without a word or an arrow: fill up now, or fight on with what you have.
         if reloadSky == nil, fighting, pick(.reload) == 0, law.bullets > 0, ammo > 0, ammo <= full / 2, let d = radar.above(Game.skyUp) { reloadSky = Sky(dir: d, born: clockMs(), spoken: false) } else if let s = reloadSky, !s.spoken, ammo > full / 2 { reloadSky = nil }
@@ -463,43 +463,198 @@ final class Game: ObservableObject {
     private func reload() { reloadedAt = clockMs(); wasEmpty = ammo == 0; let got = full - ammo; ammo = full; reloadSky = nil; me.rel += 1; sound.play("reload"); haptics.play(Sounds.choice("reload", picks)?.id.contains("pistol-slide") == true ? .slide : .reload); badge("+\(got) bullets", true); say = ""; publish() }
     private func gain() { lens.crack(-1); me.pick += 1; badge(me.life < 100 ? "+\(Game.lifeGain) life" : "Yours. Life already full", true); me.life = min(100, me.life + Game.lifeGain); lifeSky = nil; sound.play("pickup"); haptics.play(.revive, 0.7); publish() }
 
-    // ---- the monster, only if the host switched it on
-    /// It stands somewhere in the room for a moment, then its face rushes at you and screams. It never does anything to you, and never gets a circle.
-    struct Beast { var dir: [Double]?, born: Double, shift = 0.0, at = CGPoint.zero, half = 0.0, shown = 0.0, face = false, screamed = false, shot = 0.0
+    // ---- the monsters, only if the host switched them on
+    /// Five of them, each frightening for another reason. None ever does anything to you, gets a circle, or stays when a player could be in view.
+    /// The numbers are the Lab's choices. 1 there is "a different one every time".
+    enum Fright: Int, CaseIterable { case screamer = 2, still, flash, crawler, behind }
+    struct Beast {
+        let kind: Fright, born: Double, flip: Bool, pace: Double, mute: Bool          // pace: slower or faster than the last one. mute: this time the worst part doesn't come
+        var dir: [Double]?, shift = 0.0, at = CGPoint.zero, half = 0.0, shown = 0.0, picture = "figure", mirror = false, front = false, wide = 0.3
+        var step = 0, since = 0.0, next = 0.0, last = 0.0, lit = false, worst = false, shot = 0.0          // worst: this is the moment it is all about
         /// Your aim is on it.
-        var over: Bool { shown > 0.3 && abs(at.x) < half * (face ? 0.6 : 0.3) && abs(at.y) < half }
+        var over: Bool { shown > 0.3 && abs(at.x) < half * wide && abs(at.y) < half }
+        init(_ k: Fright, _ now: Double, sure: Bool) { kind = k; born = now; flip = .random(); pace = .random(in: 0.75...1.35); mute = !sure && Int.random(in: 0..<4) == 0; last = now }
     }
     private(set) var beast: Beast?
     private(set) var frights = 0
-    private var beastAt = 0.0, emptyFrom = 0.0, screamed = 0.0
-    static let beastFirst = 25000.0...35000.0, beastEvery = 35000.0...60000.0, beastStands = 800.0, beastRush = 220.0, beastStays = 480.0, beastMost = 3
-    private func vanish() { beast = nil; if screamed > 0 { screamed = 0; sound.cut() } }          // also when only the end of its scream is left
+    private var beastAt = 0.0, emptyFrom = 0.0, screamed = 0.0, most = 0, later = "", laterAt = 0.0
+    private static var deck: [Fright] = [], evening = 0                                // every monster comes once before any comes again. evening: matches with a monster since the app was opened
+    static let beastFirst = 20000.0...45000.0, beastEvery = 30000.0...80000.0, beastRest = 20000.0
+    /// The automatic check wants to see every one of them soon.
+    private static var hasty: Bool {
+        #if targetEnvironment(simulator)
+        return Rehearsal.isOn
+        #else
+        return false
+        #endif
+    }
+    private func vanish() {
+        if beast != nil || screamed > 0 { sound.hold(0) }
+        beast = nil; laterAt = 0; if screamed > 0 { screamed = 0; sound.cut() }
+    }          // also when only the end of its scream is left
+    /// It went by itself.
+    private func depart(_ now: Double) { beast = nil; beastAt = max(beastAt, now + (Game.hasty ? 2000 : Game.beastRest)) }
+    private func cry(_ name: String, _ side: Double, _ now: Double) { sound.cut(); sound.play(name, 1, side: Float(max(-0.9, min(0.9, side)))); screamed = now }
+    private func afterwards(_ name: String, _ now: Double) { later = name; laterAt = now + .random(in: 1500...4000) }
     /// Every picture, before it is drawn: any light that could be an opponent ends it at once.
-    private func haunt(_ all: [Circle], _ t: Double, _ h: Double) {
-        guard on(.monster) else { return vanish() }
+    private func haunt(_ all: [Circle], _ t: Double, _ w: Double, _ h: Double) {
+        guard pick(.monster) > 0 else { return vanish() }
         lens.haunt()
         let now = clockMs(), aimed: Bool = target?.at.map { abs($0.x) < h * 0.3 && abs($0.y) < h / 2 } ?? false, light: Bool = practice ? target != nil && aimed : !all.isEmpty
-        if light { emptyFrom = now }; if screamed > 0, now - screamed > 1400 { screamed = 0 }
+        if light { emptyFrom = now }; if screamed > 0, now - screamed > 2700 { screamed = 0 }
         let can = fighting && !blind && !light && me.prot < time && ammo > 0 && !low && reloadSky?.spoken != true && lifeSky == nil && bangSky == nil && !quiet && (left < 0 || left > 10)
-        guard can else { if !playing { beastAt = 0; frights = 0 }; if !light, let b = beast, b.shot > 0 { return dress(b, now, h, t) }; return vanish() }
-        if beastAt == 0 { beastAt = now + .random(in: Game.beastFirst) }
-        if let b = beast { return dress(b, now, h, t) }
+        guard can else { if !playing { beastAt = 0; frights = 0 }; if !light, let b = beast, b.shot > 0 { return dress(b, now, t, w, h) }; return vanish() }
+        if laterAt > 0, now > laterAt { laterAt = 0; cry(later, Bool.random() ? 0.9 : -0.9, now) }
+        if beastAt == 0 {
+            // The first match always has some. After that nobody can count on it: some matches have none.
+            beastAt = now + (Game.hasty ? 1000 : .random(in: Game.beastFirst)); Game.evening += 1
+            most = Game.hasty || practice ? 99 : Game.evening == 1 ? 3 : [0, 1, 1, 2, 2, 3].randomElement() ?? 1
+        }
+        if let b = beast { return dress(b, now, t, w, h) }
         let turn = radar.turning, heat = ProcessInfo.processInfo.thermalState
-        guard now > beastAt, now - emptyFrom > 6000, now - hurtAt > 5000, now - firedAt > 2500, frights < Game.beastMost, hypot(turn.0, turn.1) < 1.2, heat == .nominal || heat == .fair, lens.haunted else { return }
-        frights += 1; beastAt = now + .random(in: Game.beastEvery)
-        let up = radar.tilt.map { asin(max(-1, min(1, $0))) * 180 / .pi } ?? 0
-        dress(Beast(dir: radar.direction(up: max(-6, min(6, up)), away: .random(in: 6...13)), born: now, shift: .random(in: -0.12...0.12)), now, h, t)
+        guard now > beastAt, now - emptyFrom > 6000, now - hurtAt > 5000, now - firedAt > 2500, frights < most, hypot(turn.0, turn.1) < 1.2, heat == .nominal || heat == .fair, lens.haunted else { return }
+        // A false alarm: the room goes silent, or a board creaks, and nothing comes.
+        if !Game.hasty, frights > 0 || Game.evening > 1, Int.random(in: 0..<4) == 0 {
+            beastAt = now + .random(in: 15000...40000); sound.hold(.random(in: 2...4))
+            if Bool.random() { cry("creak", Bool.random() ? 0.9 : -0.9, now) }
+            return
+        }
+        frights += 1; beastAt = now + (Game.hasty ? 2000 : .random(in: Game.beastEvery))
+        var b = Beast(Fright(rawValue: pick(.monster)) ?? deal(), now, sure: Game.hasty)
+        let up = lookUp
+        b.shift = .random(in: -0.12...0.12)
+        switch b.kind {
+        case .still: b.dir = radar.direction(up: -3, away: .random(in: 35...65))          // beside you, out of view. It already stands there when you turn
+        case .crawler: b.dir = radar.direction(up: max(-24, min(-8, up - 8)), away: .random(in: 9...12)); if b.dir == nil { b.shift /= 2 }
+        case .behind: cry("breath", b.flip ? 0.9 : -0.9, now)
+        default: b.dir = radar.direction(up: max(-6, min(6, up)), away: .random(in: 6...13))
+        }
+        if b.kind != .still, b.kind != .behind, Bool.random() { sound.hold(3) }          // only sometimes, or silence itself would give it away
+        dress(b, now, t, w, h)
     }
-    private func dress(_ was: Beast, _ now: Double, _ h: Double, _ t: Double) {
-        var b = was; let age = now - b.born, calm = UIAccessibility.isReduceMotionEnabled, stands = Game.beastStands
-        if age > stands + Game.beastRush + Game.beastStays || b.shot > 0 && now - b.shot > 250 { beast = nil; return }
-        if let d = b.dir { let f = radar.find(d, at: t); if let p = f.point { b.at = Lens.bend(CGPoint(x: p.x * h / 1280, y: p.y * h / 1280), h) } else { return vanish() } } else { b.at = CGPoint(x: b.shift * h, y: 0) }
-        // It stays where it stands: first the whole figure, then only its face. The whole picture of it, hair and all, covers less than a third of the screen. With Reduce Motion the figure only fades.
-        let rush = calm ? 0 : max(0, min(1, (age - stands) / Game.beastRush)), ease = rush * rush
-        b.face = rush > 0.45; b.half = h * (b.face ? 0.11 + 0.06 * ease : 0.26 + 0.12 * ease); b.at.y += h * (b.face ? -0.17 * (1 - ease) : 0.06 * ease)
-        let rise: Double = min(1, age / 200), fall: Double = max(0, min(1, (stands + Game.beastRush + Game.beastStays - age) / 80)), rest: Double = b.shot > 0 ? max(0, 1 - (now - b.shot) / 250) : 1
-        b.shown = rise * fall * rest
-        if age > stands, !b.screamed, b.shot == 0 { b.screamed = true; screamed = now; sound.play("scream", 1, side: Float(max(-0.7, min(0.7, was.at.x / 200)))); adrenaline = min(1, adrenaline + 0.35) }
+    private var lookUp: Double { radar.tilt.map { asin(max(-1, min(1, $0))) * 180 / .pi } ?? 0 }
+    private func deal() -> Fright {
+        if Game.deck.isEmpty { Game.deck = Fright.allCases.shuffled() }
+        return Game.deck.removeLast()
+    }
+    /// Whether this phone's own flash was lit when the picture of `t` was taken.
+    private func alight(_ t: Double) -> Bool {
+        let at: Double = time - (clockMs() - t)
+        guard link != nil else { return Int(at / BC_HALF) % 2 == 1 }
+        let mine = Int32(table.place(slot)), n = Int32(table.count4)
+        var k = max(0, Int(at / BC_HALF) - 3)
+        while bc_when(mine, n, 0, k + 1) <= at { k += 1 }
+        return k % 2 == 1
+    }
+    /// 0 to 1 and back: there within `rise` ms after `from`, and gone within `fall` ms before `to`.
+    private func swell(_ now: Double, _ from: Double, _ to: Double, _ rise: Double, _ fall: Double) -> Double {
+        let a: Double = max(0, min(1, (now - from) / rise)), z: Double = max(0, min(1, (to - now) / fall))
+        return a * z
+    }
+    /// Its worst moment, always the same way: the sound and the face arrive in the same picture, with nothing just before them, because a small warning makes a fright smaller.
+    private func burst(_ b: inout Beast, _ picture: String, _ name: String, _ size: Double, _ long: Double, _ now: Double, _ h: Double, _ calm: Bool) {
+        if !b.worst { b.worst = true; b.since = now; cry(name, Double(b.at.x) / 200, now); adrenaline = min(1, adrenaline + 0.35) }
+        let age: Double = now - b.since, come: Double = calm ? 1 : min(1, age / 140), ease: Double = 1 - (1 - come) * (1 - come)
+        b.picture = picture; b.front = true; b.wide = 0.6
+        b.half = h * size * (calm ? 0.8 : 0.78 + 0.22 * ease)
+        b.shown = swell(now, b.since - (calm ? 0 : 300), b.since + long, calm ? 300 : 1, 120)
+    }
+    private func dress(_ was: Beast, _ now: Double, _ t: Double, _ w: Double, _ h: Double) {
+        var b = was; let calm = UIAccessibility.isReduceMotionEnabled, age: Double = now - b.born
+        if b.shot > 0 { if now - b.shot > 250 { depart(now); if b.mute { afterwards("breath", now) } } else { b.shown = was.shown > 0 ? 1 : 0; beast = b }; return }          // it falls apart where it was
+        var inView = true
+        if let d = b.dir {
+            if let p = radar.find(d, at: t).point { b.at = Lens.bend(CGPoint(x: p.x * h / 1280, y: p.y * h / 1280), h) } else { inView = false }
+        } else { b.at = CGPoint(x: b.shift * h, y: 0) }
+        b.mirror = b.flip
+        switch b.kind {
+        case .screamer:
+            // It stands somewhere for a moment. Then its face is right in front of you.
+            guard inView else { return vanish() }
+            let stands: Double = 900 * b.pace
+            if age < stands || b.mute {
+                b.picture = "figure"; b.half = h * 0.26; b.shown = swell(now, b.born, b.born + stands + (b.mute ? 700 : 80), 200, 80)
+                if age > stands + 700 { return depart(now) }
+            } else {
+                burst(&b, "face", "scream", 0.2, 620, now, h, calm)
+                if now - b.since > 620 { return depart(now) }
+            }
+        case .still:
+            // Someone stands there with their back to you, and never moves while you look. Look away and back: now the head faces you, the body still doesn't. The next time nobody is there.
+            #if targetEnvironment(simulator)
+            if Rehearsal.isOn { inView = age.truncatingRemainder(dividingBy: 2000) < 1400 }          // no motion sensors there: as if somebody looked away
+            #endif
+            if inView { inView = abs(Double(b.at.x)) < w / 2 + h * 0.03 }
+            b.picture = b.step == 0 ? "still" : "turned"; b.half = h * (b.step == 0 ? 0.19 : 0.26); b.shown = inView ? 1 : 0
+            if inView {
+                if b.since == 0 { b.since = now }
+                b.last = now
+                let stare: Double = now - b.since, patience: Double = 5000 * b.pace, left: Double = 1 - (stare - patience) / 3000
+                b.worst = b.step == 1
+                if b.worst, stare < 20 { adrenaline = min(1, adrenaline + 0.25) }
+                b.shown = max(0, min(1, left))                  // whoever keeps staring sees it sink into the dark
+                if b.shown == 0 { return depart(now) }
+            } else {
+                if b.since > 0, now - b.last > 350 {
+                    if b.last - b.since > 400 { b.step += 1 }
+                    b.since = 0
+                    if b.step == 2 { depart(now); if !b.mute { afterwards("creak", now) }; return }
+                }
+                if age > 30000 { if b.step == 0 { frights -= 1 }; return depart(now) }          // you never turned that way
+            }
+        case .flash:
+            // Only there while your own flash lights the room, closer every time. Then some seconds of nothing.
+            let sizes = [0.09, 0.13, 0.19, 0.27], times = b.pace > 1 ? 4 : 3, lit = alight(t)
+            if b.step < times {
+                guard inView else { return vanish() }
+                b.picture = "far"; b.half = h * sizes[b.step + 4 - times]
+                if b.since == 0 { if lit, !b.lit, now > b.next { b.since = now } } else if calm ? now - b.since > 900 : !lit || now - b.since > 200 {
+                    b.since = 0; b.step += 1; b.next = now + (b.step == times ? .random(in: 1300...2600) : .random(in: 550...1250))
+                }
+                b.shown = b.since == 0 ? 0 : calm ? swell(now, b.since, b.since + 900, 300, 300) : 1          // at most twice in a second
+            } else if !b.worst, now < b.next { b.shown = 0 } else if b.mute { depart(now); return afterwards("breath", now) } else {
+                if !b.worst { b.dir = radar.direction(up: lookUp, away: 2); b.at = .zero }          // wherever you look by now
+                guard inView || !b.worst else { return vanish() }
+                burst(&b, "near", "roar", 0.26, 760, now, h, calm)
+                if now - b.since > 760 { return depart(now) }
+            }
+            b.lit = lit
+        case .crawler:
+            // On all fours at the end of the room. It comes in lunges, louder and larger, and slips out of the picture below you.
+            let from: Double = 900 * b.pace, run: Double = age - from
+            if b.step == 0 {
+                guard inView else { return vanish() }
+                let sizes = [0.055, 0.07, 0.092, 0.125, 0.17, 0.235], k = max(0, min(4, Int(run / 330)))
+                let part: Double = run < 0 ? 0 : max(0, min(1, (run - Double(k) * 330) / 130))
+                b.picture = "crawl"; b.wide = 0.9
+                let grown: Double = sizes[k] + (sizes[k + 1] - sizes[k]) * part, slip: Double = calm ? 0 : max(0, run - 1650) / 160
+                b.half = h * (calm ? 0.09 : grown)
+                b.mirror = b.flip != (!calm && run > 0 && k % 2 == 1)                    // the other hand in front
+                b.at.y += b.half * 0.35 + h * 0.6 * slip
+                if run >= 0, b.since == 0 { b.since = now; cry("skitter", Double(b.at.x) / 200, now) }
+                b.shown = calm ? swell(now, b.born, b.born + from + 1650, 300, 300) : swell(now, b.born, b.born + from + 1900, 300, 40)
+                if run > 1810 { b.step = 1; b.shown = 0; b.next = now + .random(in: 650...1500); sound.cut(); if b.mute { depart(now); return afterwards("creak", now) } }
+            } else if !b.worst, now < b.next { b.shown = 0 } else {
+                if !b.worst { b.dir = radar.direction(up: lookUp, away: 2); b.at = .zero }
+                guard inView || !b.worst else { return vanish() }
+                burst(&b, "bite", "shriek", 0.24, 620, now, h, calm)
+                let below: Double = calm ? 0 : 1 - min(1, (now - b.since) / 140)
+                b.at.y += h * 0.12 * below          // up from below
+                if now - b.since > 620 { return depart(now) }
+            }
+        case .behind:
+            // First only breath, beside one ear. Then fingers around the edge of the picture on that side, and half a face. It is gone as soon as you turn. It never screams.
+            let size: Double = h * 0.21, half: Double = size * 640 / 896, side: Double = b.flip ? 1 : -1, begins: Double = b.born + 2300 + 600 * b.pace
+            if b.next == 0 { b.next = begins + 1300 + .random(in: 900...2200) }
+            b.picture = "peek"; b.front = true; b.wide = 0.65; b.half = size
+            var out: Double = max(0, min(1, (now - begins) / 1300)); out = out * out * (3 - 2 * out)
+            if b.step == 0, now > b.next || out > 0.4 && abs(radar.turning.0) > 0.7 { b.step = 1; b.since = now }
+            if b.step == 1 { out = min(out, max(0, 1 - (now - b.since) / 140)); if now - b.since > 160 { depart(now); if b.pace > 1.1 { afterwards("breath", now) }; return } }
+            b.worst = out > 0.95
+            b.shown = calm ? out : out > 0 ? 1 : 0
+            let hidden: Double = calm ? 0 : (1 - out) * 2 * half, x: Double = side * (w / 2 - half + hidden)
+            b.at = CGPoint(x: x, y: h * 0.02)
+        }
         beast = b
     }
 

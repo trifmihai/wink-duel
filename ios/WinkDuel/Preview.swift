@@ -145,6 +145,7 @@ struct TryView: View {
             case .life: return (["none", "✚", "✚ ✚ ✚"][v], 28)
             case .bang: return (["none", "after 2\nkills or\ndeaths", "from the\nstart"][v], 18)
             case .blind: return (at > 0.3 && at < 0.3 + Double(v + 1) * 0.75 ? "can’t see" : "…", 20)
+            case .monster: return (["—", "?", "stands,\nthen\nscreams", "don’t\nlook\naway", "closer\nwith each\nflash", "on the\nfloor", "listen"][v], 18)
             case .heal: return (v == 1 ? "\(min(100, 50 + Int(at * 9))) life" : "50 life", 24)
             case .prize: return (["—", "+25\nlife", "20\nbullets"][v], 26)
             case .start: return (["3", "10", "20"][v], 48)
@@ -185,6 +186,7 @@ extension Opt {
         case .night: return v == 1 ? "You see the room." : "As dark as it is."
         case .hurt: return ["Red edge and broken glass.", "Red edge.", "Broken glass."][v]
         case .dead: return ["Your face lights up red.", "You still see the room."][v]
+        case .monster: return ["Nobody is there.", "You never know which one.", "Stands there, then it’s in your face.", "It never moves while you watch.", "You see it only when you flash.", "Low, and fast.", "You hear it first."][v]
         case .touch: return ["You feel nothing.", "Hits, reload, knockouts.", "Everything, softly.", "Everything."][v]
         case .more: return v == 1 ? "One tick for the others, once." : "Nobody is told."
         case .fall: return v == 1 ? "4 seconds before the result." : "The result comes after a second."
@@ -223,6 +225,7 @@ extension Game {
         case .dead, .out, .up: sing("down", 1, o == .dead ? 1.1 : 0); sing("death", 1, o == .dead ? 1.16 : 0.06); feel(.out, o == .dead ? 1.1 : 0)
         case .safe: sound.play("revive"); feel(.revive)
         case .life, .heal, .prize: if v > 0 { sound.play("pickup"); feel(.revive) }
+        case .monster: if v > 0 { sing("creak", 1, 0.3) }
         case .bang, .blind: if o == .blind || v > 0 { sing("flashbang", 0.6, 0.3); sing("ringing", 0.6, 0.42); feel(.bang, 0.3) }
         case .touch: feel(.shot); feel(.hit, 0.35); feel(.hurt, 0.9)
         case .voice: if v > 0 { sound.speak(v == 2 ? "You died. Empty." : "You died.") }

@@ -118,7 +118,7 @@ struct Home: View {
             Text("Each phone flashes just under 3 times a second, and several phones together flash more. Don’t play if flashing lights can affect you or anyone near you. Keep the room lights on.")
             Text("Stay at least a metre apart, and don’t stare into a flash up close.")
             Text("A flashbang turns your screen white once, for a second. Reduce Motion makes it softer, and the Lab can switch it off.")
-            Text("With the Monster switched on, something can scream at you. Stand still when it comes.")
+            Text("With the Monster switched on, something can appear and scream at you. Stand still when it comes. Leave it off for anyone who is easily frightened or has a weak heart.")
             Text("Watch your step, and grip the phone when you shake it.")
         }.lineSpacing(5).fixedSize(horizontal: false, vertical: true)
     }
@@ -204,9 +204,9 @@ struct Play: View {
                         .buttonStyle(.plain).disabled(!host).accessibilityAddTraits(on ? .isSelected : [])
                 }
             }.overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.edge)).clipShape(RoundedRectangle(cornerRadius: 3))
-            let haunted = game.pick(.monster) == 1
+            let haunted = game.pick(.monster) > 0
             Button { game.lab[Opt.monster.rawValue] = haunted ? 0 : 1 } label: {
-                HStack(spacing: 12) { ZStack { RoundedRectangle(cornerRadius: 2).strokeBorder(Color.ink, lineWidth: 2); if haunted { Rectangle().fill(Color.hot).frame(width: 10, height: 10) } }.frame(width: 20, height: 20); Text(haunted ? "Monster on: something may scream" : "Monster").font(.mono(14, "SemiBold")); Spacer(minLength: 0) }.frame(minHeight: 44).contentShape(Rectangle())
+                HStack(spacing: 12) { ZStack { RoundedRectangle(cornerRadius: 2).strokeBorder(Color.ink, lineWidth: 2); if haunted { Rectangle().fill(Color.hot).frame(width: 10, height: 10) } }.frame(width: 20, height: 20); Text(haunted ? "Monster on: something may come" : "Monster").font(.mono(14, "SemiBold")); Spacer(minLength: 0) }.frame(minHeight: 44).contentShape(Rectangle())
             }.buttonStyle(.plain).disabled(!host).accessibilityValue(haunted ? "On" : "Off")
             let c = Lab.words(game.table.rules.lab)
             if !c.isEmpty { Text("Changed: " + c.joined(separator: ". ")).font(.mono(12)).foregroundStyle(Color.dim).lineSpacing(3).lineLimit(5) }
