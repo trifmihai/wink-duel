@@ -40,7 +40,7 @@ enum Rehearsal {
     static let hasPartner = value("-partner") != nil
     static var partnerLit = false, partner: Partner?
     /// With "-hide 1" nobody can be seen for a while, so that the monster can come.
-    static var hidden: Bool { value("-hide") != nil && playFrom > 0 && clockMs() - playFrom > 20000 && clockMs() - playFrom < 100000 }
+    static var hidden: Bool { value("-hide") != nil && playFrom > 0 && clockMs() - playFrom > 15000 && clockMs() - playFrom < 108000 }
     /// Pulls out the headphones, so to speak, five times, and measures how long nothing is heard.
     private static var silences: [Double] = []
     private static func plugs(_ g: Game) { g.sound.pullPlug { ms in silences.append(ms); if silences.count < 5 { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { plugs(g) } } else { let worst = silences.contains { $0 < 0 } ? -1 : silences.max()!; note("CHECK sound back after \(silences.map { "\(Int($0))" }.joined(separator: ", ")) ms"); if worst < 0 || worst > 500 { note("FAIL sound took too long to come back") } } } }

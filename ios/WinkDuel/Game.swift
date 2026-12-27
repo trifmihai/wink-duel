@@ -490,6 +490,7 @@ final class Game: ObservableObject {
     }
     private func vanish() {
         if beast != nil || screamed > 0 { sound.hold(0) }
+        if Game.hasty, let b = beast, !b.worst { Game.deck.append(b.kind) }          // in the simulated match every one of them has to be seen once: it comes again
         beast = nil; laterAt = 0; if screamed > 0 { screamed = 0; sound.cut() }
     }          // also when only the end of its scream is left
     /// It went by itself.
@@ -534,7 +535,7 @@ final class Game: ObservableObject {
     }
     private var lookUp: Double { radar.tilt.map { asin(max(-1, min(1, $0))) * 180 / .pi } ?? 0 }
     private func deal() -> Fright {
-        if Game.deck.isEmpty { Game.deck = Fright.allCases.shuffled() }
+        if Game.deck.isEmpty { Game.deck = Game.hasty ? [.still, .behind, .screamer, .crawler, .flash] : Fright.allCases.shuffled() }
         return Game.deck.removeLast()
     }
     /// Whether this phone's own flash was lit when the picture of `t` was taken.
