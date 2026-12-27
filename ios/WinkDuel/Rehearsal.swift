@@ -219,7 +219,8 @@ enum Rehearsal {
 /// A second player without a screen: joins, flashes at its own moments, fires every 1.6 seconds, goes down and gets up.
 final class Partner {
     private let link = Link(host: false)
-    var calm = false, deaf: Bool { get { link.deaf } set { link.deaf = newValue; Rehearsal.note("PARTNER connection " + (newValue ? "broken" : "back")) } }
+    var calm = false
+    var deaf: Bool { get { link.deaf } set { link.deaf = newValue; Rehearsal.note("PARTNER connection " + (newValue ? "broken" : "back")) } }
     func again() { p.again = table.rd; link.tell(p) }
     private var p = Player(), table = Table(), host = Player(), taken = 0, k = 0, flashing = false, told = false, firedAt = 0.0, blindTo = 0.0, seenBang = 0, bangAt = 0.0, deafAt = 0.0, timer: Timer?
     init() {
