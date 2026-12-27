@@ -36,7 +36,7 @@ if [ "$3" = one ]; then
   # Many choices of the Lab at once, to see that they work together.
   play lab 300 0 "Look and feel" end=3,hits=1,bullets=1,reload=2,middle=1,help=1,life=2,heal=1,prize=2,proof=2,early=1,sun=2,speed=2,smooth=2,eyes=1,hold=1,ring=2,dot=2,view=2,dead=1,text=1,voice=2 "$A:a"; Q=$?; say "one phone with many choices changed: $([ $Q = 0 ] && echo PASSED || echo FAILED)"
   # "One more?", "Last fall", phones that go silent, the X on the result, and a log without a shot.
-  MORE="-story result"; play story 330 0 New end=0,more=1,fall=1 "$A:a"; W=$?; say "one phone, the ends of two matches: $([ $W = 0 ] && echo PASSED || echo FAILED)"
+  MORE="-story result"; play story 480 0 New end=0,more=1,fall=1 "$A:a"; W=$?; say "one phone, the ends of two matches: $([ $W = 0 ] && echo PASSED || echo FAILED)"
   MORE=""; say "starting the second phone"; sim 60 boot "$B"      # now, so it starts while the pictures are being kept
   exit $(( R + Q + W ))
 else

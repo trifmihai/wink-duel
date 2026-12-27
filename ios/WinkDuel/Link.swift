@@ -100,7 +100,7 @@ final class Link {
     private let queue = DispatchQueue(label: "link", qos: .userInteractive), me = String(UUID().uuidString.prefix(12))
     private var listener: NWListener?, announced = false, name = "", closed = false, timer: DispatchSourceTimer?, beat = 0
     private struct Guest { var slot: Int, line: NWConnection, heard: Double }
-    private var guests: [String: Guest] = [:]
+    private var guests: [String: Guest] = [:], seat: [String: Int] = [:]          // seat: where each phone sat, so that it gets the same place back
     private var door: NWEndpoint?, line: NWConnection?, heard = clockMs(), dialled = 0.0, joined = false
     private var mine = Player(), table: Table?, others: [Int: Player] = [:], recent: [Change] = [], coming: [Change] = [], delay: [Double] = []
     private var ranAt = clockMs(), wasQuiet = false, wasAway = false, wasSilent = Set<Int>(), scout: NWBrowser?
@@ -214,7 +214,7 @@ final class Link {
     private func asHost(_ m: Message, _ c: NWConnection) {
         if m.k == "p" { return send(Message(k: "q", t: m.t, h: clockMs()), c) }
         guard let id = m.id, id.count <= 12 else { return }
-        if m.k == "bye" { if let g = guests.removeValue(forKey: id) { left(g.slot) }; return }
+        if m.k == "bye" { seat[id] = nil; if let g = guests.removeValue(forKey: id) { left(g.slot) }; return }
         if guests[id] == nil {
             guard m.k == "s" else { return }
             // On the result a silent phone keeps its place. The same person with a restarted app, or someone new when all places are taken, gets that place.
@@ -222,8 +222,9 @@ final class Link {
                 let gone = guests.filter { clockMs() - $0.value.heard > 8000 }, name = m.player?.clean().name ?? ""
                 if let old = gone.first(where: { !name.isEmpty && others[$0.value.slot]?.name == name }) ?? (guests.count > 2 ? gone.min(by: { $0.value.heard < $1.value.heard }) : nil) { guests[old.key] = nil; old.value.line.cancel(); left(old.value.slot) }
             }
-            guard let free = (1...3).first(where: { s in !guests.values.contains { $0.slot == s } }) else { return send(Message(k: "full"), c) }
-            guests[id] = Guest(slot: free, line: c, heard: clockMs())
+            let spare = (1...3).filter { s in !guests.values.contains { $0.slot == s } }
+            guard let free = spare.first(where: { $0 == seat[id] }) ?? spare.first(where: { !seat.values.contains($0) }) ?? spare.first else { return send(Message(k: "full"), c) }
+            guests[id] = Guest(slot: free, line: c, heard: clockMs()); if seat.count > 40 { seat = [:] }; seat = seat.filter { $0.value != free }; seat[id] = free
         }
         if guests[id]!.line !== c { guests[id]!.line.cancel(); guests[id]!.line = c }
         guests[id]!.heard = clockMs()
@@ -328,13 +329,14 @@ final class Link {
             let silent = Set(guests.values.filter { now - $0.heard > 2000 }.map(\.slot))
             if silent != wasSilent { wasSilent = silent; DispatchQueue.main.async { self.onSilent?(silent) } }
             // Nobody can be heard any more: perhaps this phone changed networks. Open the door again, for the way they know.
-            if !guests.isEmpty, guests.values.allSatisfy({ now - $0.heard > 4500 }), now - reopened > 6000 { reopened = now; let old = listener; listener = nil; old?.cancel(); queue.asyncAfter(deadline: .now() + 0.4) { self.listen() } }
+            if !guests.isEmpty, guests.values.allSatisfy({ now - $0.heard > 4500 }), now - reopened > (guests.values.allSatisfy({ now - $0.heard > 60000 }) ? 30000 : 6000) { reopened = now; let old = listener; listener = nil; old?.cancel(); queue.asyncAfter(deadline: .now() + 0.4) { self.listen() } }
             for g in guests.values { if let table { send(Message(k: "w", slot: g.slot, table: table), g.line) }; for (s, p) in others where s != g.slot { send(Message(k: "o", slot: s, player: p), g.line) } }
         } else {
             if beat % 4 == 0 { ping() }
             let quiet = clockMs() - heard
             if joined, (quiet > 2000) != wasQuiet { wasQuiet = quiet > 2000; let q = wasQuiet; DispatchQueue.main.async { self.onQuiet?(q) } }
-            let far = joined && quiet > Self.patience
+            // A little before the host gives this place up: from then on the flash has to be dark, see Game.
+            let far = joined && quiet > Self.patience - 3000
             if far != wasAway { wasAway = far; DispatchQueue.main.async { self.onAway?(far) } }
             if far, beat % 80 == 0 { scout?.cancel(); scout = nil }          // look around afresh
             if quiet > 5000, joined { search() }

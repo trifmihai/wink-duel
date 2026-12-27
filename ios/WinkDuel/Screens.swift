@@ -153,13 +153,14 @@ struct Play: View {
         .sheet(item: $share) { u in ShareSheet(url: u) }
         .fullScreenCover(isPresented: $lab) { LabView(game: game) { lab = false } }
         .fullScreenCover(isPresented: $sounds) { SoundsView(game: game) { sounds = false } }
-        .onChange(of: game.table.ph) { _, p in if p == .count { lab = false; sounds = false; share = nil }; if p == .end || p == .count { asking = false } }          // nobody misses the start
+        .onChange(of: game.table.ph) { _, p in if p == .count { lab = false; sounds = false; share = nil }; if p == .end && !game.falling || p == .count { asking = false } }          // nobody misses the start
         .confirmationDialog(ended ? "End the duel?" : "Leave the match?", isPresented: $asking, titleVisibility: .visible) {
             Button(ended ? "End the duel for everyone" : host ? "End the match for everyone" : "Leave the match", role: .destructive) { game.leave() }
             if !ended { Button("Look and feel") { lab = true } }
             Button(ended ? "Stay" : "Keep playing", role: .cancel) {}
         } message: { Text(!ended ? "The match goes on while this is open." : eager.isEmpty ? "The others are still in." : eager) }
         #if targetEnvironment(simulator)
+        .onChange(of: asking) { _, a in Rehearsal.asks = a }
         .onReceive(NotificationCenter.default.publisher(for: Rehearsal.press)) { n in switch n.object as? String { case "x": cross(); case "stay": asking = false; case "lab": lab = true; default: lab = false } }
         #endif
     }
@@ -232,6 +233,7 @@ struct Play: View {
             if !game.over.isEmpty { Text(game.over).foregroundStyle(Color.hot); Key(icon: "chevron.left", text: "Back to the menu", main: true) { game.leave() } }
             else if host, game.others.isEmpty { Text("Everyone else left."); Key(icon: "chevron.left", text: "Back to the lobby", main: true) { game.again() } }
             else if let c = game.call { Key(icon: "play.fill", text: c, main: true, lines: 2) { game.again() } }
+            else if host, game.waiting, patient, game.deserted { Key(icon: "chevron.left", text: "Back to the lobby", main: true) { game.again() } }
             else if host, game.waiting, patient { Key(icon: "play.fill", text: "Start without " + missing, main: true, lines: 2) { game.begin() } }
             else { Key(icon: "arrow.clockwise", text: game.waiting ? "Waiting for " + missing : "Play again", main: true, lines: 2) { game.again() }.disabled(game.waiting) }
             HStack(spacing: 9) {
@@ -285,7 +287,7 @@ struct Hud: View {
             if on { Text(game.say).font(.mono(16 * k, "SemiBold")).multilineTextAlignment(.center).lineSpacing(5).padding(.horizontal, 10).padding(.vertical, 5).background(.black.opacity(game.say.isEmpty || out ? 0 : 0.55), in: RoundedRectangle(cornerRadius: 3)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.horizontal, 6).padding(.bottom, 116 + 24 * k) }
             // "Last fall": whoever fell sees only red. Everyone else keeps the room, and a few small words.
             if game.falling { if !out { Text(game.winner.uppercased()).font(.mono(22 * k, "Bold")).padding(.horizontal, 12).padding(.vertical, 6).background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 3)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.bottom, 116) } }
-            else if out { revive } else if !game.big.isEmpty, on { Text(game.big).font(.mono(120, "Bold")).leaning() }
+            else if out { if !game.hush { revive } } else if !game.big.isEmpty, on { Text(game.big).font(.mono(120, "Bold")).leaning() }
         }
         .padding(.horizontal, 24).shadow(color: out ? .clear : .black, radius: 2).shadow(color: out ? .clear : .black.opacity(0.6), radius: 4)
         .animation(.easeOut(duration: 0.15), value: game.tag)

@@ -12,7 +12,7 @@ enum Rehearsal {
     static var labShown = false
     /// With "-story result" or "-story away" a fixed sequence is played instead of an ordinary match.
     static let story = value("-story"), press = Notification.Name("rehearsal.press")
-    static var held = 0.0, calm = false          // held: how long a picture kept the end of "Last fall" waiting. calm: this phone doesn't fire
+    static var held = 0.0, asks = false, calm = false          // held: how long a picture kept the end of "Last fall" waiting. calm: this phone doesn't fire
     static func file(_ who: String) -> String { "\(folder)/flash-\(who)" }
     static func flash(_ on: Bool) { if isOn { changes.append((clockMs(), on)); FileManager.default.createFile(atPath: file(me), contents: Data((on ? "1" : "0").utf8)) } }
     private static var changes: [(t: Double, on: Bool)] = []
@@ -150,7 +150,7 @@ enum Rehearsal {
         partner?.again()
         check(await until(5) { g.call != nil }, "the key says: \(g.call ?? "nothing")"); await pause(2)
         check(g.calls == 1, "asked \(g.calls) time, not again and again"); await picture("one-more")
-        await push("x"); check(g.screen == .game, "the X asks before it ends the duel"); await picture("leave-result"); await push("stay")
+        await push("x"); check(asks && g.screen == .game, "the X asks before it ends the duel"); await picture("leave-result"); await push("stay"); check(!asks && g.table.ph == .end, "staying keeps the duel")
         await push("lab"); await picture("lab-one-more"); await push("close"); await pause(1)
         check(g.calls == 1 && g.table.ph == .end, "nothing began by itself")
         g.again()
@@ -169,6 +169,16 @@ enum Rehearsal {
         let log = g.saved.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "", head = log.split(separator: "\n").first.map(String.init) ?? ""
         try? log.write(toFile: "\(folder)/log-\(me).txt", atomically: true, encoding: .utf8)
         check(head.contains("\"drops\":[{") && !head.contains("Guest"), "the log has the lost connection, and no name")
+        // Four players. The third disappears, someone new takes the place, the second leaves, and the lost phone comes back to another place with its old totals.
+        partner = nil; await pause(3); g.lab[Opt.end.rawValue] = 2; g.start(host: true); _ = await until(20) { g.screen == .game }
+        let second = Partner(id: 11); _ = await until(20) { g.others[1] != nil }; let third = Partner(id: 12); _ = await until(20) { g.others[2] != nil }; let fourth = Partner(id: 13); _ = await until(20) { g.others[3] != nil }
+        g.begin(); check(await until(15) { g.table.ph == .play && g.others.count == 3 }, "a match of four"); await pause(3)
+        third.score(); check(await until(5) { g.me.life == 25 && g.table.ko[0] == 1 }, "hits and a knockout of the third arrived"); let life = g.me.life, ko = g.table.ko
+        third.deaf = true; check(await until(40) { g.others[2] == nil }, "its place was given up")
+        let new = Partner(id: 14); check(await until(20) { g.others.count == 3 }, "someone new came in"); second.leave(); _ = await until(10) { g.others.count == 2 }
+        third.deaf = false; check(await until(20) { g.others.count == 3 }, "the lost phone is back"); await pause(2)
+        check(g.me.life == life && g.table.ko == ko && g.table.ph == .play, "nothing was counted twice: life \(g.me.life), knockouts \(g.table.ko)")
+        for q in [third, fourth, new] { q.leave() }; await pause(1); g.leave()
         note("FLASH " + pattern)
     }
     /// Three players. The host: one of them disappears for 32 seconds, and comes back into the same match.
@@ -186,8 +196,9 @@ enum Rehearsal {
         check(await until(120) { g.table.ph == .play }, "the match began"); let rd = g.table.rd; await pause(2)
         g.link?.deaf = true
         check(await until(40) { g.away }, "the host can't be reached"); await picture("away"); await pause(5)
-        check(g.screen == .game && g.table.ph == .play, "still in the match, still trying"); g.link?.deaf = false
-        check(await until(20) { !g.away && !g.quiet && g.others.count == 2 }, "back in"); await pause(1.5); await picture("back")
+        check(g.screen == .game && g.table.ph == .play, "still in the match, still trying"); let lights = changes.count; await pause(3)
+        check(changes.count == lights, "its flash stays dark meanwhile, so nobody is taken for someone else"); g.link?.deaf = false
+        check(await until(20) { !g.away && !g.quiet && g.others.count == 2 }, "back in"); await pause(1.5); check(changes.count > lights, "it flashes again"); await picture("back")
         check(g.screen == .game && g.table.ph == .play && g.table.rd == rd && g.me.rd == rd, "it is the same match"); note("NUMBERS none")
     }
     /// Fires whenever a circle shows, about once a second, on it or beside it, so there are hits and misses. The host is a slower shot, so both get to feel everything.
@@ -223,8 +234,12 @@ final class Partner {
     var deaf: Bool { get { link.deaf } set { link.deaf = newValue; Rehearsal.note("PARTNER connection " + (newValue ? "broken" : "back")) } }
     func again() { p.again = table.rd; link.tell(p) }
     private var p = Player(), table = Table(), host = Player(), taken = 0, k = 0, flashing = false, told = false, firedAt = 0.0, blindTo = 0.0, seenBang = 0, bangAt = 0.0, deafAt = 0.0, timer: Timer?
-    init() {
-        p.name = "Guest"; p.id = 7
+    private let ident: Int
+    /// Three hits on the host, and once knocked out by the host.
+    func score() { p.dmg[0] += 3; p.kod[0] += 1; link.tell(p) }
+    func leave() { timer?.invalidate(); link.close() }
+    init(id: Int = 7) {
+        ident = id; p.name = "Guest"; p.id = id
         link.onTable = { [weak self] t in self?.on(t) }
         link.onPlayer = { [weak self] s, h in if s == 0 { self?.felt(h) } }
         link.onEnd = { Rehearsal.note("PARTNER " + $0) }
@@ -233,7 +248,7 @@ final class Partner {
     }
     private func on(_ t: Table) {
         table = t
-        if t.ph == .count || t.ph == .play, p.rd != t.rd { p = Player(); p.name = "Guest"; p.id = 7; p.rd = t.rd; taken = 0; seenBang = 0; light(true); link.tell(p) }
+        if t.ph == .count || t.ph == .play, p.rd != t.rd { p = Player(); p.name = "Guest"; p.id = ident; p.rd = t.rd; taken = 0; seenBang = 0; light(true); link.tell(p) }
         if t.ph == .end || t.ph == .lobby, flashing { light(false) }
         if t.ph == .end, !told { told = true; Rehearsal.note("NUMBERS " + t.stats.enumerated().map { "\($0.offset):" + $0.element.map(String.init).joined(separator: "/") }.joined(separator: " ")); Rehearsal.note(t.stats[link.slot] == [t.ko[link.slot], p.hit, p.miss] ? "PARTNER counted the same itself" : "FAIL partner counted \(p.hit) hits and \(p.miss) misses itself") }
     }

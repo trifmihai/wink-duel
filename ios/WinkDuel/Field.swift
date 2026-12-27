@@ -141,7 +141,7 @@ final class Field: UIView {
         let g = game, out = g.red
         func go(_ v: inout Double, _ to: Double, _ s: Double) { v += (to - v) * (1 - exp(-dt / s)) }
         go(&shade, g.shade, 0.2); go(&expo, 1, 0.28); go(&glow, 0, 0.075); go(&haze, 0, 0.9); go(&redness, 0, 0.7); go(&beatness, 0, 0.13); go(&punch, 0, 0.075); go(&daze, 0, 0.75); go(&crack, out ? 0 : 1, 0.12); go(&hurtness, 0, 0.45)
-        go(&dead, out ? 1 : 0, out ? 0.2 : 0.25); go(&fall, out && !calm ? 1 : 0, out ? 0.22 : 0.3); go(&low, g.low && g.table.ph == .play ? 1 : 0, 0.6)
+        go(&dead, out ? 1 : 0, out ? 0.2 : 0.25); go(&fall, out && !calm ? 1 : 0, out ? 0.22 : 0.3); go(&low, g.low && g.table.ph == .play && !g.falling ? 1 : 0, 0.6)
         if g.playing { let rest = g.low && !g.practice ? 0.75 : Double(100 - g.me.life) / 220; g.adrenaline += (rest - g.adrenaline) * (1 - exp(-dt / (g.adrenaline > rest ? 5 : 1.5))); breath += dt * 6.283 * (0.26 + 0.34 * g.adrenaline) } else { g.adrenaline = 0 }
         sway = calm ? (0, 0) : (sin(breath * 0.5) * (0.003 + 0.006 * g.adrenaline), sin(breath) * (0.004 + 0.009 * g.adrenaline))
         // Your screen goes to full brightness while you're out, so that your face lights up red.
