@@ -773,7 +773,7 @@ final class Game: ObservableObject {
             if table.ph == .lobby || table.ph == .end || me.dead > 0, let b = camera.brightness { ambient = ambient.suffix(6) + [b] }
         }
         let seen = radar.count.frames; defer { framesAt = seen }
-        radar.health([r.work, Double(r.drawn), Double(r.left), r.fine, Double(heat.rawValue), i.isLowPowerModeEnabled ? 1 : 0, Double(max(0, seen - framesAt)), Double(camera.lost), Double(UIDevice.current.batteryLevel)])
+        radar.health([r.work, Double(r.drawn), Double(r.left), r.fine, Double(heat.rawValue), i.isLowPowerModeEnabled ? 1 : 0, Double(max(0, seen - framesAt)), Double(camera.lost), Double(UIDevice.current.batteryLevel), Double(power), camera.missed])
     }
     private var framesAt = 0
     /// Ways of playing that are switched on in the Lab.

@@ -134,8 +134,13 @@ final class Radar {
     func changed(_ who: Int, _ k: Int, _ t: Double, _ on: Bool) { locked { bc_edge(b, Int32(who), k, t, on ? 1 : 0); note("E", clockMs(), [Double(who), Double(k), t, on ? 1 : 0]) } }
     /// Another phone will change its flash at `t`, unless it says otherwise.
     func planned(_ who: Int, _ k: Int, _ t: Double, _ on: Bool) { locked { bc_plan(b, Int32(who), k, t, on ? 1 : 0); note("N", clockMs(), [Double(who), Double(k), t, on ? 1 : 0]) } }
-    /// One line a second about how the phone is doing, for the log.
-    func health(_ v: [Double]) { locked { note("H", clockMs(), v) } }
+    /// One line a second about how the phone is doing, for the log. W: for every opponent the delays believed now, off and on, how many times they were measured, and for how many seconds more proof is asked for.
+    func health(_ v: [Double]) {
+        locked {
+            let t = clockMs(); note("H", t, v + [opened])
+            for o in 0..<Int(BC_PLAYERS) where o != me { var x = 0.0, y = 0.0, n: Int32 = 0; bc_lag(b, Int32(o), &x, &y, &n); if n > 0 { note("W", t, [Double(o), x, y, Double(n), bc_careful(b, newest) / 1000]) } }
+        }
+    }
     func delay(_ who: Int, _ off: Double, _ on: Double) { locked { bc_prior(b, Int32(who), off, on); note("D", clockMs(), [Double(who), off, on]) } }
     /// This phone's own flash changed. The recogniser is told as well: its light in a mirror or a window is then never taken for an opponent.
     func mine(_ k: Int, _ t: Double, _ on: Bool) {

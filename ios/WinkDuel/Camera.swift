@@ -96,6 +96,8 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         focal = 0.5 / tan(Double(f.videoFieldOfView) * .pi / 360)
         paced = want
     }
+    /// By how many steps the picture still misses the brightness the camera is aiming for. For the log.
+    var missed: Double { device.map { Double($0.exposureTargetOffset) } ?? 0 }
     /// Sunglasses for the camera: 1 normal, 0.5 half the light. In front of a burnt-out window a flash can't be seen at all.
     func open(_ opening: Double) {
         let x = sun == 1 ? 1 : sun == 2 ? Camera.dark : opening
