@@ -236,7 +236,7 @@ final class Field: UIView {
         private var struck = 0.0, first = 0.0, taken = 0
         private let disk = CAShapeLayer(), harm = CATextLayer()
         /// A hit. However fast you hit, the disk inside lights up at most 3 times a second; the number keeps counting.
-        func strike(_ now: Double, _ n: Int, fill: Bool) { if now - struck > 0.6 { taken = 0 }; taken += n; harm.string = "-\(taken)"; if fill, now - first > 0.36 { first = now }; struck = now }
+        func strike(_ now: Double, _ n: Int, fill: Bool) { if now - struck > 0.6 { taken = 0 }; taken += n; harm.string = "-\(min(100, taken))"; if fill, now - first > 0.36 { first = now }; struck = now }
         static func write(_ t: CATextLayer, _ size: CGFloat) { t.font = UIFont(name: "WinkMono-Bold", size: size) ?? UIFont.monospacedSystemFont(ofSize: size, weight: .bold); t.fontSize = size; t.alignmentMode = .center; t.contentsScale = 3; t.foregroundColor = UIColor(white: 0.95, alpha: 1).cgColor; t.shadowOpacity = 1; t.shadowRadius = 2; t.shadowOffset = .zero }
         private let kind: Kind, dark = CAShapeLayer(), main = CAShapeLayer(), back = CAShapeLayer(), left = CAShapeLayer(), icon = CAShapeLayer(), text = CATextLayer(), box = CALayer()
         private var at = CGPoint.zero, r = 0.0, fresh = true, shown = ""

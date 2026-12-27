@@ -109,7 +109,7 @@ final class Game: ObservableObject {
     private var targetAt = 0.0, targets = 0
     struct Sky { var dir: [Double], born: Double, at: CGPoint? = nil, side = CGPoint.zero, spoken = true }          // spoken: announced with words and an arrow
     private(set) var reloadSky: Sky?, lifeSky: Sky?, bangSky: Sky?
-    private var bangAt = 0.0, raisedAt = 0.0, downs = 0, protectedAt = 0.0
+    private var landedAt = 0.0, bangAt = 0.0, raisedAt = 0.0, downs = 0, protectedAt = 0.0
     private(set) var blinds: [Double] = []                            // when this phone was blinded
     var adrenaline = 0.0                                              // 0 to 1: drives your heart, your breathing and how steady you hold the camera
     private var cut = 0.0, seenLife = 0, taken = [0, 0, 0, 0], fed: [String: Int] = [:], round = -1
@@ -276,6 +276,7 @@ final class Game: ObservableObject {
 
     // ---- messages
     var demos = 0          // which try-out of the Lab is playing
+    private static let turn = "Turn until you see their flash."
     func show(_ s: String, _ seconds: Double = 1.6) { sayTurn += 1; let n = sayTurn; say = s; if seconds > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { if n == self.sayTurn { self.say = "" } } } }
     private func badge(_ s: String, _ good: Bool) { let t = Tag(text: s, good: good); tag = t; DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) { if self.tag == t { self.tag = nil } } }
     private func publish() { link?.tell(me); if link?.host == true { referee() } }
@@ -307,7 +308,7 @@ final class Game: ObservableObject {
             circles = known.filter { !$0.light.mirrored && !(shy && $0.light.state < 2) }
             glass = known.filter { $0.light.mirrored ? mirrors : shy && $0.light.state < 2 }                       // no circle, but a shot at it can still count
             maybe = all.filter { $0.light.who < 0 && $0.d < w * 0.5 }.min { $0.d < $1.d }
-            if !circles.isEmpty { seenAt = clockMs() }
+            if !circles.isEmpty { seenAt = clockMs(); if say == Game.turn { say = "" } }
             steady(known, t)
             // The Lab's idea "feel it when you're on them": one soft tick when a proven circle comes into your aim.
             let aim = fighting && !blind && circles.contains { $0.light.state == 2 && $0.d < $0.r * law.reach }
@@ -385,6 +386,7 @@ final class Game: ObservableObject {
             return show(how)
         }
         if clockMs() - reloadedAt < 350, wasEmpty, !grab, !bang { return }          // the tap that was meant for the reload circle
+        if ammo > 0, !grab, !bang, aimed(reloadSky, r * 1.25), !(circles + glass).contains(where: { $0.d < $0.r * law.reach }) { return reload() }          // a tap in the reload circle reloads, it doesn't cost a bullet
         firedAt = clockMs()
         var lastOne = false
         if !law.range, law.bullets > 0, ammo > 0 { ammo -= 1; lastOne = ammo == 0 && on(.last) }
@@ -426,7 +428,7 @@ final class Game: ObservableObject {
         guard !late.isEmpty else { return }
         let t = clockMs()
         late.removeAll { l in
-            func done(_ r: String) -> Bool { if l.note < shots.count { shots[l.note].result = r; shots[l.note].waited = (t - l.at).rounded(); test?.shot(r == "hit", &shots[l.note]) }; if r == "protected" || r == "too late" { me.spare += 1 } else if r != "hit", me.dead == 0, table.ph == .play, t - l.at < 450 { field?.miss(nil) }; publish(); return true }          // later than that, nobody knows which shot it belongs to
+            func done(_ r: String) -> Bool { if l.note < shots.count { shots[l.note].result = r; shots[l.note].waited = (t - l.at).rounded(); test?.shot(r == "hit", &shots[l.note]) }; if r == "protected" || r == "too late" { me.spare += 1 } else if r != "hit", me.dead == 0, table.ph == .play, t - l.at < 450 || l.note == shots.count - 1 && t - landedAt > 1500 { field?.miss(nil) }; publish(); return true }          // later than that nobody knows which shot it belongs to, so only the last one still gets its answer: no shot may end in silence
             guard table.ph == .play else { return done("too late") }          // fired in time: it still counts when you go down or time runs out meanwhile
             if let c = all.first(where: { $0.light.born == l.born }) ?? all.first(where: { l.who >= 0 && $0.light.who == l.who && t - l.at < 700 }), c.light.state == 2, c.light.who >= 0, let o = others[c.light.who] {
                 if l.who >= 0, l.who != c.light.who { return done("someone else after all") }
@@ -442,7 +444,7 @@ final class Game: ObservableObject {
         if on(.revenge), grudge == who { grudge = nil; points *= 2; badge("Revenge: double", true) }
         if on(.steal), me.life < 100 { me.life = min(100, me.life + 10) }
         if on(.finale), !practice, table.stop > 0, table.stop - time < Game.finaleFrom { points = max(points, Int((100 / Double(law.damage)).rounded(.up))) }
-        me.hit += 1; rush(0.08); me.dmg[who] += points
+        me.hit += 1; rush(0.08); me.dmg[who] += points; landedAt = clockMs()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.055) { self.sound.play("hit", 1, after: 0.015); self.haptics.play(.hit); self.field?.mark(who, false, self.law.damage * points) }
     }
     /// When each opponent was last knocked out: the bullets already on their way then are neither hits nor misses.
@@ -757,7 +759,7 @@ final class Game: ObservableObject {
         sound.setMood(!playing ? .off : me.dead > 0 ? .down : table.ph == .play && on(.heart) && (low || adrenaline > 0.72) ? .hard : .calm)
         let turn = radar.turning
         if playing, t - clothAt > 650, hypot(turn.0, turn.1) > 2.6 { clothAt = t; sound.play("cloth") }
-        if table.ph == .play, me.dead == 0, test == nil, ammo > 0, !blind, !quiet, silent.isEmpty, lifeSky == nil, bangSky == nil, t - seenAt > 8000, t - hintAt > 14000, !facing { hintAt = t; show("Turn until you see their flash.", 3) }
+        if table.ph == .play, me.dead == 0, test == nil, ammo > 0, !blind, !quiet, silent.isEmpty, lifeSky == nil, bangSky == nil, t - seenAt > 8000, t - hintAt > 14000, !facing { hintAt = t; show(Game.turn, 3) }
         if link?.host == true { referee() }
     }
 
@@ -826,7 +828,7 @@ final class Game: ObservableObject {
         fed["s\(s)"] = p.shot
         if let had = fed["n\(s)"], p.near[slot] > had, me.dead == 0 { sound.play("whiz", 1, after: 0.03, side: Float(side(s) ?? 0)); haptics.play(.near); field?.kick(.near, from: side(s) ?? 0); rush(0.14) }
         fed["n\(s)"] = p.near[slot]
-        if p.kod[slot] > fed["k\(s)"] ?? 0 { sound.play("knockout"); sound.play("theirs", 1, after: 0.08); sound.play("kick", 1, after: 0.06); sound.play("kick", 0.8, after: 0.3); haptics.play(.knockout); field?.mark(s, true, 0); prize(); if pick(.voice) == 2 { sound.speak(theyAre(s, "They’re out.", "is out.")) }; show(theyAre(s, "They’re out", "is out")) }
+        if p.kod[slot] > fed["k\(s)"] ?? 0 { sound.play("knockout"); sound.play("theirs", 1, after: 0.08); sound.play("kick", 1, after: 0.06); sound.play("kick", 0.8, after: 0.3); haptics.play(.knockout); field?.mark(s, true, 0); prize(); if pick(.voice) == 2 { sound.speak(theyAre(s, "They’re out.", "is out.")) }; if me.dead > 0 { badge(theyAre(s, "They’re out", "is out"), true) } else { show(theyAre(s, "They’re out", "is out")) } }          // both down: your red screen keeps saying who got you
         fed["k\(s)"] = max(fed["k\(s)"] ?? 0, p.kod[slot])
     }
     private func prize() {
