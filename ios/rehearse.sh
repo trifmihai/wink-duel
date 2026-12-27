@@ -14,7 +14,7 @@ ready(){ on "$1" "$2" || return 1; sim 240 install "$1" "$APP" || sim 240 instal
 play(){      # play <folder> <seconds> <minutes, 0: first to 3> <phone:role>...: runs the app on each phone, takes the pictures it asks for, and waits for the end
   O="$OUT/$1"; mkdir -p "$O"; T=$(mktemp -d /tmp/wink.XXXX); chmod 777 "$T"; SECS=$2; MIN=$3; PAGE=$4; LAB=$5; shift 5; seen=""; extra=""; [ $# = 1 ] && extra="-partner 1"
   for x in "$@"; do sim 60 terminate "${x%:*}" $ID 2>/dev/null; sim 120 launch "${x%:*}" $ID -rehearse "${x#*:}" -folder "$T" -minutes $MIN -page "$PAGE" ${LAB:+-lab $LAB} $extra $MORE; done
-  sleep 6; sim 20 io "${1%:*}" screenshot "$O/a-home.png" >/dev/null 2>&1; touch "$T/go"; say "$O: go"
+  sleep 6; sim 20 io "${1%:*}" screenshot "$O/a-home.png" >/dev/null 2>&1; touch "$T/go"; say "$O: go, load $(sysctl -n vm.loadavg)"
   END=$(( $(date +%s) + SECS )); while [ $(date +%s) -lt $END ]; do
     for x in "$@"; do w=${x#*:}; while read -r line; do k="$w $line"; case "$seen" in *"|$k|"*) continue;; esac; seen="$seen|$k|"
       case "$line" in SHOT*) sim 20 io "${x%:*}" screenshot "$O/$w-${line#SHOT }.png" >/dev/null 2>&1; touch "$T/got-$w-${line#SHOT }";; esac; say "$w: $line"; done < <(cat "$T/notes-$w" 2>/dev/null); done
@@ -41,6 +41,10 @@ if [ "$3" = one ]; then
   exit $(( R + Q + W ))
 else
   ready "$A" a; sim 60 boot "$B" 2>/dev/null; ready "$B" b || { say "FAIL no second phone, so the small phone and the two-phone match were not tested"; exit 1; }
+  # New simulated phones are busy with themselves for minutes, and both share one Mac: open the app once on each, then wait for calm.
+  load(){ sysctl -n vm.loadavg | tr -d '{}' | awk '{print int($1)}'; }
+  for x in "$A" "$B"; do sim 240 launch "$x" $ID >/dev/null 2>&1; sleep 8; sim 60 terminate "$x" $ID >/dev/null 2>&1; done
+  L=$(( $(date +%s) + 600 )); while [ $(date +%s) -lt $L ] && [ "$(load)" -ge $(( $(sysctl -n hw.ncpu) * 2 )) ]; do sleep 10; done; say "the Mac's load is $(load) on $(sysctl -n hw.ncpu) processors"
   # The most important match first, and results are kept after each, because a slow Mac may not get to the end.
   keep(){ [ -z "$KEEP" ] || "$HERE/keep.sh" "$KEEP" shots="$OUT" >/dev/null 2>&1 || echo "results not kept"; }
   MORE="-day 1"; play two 330 2 Match "" "$A:a" "$B:b"; Q=$?; say "two phones: $([ $Q = 0 ] && echo PASSED || echo FAILED)"; keep
