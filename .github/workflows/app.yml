@@ -24,21 +24,22 @@ jobs:
       - name: No flash more than 3 times in any second
         run: cd ios/tests && cc -O2 -o /tmp/flash flash.c ../WinkDuel/Core/beacon.c -lm && /tmp/flash && cc -O2 -o /tmp/day day.c ../WinkDuel/Core/beacon.c -lm && /tmp/day
   # Free Macs are sometimes scarce, so two kinds are asked at once. One success of each part is enough.
-  # one: one phone alone. more: two phones against each other, then a small one. Side by side, so a slow Mac gets to the end.
+  # one: one phone alone. more: two phones against each other, then three players. monsters: a small phone with all five. Side by side, so a slow Mac gets to the end.
   build:
     strategy:
       fail-fast: false
       matrix:
         mac: [macos-26-intel, macos-26]
         part: [one, more]
+        include: [{mac: macos-26, part: monsters}]
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 90
     env:
-      KEEP: checks-${{ matrix.mac }}${{ matrix.part == 'more' && '-more' || '' }}
+      KEEP: checks-${{ matrix.mac }}${{ matrix.part != 'one' && format('-{0}', matrix.part) || '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Start the simulated iPhones
-        run: ios/rehearse.sh boot shots > boot.txt 2>&1 &
+        run: ios/rehearse.sh boot shots ${{ matrix.part }} > boot.txt 2>&1 &
       - name: Prepare
         run: |
           mkdir -p shots; exec > >(tee shots/prepare.txt) 2>&1

@@ -8,7 +8,7 @@ say(){ echo "$(date +%T) $*" | tee -a "$OUT/steps.txt"; }
 on(){ L=$(( $(date +%s) + 540 )); while [ $(date +%s) -lt $L ]; do sim 20 bootstatus "$1" >/dev/null 2>&1 && { say "$2 is on"; return 0; }; sleep 2; done; say "$2 did not start in 9 minutes"; return 1; }
 if [ "$APP" = boot ]; then      # called first, so the phone starts while the app is being built
   A=$(xcrun simctl create wink-a "$(type 'iPhone (\d+) Pro')" "$RT"); B=$(xcrun simctl create wink-b "$(type 'iPhone SE \((\d)rd generation\)')" "$RT")
-  echo "$A $B" > "$OUT/phones"; say "$RT, starting the first phone"; xcrun simctl boot "$A"; say "asked it to start"; exit 0
+  echo "$A $B" > "$OUT/phones"; say "$RT, starting the ${3:-first} phone"; xcrun simctl boot "$([ "$3" = monsters ] && echo "$B" || echo "$A")"; say "asked it to start"; exit 0
 fi
 ready(){ on "$1" "$2" || return 1; sim 240 install "$1" "$APP" || sim 240 install "$1" "$APP" || { say "$2: the app could not be installed"; return 1; }; say "$2 has the app"; sim 60 privacy "$1" grant camera $ID 2>/dev/null; sim 60 privacy "$1" grant motion $ID 2>/dev/null; true; }
 play(){      # play <folder> <seconds> <minutes, 0: first to 3> <phone:role>...: runs the app on each phone, takes the pictures it asks for, and waits for the end
@@ -30,6 +30,9 @@ play(){      # play <folder> <seconds> <minutes, 0: first to 3> <phone:role>...:
   ! cat "$T"/notes-* | grep -q FAIL && [ "$(cat "$T"/notes-* | grep -c '^DONE')" = $# ]
 }
 read -r A B < "$OUT/phones"
+# New simulated phones are busy with themselves for minutes: wait for calm before a match, or it says nothing about the game.
+load(){ sysctl -n vm.loadavg | tr -d '{}' | awk '{print int($1)}'; }
+calm(){ L=$(( $(date +%s) + $1 )); while [ $(date +%s) -lt $L ] && [ "$(load)" -ge $(( $(sysctl -n hw.ncpu) * 2 )) ]; do sleep 10; done; say "the Mac's load is $(load) on $(sysctl -n hw.ncpu) processors"; }
 if [ "$3" = one ]; then
   say "app is ready, waiting for the first phone"; ready "$A" a
   MORE="-try last=1"; play one 300 2 New "" "$A:a"; R=$?; MORE="-try miss=1"; say "one phone, a 2-minute match with a simulated opponent: $([ $R = 0 ] && echo PASSED || echo FAILED)"
@@ -39,17 +42,23 @@ if [ "$3" = one ]; then
   MORE="-story result"; play story 480 0 New end=0,more=1,fall=1 "$A:a"; W=$?; say "one phone, the ends of two matches: $([ $W = 0 ] && echo PASSED || echo FAILED)"
   MORE=""
   exit $(( R + Q + W ))
+elif [ "$3" = monsters ]; then      # the small phone alone on its own Mac, so that the five monsters get a fair match
+  ready "$B" a || exit 1; sim 240 launch "$B" $ID >/dev/null 2>&1; sleep 8; sim 60 terminate "$B" $ID >/dev/null 2>&1
+  MORE="-dark 1 -hide 1"      # as dark as a home in the evening, and nobody in sight for a while
+  for n in 1 2; do
+    calm 900; play small 300 2 Sounds bullets=0,monster=1 "$B:a"; R=$?; say "small phone, all five monsters, try $n: $([ $R = 0 ] && echo PASSED || echo FAILED)"
+    # Only a match that never began, because the Mac was too busy, is played again.
+    [ $R = 0 ] || ! grep -q "counted 0 hits and 0 misses" "$OUT/steps.txt" && break
+  done
+  exit $R
 else
   ready "$A" a; sim 60 boot "$B" 2>/dev/null; ready "$B" b || { say "FAIL no second phone, so the small phone and the two-phone match were not tested"; exit 1; }
-  # New simulated phones are busy with themselves for minutes, and both share one Mac: open the app once on each, then wait for calm.
-  load(){ sysctl -n vm.loadavg | tr -d '{}' | awk '{print int($1)}'; }
+  # Both phones share one Mac: open the app once on each, then wait for calm.
   for x in "$A" "$B"; do sim 240 launch "$x" $ID >/dev/null 2>&1; sleep 8; sim 60 terminate "$x" $ID >/dev/null 2>&1; done
-  L=$(( $(date +%s) + 600 )); while [ $(date +%s) -lt $L ] && [ "$(load)" -ge $(( $(sysctl -n hw.ncpu) * 2 )) ]; do sleep 10; done; say "the Mac's load is $(load) on $(sysctl -n hw.ncpu) processors"
+  calm 600
   # The most important match first, and results are kept after each, because a slow Mac may not get to the end.
   keep(){ [ -z "$KEEP" ] || "$HERE/keep.sh" "$KEEP" shots="$OUT" >/dev/null 2>&1 || echo "results not kept"; }
   MORE="-day 1"; play two 330 2 Match "" "$A:a" "$B:b"; Q=$?; say "two phones: $([ $Q = 0 ] && echo PASSED || echo FAILED)"; keep
-  MORE="-partner 1 -story away"; play away 260 0 New end=6 "$A:a" "$B:b"; W=$?; say "three players, one loses the host and comes back: $([ $W = 0 ] && echo PASSED || echo FAILED)"; keep
-  MORE="-dark 1 -hide 1"      # as dark as a home in the evening, and nobody in sight for a while
-  play small 300 2 Sounds bullets=0,monster=1 "$B:a"; R=$?; say "small phone with a simulated opponent: $([ $R = 0 ] && echo PASSED || echo FAILED)"
-  exit $(( R + Q + W ))
+  calm 300; MORE="-partner 1 -story away"; play away 260 0 New end=6 "$A:a" "$B:b"; W=$?; say "three players, one loses the host and comes back: $([ $W = 0 ] && echo PASSED || echo FAILED)"; keep
+  exit $(( Q + W ))
 fi
