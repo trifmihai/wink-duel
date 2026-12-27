@@ -4,7 +4,7 @@ import AVFoundation
 /// They are played the way a chest camera would hear them: through one overloaded microphone that goes dull for a moment after a hit.
 final class Sound {
     enum Mood { case off, calm, hard, down }
-    private static let level: [String: Float] = ["shot": 1, "far": 0.5, "casing": 0.13, "hit": 1, "hurt": 1, "empty": 0.5, "reload": 0.6, "heart": 0.6, "knockout": 0.8, "down": 1, "pulse": 0.9, "buzz": 0.7, "kick": 0.85, "whiz": 0.55, "crack": 0.5, "revive": 0.5, "pickup": 0.45, "tick": 0.35, "cloth": 0.16, "air": 0.1, "calm": 0.05, "hard": 0.2, "flashbang": 1, "ringing": 0.3, "pain": 0.9, "death": 1, "theirs": 0.7, "scream": 0.45]
+    private static let level: [String: Float] = ["shot": 1, "far": 0.5, "casing": 0.13, "hit": 1, "hurt": 1, "empty": 0.5, "reload": 0.6, "heart": 0.6, "knockout": 0.8, "down": 1, "pulse": 0.9, "buzz": 0.7, "kick": 0.85, "whiz": 0.55, "crack": 0.5, "revive": 0.5, "pickup": 0.45, "tick": 0.35, "cloth": 0.16, "air": 0.1, "calm": 0.05, "hard": 0.2, "flashbang": 1, "ringing": 0.3, "pain": 0.9, "death": 1, "theirs": 0.7, "scream": 0.8]
     private static let inside: Set<String> = ["hurt", "pulse", "buzz", "kick", "crack", "down", "heart", "revive", "flashbang", "ringing", "pain", "death"]     // felt in your own body, so never dulled
     private static let vary: [String: Double] = ["shot": 0.05, "far": 0.08, "casing": 0.14, "cloth": 0.3, "hit": 0.08, "whiz": 0.2, "crack": 0.12, "kick": 0.06, "pain": 0.05, "death": 0.04, "theirs": 0.05]
     private var engine = AVAudioEngine(), world = AVAudioMixerNode(), body = AVAudioMixerNode(), dull = AVAudioUnitEQ(numberOfBands: 1), squash = Sound.squasher()

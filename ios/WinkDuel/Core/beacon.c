@@ -212,7 +212,7 @@ int bc_check(Beacon *b, double t, BCLight *L, int n, int w, int h, float f) {
     }
     for (int j = 0; j < had; j++) {                                     // lights that seem new
       double d[3], a = (L[j].x - w * .5) / f, c = -(L[j].y - h * .5) / f; float u, v; for (int i = 0; i < 3; i++) d[i] = m[6 + i] + m[i] * a + m[3 + i] * c; unit(d); if (!place(b, b->m, d, &u, &v)) continue;
-      int before = stands(b->was, u / s, v / s, L[j].r / s), now = stands(g, L[j].x / s, L[j].y / s, L[j].r / s); if (before > 15 && before > now * .3 && peak(b->was, u / s, v / s) >= peak(g, L[j].x / s, L[j].y / s) - 20) L[j].big |= BC_BEFORE;
+      int before = stands(b->was, u / s, v / s, L[j].r / s), now = stands(g, L[j].x / s, L[j].y / s, L[j].r / s); if (before > 15 && before > now * .3 && (b->players > 2 || peak(b->was, u / s, v / s) >= peak(g, L[j].x / s, L[j].y / s) - 20)) L[j].big |= BC_BEFORE;          // something already there that is now much brighter is a flash in front of it. Only between two players, where it can't be the wrong one
     }
     b->w = ow; b->h = oh;
   }
