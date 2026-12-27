@@ -5,7 +5,7 @@ import NearbyInteraction
 final class Distance: NSObject, NISessionDelegate {
     /// This phone's half of the key for player `Int`. Send it to them.
     var onKey: ((Int, Data) -> Void)?
-    private struct Pair { var session: NISession, theirs: Data?, sentAt = 0.0, last: [Double] = [], at = 0.0 }
+    private struct Pair { var session: NISession, theirs: Data? = nil, sentAt = 0.0, last: [Double] = [], at = 0.0 }
     private var pairs: [Int: Pair] = [:], refused = false
     /// Players that are measured at the moment, for the log.
     private(set) var worked = 0

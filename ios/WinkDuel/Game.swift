@@ -247,13 +247,19 @@ final class Game: ObservableObject {
         // As large as a body at that distance, never smaller than the normal circle, and never so large that you can't miss. Only once it's proven who it is.
         func circle(_ l: Radar.Light, _ at: CGPoint) -> Circle { Circle(light: l, at: at, r: r * (l.who >= 0 && !l.mirrored ? grown[l.who]?.k ?? 1 : 1)) }
         func grow(_ l: Radar.Light) {
-            let want = l.state == 2 && !l.crowd ? bc_grow(distance.metres(l.who) ?? 0, l.r) : 1, had = grown[l.who].flatMap { t - $0.t < 1500 ? $0 : nil } ?? (1, t - 16), dt = max(0, min(200, t - had.t))
-            grown[l.who] = (had.k + (want - had.k) * (1 - exp(-dt / (want > had.k ? 90 : 180))), t)          // there within a quarter of a second, back within half of one
+            let want: Double = l.state == 2 && !l.crowd ? bc_grow(distance.metres(l.who) ?? 0, l.r) : 1
+            var k = 1.0, dt = 16.0
+            if let g = grown[l.who], t - g.t < 1500 { k = g.k; dt = max(0, min(200, t - g.t)) }
+            let part: Double = 1 - exp(-dt / (want > k ? 90 : 180))
+            grown[l.who] = (k: k + (want - k) * part, t: t)          // there within a quarter of a second, back within half of one
         }
         if !practice { for l in radar.seen(at: t) where l.who >= 0 && !l.mirrored { grow(l) } }
         var all = practice ? [] : radar.seen(at: t).map { circle($0, place($0.x, $0.y)) }
         // Two circles never reach into each other: a shot between two people belongs to whoever is nearer, and it shows.
-        for i in all.indices { for j in all.indices where j != i && all[i].light.who != all[j].light.who && all[j].light.who >= 0 { let half = hypot(all[i].at.x - all[j].at.x, all[i].at.y - all[j].at.y) / 2; if all[i].r > max(r, half) { all[i].r = max(r, half) } } }
+        for i in all.indices { for j in all.indices where j != i && all[i].light.who != all[j].light.who && all[j].light.who >= 0 {
+            let a = all[i].at, b = all[j].at, most: Double = max(r, hypot(a.x - b.x, a.y - b.y) / 2)
+            if all[i].r > most { all[i].r = most }
+        } }
         if practice { practise(t, w, h, place); circles = target.flatMap { g in g.at.map { [circle(Radar.Light(x: 0, y: 0, r: 12, who: 1, state: 2, born: g.born, seen: t), $0)] } } ?? [] } else {
             let known = all.filter { c in c.light.who >= 0 && others[c.light.who].map { $0.dead == 0 && $0.rd == table.rd } == true }.sorted { $0.d < $1.d }
             let shy = pick(.early) == 2, mirrors = on(.mirror)
@@ -429,7 +435,7 @@ final class Game: ObservableObject {
     private func haunt(_ all: [Circle], _ t: Double, _ h: Double) {
         guard on(.monster) else { return vanish() }
         lens.haunt()
-        let now = clockMs(), light = !all.isEmpty && !practice || practice && target?.lit == true && target?.at.map { abs($0.x) < h * 0.3 && abs($0.y) < h / 2 } ?? false
+        let now = clockMs(), aimed: Bool = target?.at.map { abs($0.x) < h * 0.3 && abs($0.y) < h / 2 } ?? false, light: Bool = practice ? target != nil && aimed : !all.isEmpty
         if light { emptyFrom = now }
         let can = fighting && !blind && !light && me.prot < time && ammo > 0 && !low && reloadSky?.spoken != true && lifeSky == nil && bangSky == nil && !quiet && (left < 0 || left > 10)
         guard can else { if !playing { beastAt = 0; frights = 0 }; if !light, let b = beast, b.shot > 0 { return dress(b, now, h, t) }; return vanish() }
@@ -448,7 +454,8 @@ final class Game: ObservableObject {
         // It stays where it stands: first the whole figure, then only its face. Never wider than a third of the picture. With Reduce Motion the figure only fades.
         let rush = calm ? 0 : max(0, min(1, (age - stands) / Game.beastRush)), ease = rush * rush
         b.face = rush > 0.45; b.half = h * (b.face ? 0.07 + 0.04 * ease : 0.21 + 0.10 * ease); b.at.y += h * (b.face ? -0.13 * (1 - ease) : 0.05 * ease)
-        b.shown = min(1, age / 200) * max(0, min(1, (stands + Game.beastRush + Game.beastStays - age) / 80)) * (b.shot > 0 ? max(0, 1 - (now - b.shot) / 250) : 1)
+        let rise: Double = min(1, age / 200), fall: Double = max(0, min(1, (stands + Game.beastRush + Game.beastStays - age) / 80)), rest: Double = b.shot > 0 ? max(0, 1 - (now - b.shot) / 250) : 1
+        b.shown = rise * fall * rest
         if age > stands, !b.screamed, b.shot == 0 { b.screamed = true; sound.play("scream", 1, side: Float(max(-0.7, min(0.7, was.at.x / 200)))); adrenaline = min(1, adrenaline + 0.35) }
         beast = b
     }
