@@ -494,10 +494,15 @@ static int doubtful(const Beacon *b, const Pulse *p, int o, double t) {
   for (int i = 0; i < TRACKS; i++) { const Track *k = &b->tr[i]; if (k->live && t - k->last < 400 && k->r < 40 && k->lost[o] + k->blinks > k->won[o] && angle(k->d, p->d) < 3) return 1; }
   for (int i = 0; i < LAMPS && p->r < 40; i++) if (b->lamp[i].t > t - 20000 && angle(b->lamp[i].d, p->d) < 2.5) return 1;
   return 0; }
+// Someone who has flashed at the right moments many times running, and hardly ever at a wrong one, is no lamp, whatever blinks beside them. Only with two players: then nobody else can be meant.
+static int steady(const Beacon *b, const Pulse *p, int o) {
+  if (b->players > 2 || b->strict == 2 || b->lead[o] < 0) return 0;
+  const Spot *z = &b->spot[o][b->bank[o]][b->lead[o]]; return p->sure && !p->miss && z->hits >= 8 && z->e >= 10 && z->odd < .1;
+}
 static int pulsing(const Beacon *b, int o, double t) {
   const Pulse *p = &b->pulse[o]; if (b->pulseOff || p->weak || !b->edges[o] || !p->hits || p->miss > (p->hits > 3) || t - p->t > BC_PERIOD + 60 + 175 * p->miss) return 0;
   // A lamp that blinks can match by chance, so a light that has changed at a wrong moment needs more proof here too.
-  int doubt = doubtful(b, p, o, t);
+  int doubt = doubtful(b, p, o, t) && !steady(b, p, o);
   int again = p->keptT > 0 && p->born - p->keptT < 1500 && angle(p->kept, p->d) < 18; if (doubt && (!again || p->r < 25)) return p->hits > 4 && p->sure ? 1 : 0;
   return p->hits > 2 && p->sure ? 2 : p->hits > 1 ? (p->sure || again) : again && p->sure; }
 void bc_mine(Beacon *b, int who) { b->me = who; }
@@ -545,7 +550,7 @@ int bc_targets(Beacon *b, double t, BCTarget *out) {
     int other = 0; for (int q = 0; q < BC_PLAYERS; q++) if (q != o && q != b->me) { if (b->close[o < q ? o : q][o < q ? q : o]) how = 1; const Pulse *z = &b->pulse[q]; double w = 5 + atan2(fmax(k->r, z->r), b->f) * 57.3; if (z->hits > 1 && t - z->t < 700 && angle(z->d, kd) < w) how = 1; int i = b->owner[q]; if (i >= 0 && b->tr[i].live && b->tr[i].score[q] > 1 && angle(b->tr[i].d, kd) < w) other = 1; }
     if (other) continue;
     double since = t - fmax(k->t, k->seen); if (since > 45 && shining(b, o, t) == 1 && shining(b, o, t - 35) == 1 && (k->hits < STAY || k->miss || since > 230)) continue;      // it should be shining there, and it isn't. (Between white things that can't be told: someone who has just changed there several times running stays until the next change)
-    if (since > (k->r >= 40 ? 60 : 35) || k->hits < (k->keptT > 0 && k->born - k->keptT < 1500 ? 4 : 6) || k->miss || sqrt(dot(k->v, k->v)) * 57.3 > 8 || doubtful(b, k, o, t)) how = 1;
+    if (since > (k->r >= 40 ? 60 : 35) || k->hits < (k->keptT > 0 && k->born - k->keptT < 1500 ? 4 : 6) || k->miss || sqrt(dot(k->v, k->v)) * 57.3 > 8 || (doubtful(b, k, o, t) && !steady(b, k, o))) how = 1;
     // A neat light close by knows better where it is, also while they move: take its place. Without one, someone who moves fast isn't where they were at their last change any more.
     double own = atan2(k->r, b->f) * 57.3, near = 1.2 + own * .8; const Track *l = 0; for (int i = 0; i < TRACKS; i++) { const Track *q = &b->tr[i]; double a = angle(q->d, kd); if (!q->live || q->away || t - q->last > BC_DARK + 60 || q->lost[o] > q->won[o] + 1 || a > near) continue; near = a; l = q; }
     if (b->players > 2 && (!l || l->score[o] < 1 || !ownTurn(b, l, o))) how = 1;      // a neat light only vouches for them if it has already changed when they did
