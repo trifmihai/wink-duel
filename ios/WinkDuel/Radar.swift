@@ -10,7 +10,7 @@ final class Radar {
     private var own = BCOwn(), switched = 0.0, switchedOn = true, newest = 0.0, frames = 0, lights = 0, me = -1, opened = 1.0, least = 1.0
     private var axes: (right: [Double], up: [Double], forward: [Double])?, before: (t: Double, forward: [Double])?, spin = [0.0, 0.0]
     private var care = 1, gloom = 90.0
-    private var sky = BCSky(), wide = BCSky(), byDay = false, outside = false, saving = false, patches: [String] = []
+    private var sky = BCSky(), wide = BCSky(), sun = BCSky(), byDay = false, shaded = false, saving = false, patches: [String] = []
     private var newestLights: [(x: Double, y: Double, r: Double)] = []
     private var log: [(Character, Double, [Double])] = []
     var onShake: (() -> Void)?
@@ -91,8 +91,8 @@ final class Radar {
             gloom += (bright - gloom) * 0.012; newest = t; frames += 1; lights = Int(n)
             newestLights = found.prefix(Int(n)).map { (Double($0.x) - 360, Double($0.y) - 640, Double($0.r)) }
             note("F", t, [focal, bright] + found.prefix(Int(n)).flatMap { [Double($0.x), Double($0.y), Double($0.r), Double($0.big)] })
-            // Outside in daylight one step darker: a flash stands out more from a bright background.
-            opened = bc_glare(b, luma, w, h, row) * (outside ? 0.5 : 1); least = min(least, opened)
+            // Outside in the shade one step darker: a flash stands out more. Not in the sun, where the camera is so fast already that a far flash would vanish.
+            opened = bc_glare(b, luma, w, h, row) * (shaded ? 0.5 : 1); least = min(least, opened)
             if saving, byDay { keepPatches(t) }
             return opened
         }
@@ -100,9 +100,9 @@ final class Radar {
     /// How bright the place is, a few times a second. By day the recogniser looks in a third way as well; in the dark nothing at all changes. `choice`: 0 by itself, 1 always, 2 never.
     func light(_ t: Double, _ cd: Double, _ shutter: Double, _ iso: Double, _ choice: Int) {
         locked {
-            let a = bc_daytime(&sky, t, cd, BC_DAY, BC_DUSK) != 0, c = bc_daytime(&wide, t, cd, BC_OUTSIDE, BC_INSIDE) != 0
-            let day = choice == 1 || choice == 0 && a, out = choice != 2 && day && c
-            if day != byDay || out != outside { byDay = day; outside = out; bc_day(b, day ? 1 : 0) }
+            let a = bc_daytime(&sky, t, cd, BC_DAY, BC_DUSK) != 0, c = bc_daytime(&wide, t, cd, BC_OUTSIDE, BC_INSIDE) != 0, bright = bc_daytime(&sun, t, cd, BC_SUN, BC_NOSUN) != 0
+            let day = choice == 1 || choice == 0 && a, out = day && c && !bright
+            if day != byDay || out != shaded { byDay = day; shaded = out; bc_day(b, day ? 1 : 0) }
             note("Y", t, [day ? 1 : 0, out ? 1 : 0, cd, shutter, iso])
             if day { for o in 0..<Int(BC_PLAYERS) { var l = 0.0; let n = bc_daylag(b, Int32(o), &l); if n > 0 { note("L", t, [Double(o), l, Double(n)]) } } }
         }

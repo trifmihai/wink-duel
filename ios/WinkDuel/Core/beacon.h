@@ -67,6 +67,8 @@ double bc_brightness(const uint8_t *luma, int w, int h, int row);
 #define BC_DUSK 18.0
 #define BC_OUTSIDE 400.0
 #define BC_INSIDE 200.0
+#define BC_SUN 2500.0        // the picture is mostly in direct sun
+#define BC_NOSUN 1500.0
 typedef struct { double v[16], at; int n, on; } BCSky;
 int bc_daytime(BCSky *, double t, double cd, double up, double down);
 typedef struct { int who, x, y; uint8_t v[225]; } BCPatch;      // x, y: its middle, in units of 8 pixels
