@@ -97,6 +97,7 @@ enum Rehearsal {
                 note("CHECK \(g.winner). shots \(g.shots.count), landed \(ok). \(g.speed ?? "no circle"). frames \(g.radar.count.frames), sound: \(g.sound.problem.isEmpty ? "ok" : g.sound.problem)")
                 if value("-hide") != nil { note(saw > 0 ? "CHECK the monster came \(saw) times, never together with a circle" : "FAIL no monster") }
                 note((value("-day") != nil) == g.radar.isDay ? "CHECK \(g.radar.isDay ? "daylight, seen as day" : "no daylight, seen as dark")" : "FAIL day and dark mixed up")
+                if g.births > 60 { note("FAIL the circle was new again and again: \(g.births) times") }
                 let bangs = g.me.bang, taken = g.shots.filter { $0.result == "flashbang" }.count
                 if bangs > taken { note("FAIL \(bangs) flashbangs set off, only \(taken) taken") }
                 note("CHECK flashbangs: taken \(taken), set off \(bangs), blinded by \(g.blinds.count). reloads \(g.me.rel)")

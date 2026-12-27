@@ -790,6 +790,7 @@ final class Game: ObservableObject {
     /// Median time from their flash being in view to a circle on it, measured on this phone in this match.
     /// How much of the time a circle stayed, and how often it got lost with the player still in front of you.
     var steadiness: String? { there < 1500 ? nil : "Circle there \(Int((100 * there / (there + lost)).rounded()))% of the time, lost \(losses) \(losses == 1 ? "time" : "times")" }
+    var births: Int { quick.count }
     var speed: String? { guard !quick.isEmpty else { return nil }; let s = quick.sorted(); return String(format: "Circle after %.2f s, middle of %d", s[s.count / 2] / 1000, s.count) }
 
     /// A text file with every shot and everything the recogniser was given. No pictures and no names.

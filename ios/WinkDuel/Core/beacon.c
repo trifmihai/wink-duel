@@ -373,7 +373,7 @@ static void pulses(Beacon *b, double t) {
 // a player, at whatever delay, and at no other time? Only used after bc_day(b, 1). Without it not one line above behaves differently.
 enum { FLIPS = 72, PEAKS = 3, LAGS = 15 };
 typedef struct { double t, sum, last, d[3], all, r; double slim; int on, n; } Flip;      // slim: how much longer than wide      // a change: when, where, how strong, brighter or darker
-typedef struct { double d[3], v[3], at, r, seen, lag, power; int state, sure, hits; } Found;
+typedef struct { double d[3], v[3], at, r, seen, lag, power; int state, sure, hits; double born, bornAt, bornD[3]; } Found;
 struct Day { Flip f[FLIPS]; int n; Found who[BC_PLAYERS]; double vote[BC_PLAYERS][LAGS], asked[BC_PLAYERS]; };
 static int peaks(const Beacon *b, const Past *now, const Past *old, Flip *out) {
   static _Thread_local uint8_t wide[2][GW * GH]; static _Thread_local int sum[2][(GW + 1) * (GH + 1)], val[GW * GH];
@@ -535,6 +535,10 @@ int bc_targets(Beacon *b, double t, BCTarget *out) {
     if (!here || n >= 2 * BC_LIGHTS) continue; if (was) { x = ox; y = oy; } int state = w->state; if (was == 2 && w->hits > 2) state = 2; if (b->players > 2) state = 1;
     for (int q = 0; q < BC_PLAYERS; q++) if (q != o && q != b->me && b->edges[q]) { const Found *z = &b->day->who[q]; if (b->close[o < q ? o : q][o < q ? q : o] || (z->state && t - z->at < 700 && angle(z->d, w->d) < 5 + atan2(fmax(z->r, w->r), b->f) * 57.3)) state = 1; }
     out[n++] = (BCTarget){x, y, (float)fmax(w->r, 8), o, state, w->seen, w->at, 0}; }
+  // Whichever way found them last: the same circle keeps its birthday, or the app would take it for a new one at every flash.
+  if (b->dayOn) for (int i = 0; i < n; i++) { int o = out[i].who; if (o < 0 || o == b->me || out[i].twin) continue; Found *w = &b->day->who[o]; double x = (out[i].x - b->w * .5) / b->f, y = -(out[i].y - b->h * .5) / b->f, d[3]; for (int a = 0; a < 3; a++) d[a] = m[6 + a] + m[a] * x + m[3 + a] * y; unit(d);
+    if (w->bornAt > 0 && fabs(t - w->bornAt) < 700 && angle(w->bornD, d) < 12) out[i].born = w->born; else w->born = out[i].born;
+    w->bornAt = t; memcpy(w->bornD, d, 24); }
   // Someone else is right beside them, or was a moment ago: nobody can tell later which of the two a shot at this circle was meant for.
   // Who else is right there. For a light without a name yet: a shot at it may only ever count for the one player who was just seen there (hint), and for nobody if there were two.
   for (int i = 0; i < n; i++) { out[i].crowd = 0; out[i].hint = -1; int o = out[i].who, there = 0; if (b->players < 3) continue; double x = (out[i].x - b->w * .5) / b->f, y = -(out[i].y - b->h * .5) / b->f, d[3]; for (int a = 0; a < 3; a++) d[a] = m[6 + a] + m[a] * x + m[3 + a] * y; unit(d);
