@@ -756,9 +756,12 @@ final class Game: ObservableObject {
         sound.setMood(!playing ? .off : me.dead > 0 ? .down : table.ph == .play && on(.heart) && (low || adrenaline > 0.72) ? .hard : .calm)
         let turn = radar.turning
         if playing, t - clothAt > 650, hypot(turn.0, turn.1) > 2.6 { clothAt = t; sound.play("cloth") }
-        if table.ph == .play, me.dead == 0, test == nil, ammo > 0, !blind, !quiet, silent.isEmpty, lifeSky == nil, bangSky == nil, t - seenAt > 8000, t - hintAt > 14000 { hintAt = t; show("Turn until you see their flash.", 3) }
+        if table.ph == .play, me.dead == 0, test == nil, ammo > 0, !blind, !quiet, silent.isEmpty, lifeSky == nil, bangSky == nil, t - seenAt > 8000, t - hintAt > 14000, !facing { hintAt = t; show("Turn until you see their flash.", 3) }
         if link?.host == true { referee() }
     }
+
+    /// Something bright is near the middle: that may be their flash, so nobody is told to turn away from it.
+    private var facing: Bool { let r = 0.25 * 720; return radar.spots.contains { hypot($0.x, $0.y) < r } }
 
     /// Once a second: how the phone is doing. Draws less finely before it gets slow, and writes it down for the log.
     private var healthAt = 0.0
@@ -869,7 +872,7 @@ final class Game: ObservableObject {
     /// A life is up for grabs. Whoever is out when it comes sees it as soon as they are up again, if it is still there.
     private func offer() {
         guard link != nil, table.ph == .play, table.pickN > seenLife, table.pickWho == -1, me.dead == 0, !stopped, let d = spot(Game.lifeUp, besides: bangSky) else { return }
-        seenLife = table.pickN; lifeSky = Sky(dir: d, born: clockMs()); sound.play("tick", 1.2); haptics.play(.tick); show("Life! Shoot it first.", 2)
+        seenLife = table.pickN; lifeSky = Sky(dir: d, born: clockMs()); sound.play("tick", 1.2); haptics.play(.tick); show(me.life < 100 ? "Life! Shoot it first." : "Life! Shoot it before they do.", 2)
     }
     /// Host: nobody else can be heard any more.
     var deserted: Bool { others.keys.allSatisfy { silent.contains($0) } }
