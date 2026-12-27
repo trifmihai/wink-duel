@@ -10,6 +10,7 @@ final class Radar {
     private var own = BCOwn(), switched = 0.0, switchedOn = true, newest = 0.0, frames = 0, lights = 0, me = -1, opened = 1.0, least = 1.0
     private var axes: (right: [Double], up: [Double], forward: [Double])?, before: (t: Double, forward: [Double])?, spin = [0.0, 0.0]
     private var care = 1, gloom = 90.0
+    private var sky = BCSky(), wide = BCSky(), byDay = false, outside = false, saving = false, patches: [String] = []
     private var newestLights: [(x: Double, y: Double, r: Double)] = []
     private var log: [(Character, Double, [Double])] = []
     var onShake: (() -> Void)?
@@ -18,7 +19,7 @@ final class Radar {
     init() { queue.maxConcurrentOperationCount = 1; queue.qualityOfService = .userInteractive }
     deinit { bc_free(b) }
     private func locked<T>(_ work: () -> T) -> T { lock.lock(); defer { lock.unlock() }; return work() }
-    private func note(_ kind: Character, _ t: Double, _ v: [Double]) { log.append((kind, t, v)); if log.count > 40000 { let start = ["R", "S"].compactMap { k in log.prefix(8000).last { $0.0 == k } }; log.removeFirst(8000); log.insert(contentsOf: start, at: 0) } }
+    private func note(_ kind: Character, _ t: Double, _ v: [Double]) { log.append((kind, t, v)); if log.count > 40000 { let start = ["R", "S", "Y"].compactMap { k in log.prefix(8000).last { $0.0 == k } }; log.removeFirst(8000); log.insert(contentsOf: start, at: 0) } }
 
     // ---- which way the phone points
     func start() {
@@ -90,9 +91,29 @@ final class Radar {
             gloom += (bright - gloom) * 0.012; newest = t; frames += 1; lights = Int(n)
             newestLights = found.prefix(Int(n)).map { (Double($0.x) - 360, Double($0.y) - 640, Double($0.r)) }
             note("F", t, [focal, bright] + found.prefix(Int(n)).flatMap { [Double($0.x), Double($0.y), Double($0.r), Double($0.big)] })
-            opened = bc_glare(b, luma, w, h, row); least = min(least, opened)
+            // Outside in daylight one step darker: a flash stands out more from a bright background.
+            opened = bc_glare(b, luma, w, h, row) * (outside ? 0.5 : 1); least = min(least, opened)
+            if saving, byDay { keepPatches(t) }
             return opened
         }
+    }
+    /// How bright the place is, a few times a second. By day the recogniser looks in a third way as well; in the dark nothing at all changes. `choice`: 0 by itself, 1 always, 2 never.
+    func light(_ t: Double, _ cd: Double, _ shutter: Double, _ iso: Double, _ choice: Int) {
+        locked {
+            let a = bc_daytime(&sky, t, cd, BC_DAY, BC_DUSK) != 0, c = bc_daytime(&wide, t, cd, BC_OUTSIDE, BC_INSIDE) != 0
+            let day = choice == 1 || choice == 0 && a, out = choice != 2 && day && c
+            if day != byDay || out != outside { byDay = day; outside = out; bc_day(b, day ? 1 : 0) }
+            note("Y", t, [day ? 1 : 0, out ? 1 : 0, cd, shutter, iso])
+            if day { for o in 0..<Int(BC_PLAYERS) { var l = 0.0; let n = bc_daylag(b, Int32(o), &l); if n > 0 { note("L", t, [Double(o), l, Double(n)]) } } }
+        }
+    }
+    var isDay: Bool { locked { byDay } }
+    /// The brightness test: small coarse patches around the lights, for the log. Only when asked for, and at most the last three minutes or so.
+    func save(_ on: Bool) { locked { saving = on; if !on { patches = [] } } }
+    private func keepPatches(_ t: Double) {
+        var p = [BCPatch](repeating: BCPatch(), count: 3)
+        for i in 0..<Int(bc_patches(b, t, &p)) { patches.append(String(format: "B %.1f %d %d %d ", t, p[i].who, p[i].x, p[i].y) + withUnsafeBytes(of: &p[i].v) { Data($0).base64EncodedString() }) }
+        if patches.count > 22000 { patches.removeFirst(2000) }
     }
     func players(_ n: Int) { locked { bc_players(b, Int32(n)) } }
     /// 0 circles come quickly, 1 normal, 2 only after more proof.
@@ -103,11 +124,11 @@ final class Radar {
     /// Up (1), level (0) or down (-1). nil: no motion sensors.
     var tilt: Double? { locked { axes?.forward[2] } }
     /// How bright the room is on average, 0 to 255, over the last seconds.
-    var daylight: Double { locked { gloom } }
+    var daylight: Double { locked { byDay ? max(gloom, 110) : gloom } }          // by day the camera may be darkened, and it is still day
     /// 1 normal, less while the camera is darkened because of bright windows.
     var opening: Double { locked { opened } }
     var darkest: Double { locked { least } }
-    func reset(players: Int, me slot: Int) { locked { me = slot; least = 1; bc_reset(b, Int32(players)); bc_mine(b, Int32(slot)); note("R", clockMs(), [Double(players), Double(slot)]); note("S", clockMs(), [Double(care)]) } }
+    func reset(players: Int, me slot: Int) { locked { me = slot; least = 1; patches = []; bc_reset(b, Int32(players)); bc_mine(b, Int32(slot)); note("R", clockMs(), [Double(players), Double(slot)]); note("S", clockMs(), [Double(care)]) } }
     func gone(_ who: Int) { locked { bc_gone(b, Int32(who)); note("G", clockMs(), [Double(who)]) } }
     /// Another phone's flash changed at `t` on this phone's clock.
     func changed(_ who: Int, _ k: Int, _ t: Double, _ on: Bool) { locked { bc_edge(b, Int32(who), k, t, on ? 1 : 0); note("E", clockMs(), [Double(who), Double(k), t, on ? 1 : 0]) } }
@@ -142,5 +163,5 @@ final class Radar {
     /// Everything the recogniser was given: where bright spots were, how the phone was held, when flashes changed. No pictures.
     /// tests/replay.c runs it through the same code again.
     /// Takes a second or so after a long match: not on the main queue.
-    func recording() -> String { let all = locked { log }; return all.map { "\($0.0) " + ([$0.1] + $0.2).map { String(format: "%.4f", $0) }.joined(separator: " ") }.joined(separator: "\n") }
+    func recording() -> String { let (all, more) = locked { (log, patches) }; return all.map { "\($0.0) " + ([$0.1] + $0.2).map { String(format: "%.4f", $0) }.joined(separator: " ") }.joined(separator: "\n") + (more.isEmpty ? "" : "\n" + more.joined(separator: "\n")) }
 }

@@ -22,7 +22,7 @@ jobs:
           # These three have never met their limit. Any other one that fails, or a missing result, stops here.
           [ "$(cat /tmp/part* | grep -c "circle after")" -ge 30 ] && ! grep -h FAIL /tmp/part* | grep -vE "30 pictures a second|fast swings, lamps|flash without any delay"
       - name: No flash more than 3 times in any second
-        run: cd ios/tests && cc -O2 -o /tmp/flash flash.c ../WinkDuel/Core/beacon.c -lm && /tmp/flash
+        run: cd ios/tests && cc -O2 -o /tmp/flash flash.c ../WinkDuel/Core/beacon.c -lm && /tmp/flash && cc -O2 -o /tmp/day day.c ../WinkDuel/Core/beacon.c -lm && /tmp/day
   # Free Macs are sometimes scarce, so two kinds are asked at once. One success is enough.
   build:
     strategy:

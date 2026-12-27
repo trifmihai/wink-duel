@@ -6,7 +6,7 @@ enum Opt: String, CaseIterable, Identifiable {
     case more, fall, last, revenge, steal, sense, finale          // ideas: all off unless you want them. The page "New"
     case end, hits, bullets, reload, rate, size, help, middle, out, up, safe, life, bang, blind, monster, heal, prize, start, secret, arrow, titles, range
     // seeing each other: only this phone
-    case proof, early, flash, sun, speed, smooth, mirror, eyes
+    case proof, early, flash, sun, day, speed, smooth, mirror, eyes, record
     // look and feel: only this phone
     case hold, ring, dot, hit, miss, recoil, view, night, hurt, dead, text, touch, voice, heart
     var id: String { rawValue }
@@ -17,7 +17,7 @@ enum Opt: String, CaseIterable, Identifiable {
         switch self {
         case .end, .hits, .bullets, .reload, .rate, .size, .help, .middle, .out, .up, .safe, .life, .bang, .blind, .monster, .heal, .prize, .start, .secret, .arrow, .titles, .range: return .match
         case .more, .fall, .last, .revenge, .steal, .sense, .finale: return .new
-        case .proof, .early, .flash, .sun, .speed, .smooth, .mirror, .eyes: return .seeing
+        case .proof, .early, .flash, .sun, .day, .speed, .smooth, .mirror, .eyes, .record: return .seeing
         default: return .feel
         }
     }
@@ -65,10 +65,12 @@ enum Opt: String, CaseIterable, Identifiable {
         case .early: return Info(title: "A circle that isn’t proven yet", names: ["Dashed", "Same as proven", "Hidden"], normal: 0)
         case .flash: return Info(title: "Brightness of your flash", names: ["Dim", "Normal", "Bright", "Full"], normal: 1, note: "Normal gets brighter by itself where there is daylight. The rhythm never changes: at most 3 flashes a second.")
         case .sun: return Info(title: "Camera facing bright light", names: ["Darkens itself", "Never darkens", "Always dark"], normal: 0)
+        case .day: return Info(title: "Finding players in daylight", names: ["By itself", "Always", "Never"], normal: 0, note: "By itself: a third way of looking, only while the camera measures daylight. In the dark nothing changes. Never: as in build 21.")
         case .speed: return Info(title: "Pictures a second", names: ["30", "60", "120"], normal: 1, note: "In simulation 120 finds players a little sooner and 30 much later. 120 makes the phone warmer. Used from the next match on.")
         case .smooth: return Info(title: "How the circle moves", names: ["Straight to the light", "Normal", "Smoother"], normal: 1)
         case .mirror: return box("Shots at a reflection count", true)
         case .eyes: return box("Show what the game sees", false, "Small grey marks on every light, and live numbers. Only for testing.")
+        case .record: return box("Save the brightness around the lights", false, "Only for testing, only by day. Adds small, coarse patches of brightness to the match log: no pictures, no sound. It stays on this phone unless you share the log.")
 
         case .hold: return box("Hold your finger down to keep firing", false)
         case .ring: return Info(title: "Circle", names: ["Glowing", "Thin", "Corners"], normal: 0)

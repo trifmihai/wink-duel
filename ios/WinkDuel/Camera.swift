@@ -12,6 +12,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     private(set) var device: AVCaptureDevice?
     /// Facing bright light: 0 darkens itself, 1 never, 2 always dark. See Lab.swift.
     var sun = 0
+    var day = 0          // the Lab's choice: the daylight part by itself, always or never
     /// Pictures a second. Used from the next start on.
     var speed = 60
     private let session = AVCaptureSession()
@@ -116,10 +117,20 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     }
     /// How bright the place really is that the camera points at, in candela per square metre: below 10 in a home in the evening, about 50 in a well lit room, hundreds by a window, thousands outside.
     /// Worked out from how long and how sensitively the camera looks: the picture itself always comes out about equally bright.
-    var brightness: Double? {
+    var brightness: Double? { look?.cd }
+    /// The same, a few times a second at most, and how long and how sensitively the camera looks.
+    func glance(_ t: Double) -> (cd: Double, shutter: Double, iso: Double)? { guard t - glanced > 250 || t < glanced else { return nil }; glanced = t; return look }
+    private var glanced = 0.0
+    private var look: (cd: Double, shutter: Double, iso: Double)? {
+        #if targetEnvironment(simulator)
+        guard Rehearsal.isOn else { return nil }
+        return (cd: Rehearsal.value("-day") != nil ? 900.0 : 8.0, shutter: 1.0, iso: 50.0)
+        #else
         guard let d = device else { return nil }
         let t = CMTimeGetSeconds(d.exposureDuration), n = Double(d.lensAperture), s = Double(d.iso)
-        return t > 0 && s > 0 && n > 0 ? 12.5 * n * n / (t * s) * pow(2, Double(d.exposureTargetBias)) : nil
+        guard t > 0, s > 0, n > 0 else { return nil }
+        return (cd: 12.5 * n * n / (t * s) * pow(2, Double(d.exposureTargetBias)), shutter: t * 1000, iso: s)
+        #endif
     }
     /// Pictures the phone was too busy to hand over, since the app started.
     private(set) var lost = 0

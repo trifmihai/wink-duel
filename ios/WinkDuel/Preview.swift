@@ -151,6 +151,8 @@ struct TryView: View {
             case .titles: return (v == 1 ? "“Trigger\nhappy”" : "—", 20)
             case .range: return (v == 1 ? "test\nno damage" : "match", 20)
             case .sun: return (["☀︎ → darker", "☀︎", "always\ndarker"][v], 20)
+            case .day: return (["☀︎ on\n☾ off", "always\non", "always\noff"][v], 20)
+            case .record: return (v == 1 ? "▒▓█▓▒\nin the log" : "—", 20)
             case .speed: return (["30", "60", "120"][v] + "\npictures", 24)
             case .mirror: return (v == 1 ? "mirror\ncounts" : "mirror\ndoesn’t", 20)
             case .hold: return (v == 1 ? String(repeating: "|", count: min(14, Int(at * 6))) : at > 0.3 ? "|" : "", 22)

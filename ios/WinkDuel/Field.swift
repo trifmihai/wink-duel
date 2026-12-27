@@ -197,7 +197,7 @@ final class Field: UIView {
         guard now - eyesAt > 0.5 else { return }
         let n = g.radar.count.frames, rate = Double(n - eyesFrames) / (now - eyesAt), own = g.radar.ownDelay, clock = g.link?.clock ?? []
         eyesAt = now; eyesFrames = n
-        let line = String(format: "%.0f pictures/s  %d lights  camera %.0f%%\n", rate, g.spots.count, g.shade * 100)
+        let line = String(format: "%.0f pictures/s  %d lights  camera %.0f%%  %@\n", rate, g.spots.count, g.shade * 100, g.radar.isDay ? "day" : "dark")
         let delay: String = own.map { String(format: "flash delay %.0f/%.0f ms  ", $0.off, $0.on) } ?? "flash delay not known  "
         let net: String = clock.isEmpty ? "\n" : String(format: "link %.0f ms\n", clock[0])
         let calm: String = g.radar.careful > 0 ? String(format: "careful for %.0f s: something blinks here", g.radar.careful) : "calm"

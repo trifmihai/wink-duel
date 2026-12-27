@@ -45,6 +45,8 @@ void bc_pose(Beacon *, double t, const double m[9]);                // how the p
 void bc_plan(Beacon *, int who, long k, double t, int on);          // announced, but not done yet: bc_edge replaces it with what really happened
 void bc_edge(Beacon *, int who, long k, double t, int on);          // player `who` really switched its flash at t. Repeats are ignored.
 void bc_prior(Beacon *, int who, double off, double on);       // the delay player `who` measured on their own flash. 0, 0: not known
+void bc_day(Beacon *, int on);                                      // on only while the camera measures daylight. Off, the default: nothing at all changes. Stays set after bc_reset
+int bc_daylag(const Beacon *, int who, double *lag);                // by day: the delay that was found, 0 if none yet
 void bc_gone(Beacon *, int who);                                    // player is out: their light means nothing now
 int bc_check(Beacon *, double t, BCLight *, int n, int w, int h, float focal);     // straight after bc_find: which lights really switched, and which only dimmed, grew or met another light. Returns the new n
 void bc_frame(Beacon *, double t, const BCLight *, int n, int w, int h, float focal);      // focal in pixels
@@ -60,4 +62,13 @@ typedef struct { double t[8], v[8], at[2][9]; int n, got[2]; } BCOwn;
 void bc_own(BCOwn *, double t, double brightness, double switched, int on);      // switched: when this phone last changed its flash
 int bc_ownlag(const BCOwn *, double *off, double *on);           // 1 once both are known
 double bc_brightness(const uint8_t *luma, int w, int h, int row);
+// Day or not, from how bright the place is. Steady: see beacon.c
+#define BC_DAY 35.0
+#define BC_DUSK 18.0
+#define BC_OUTSIDE 400.0
+#define BC_INSIDE 200.0
+typedef struct { double v[16], at; int n, on; } BCSky;
+int bc_daytime(BCSky *, double t, double cd, double up, double down);
+typedef struct { int who, x, y; uint8_t v[225]; } BCPatch;      // x, y: its middle, in units of 8 pixels
+int bc_patches(Beacon *, double t, BCPatch *out);               // out holds 3
 #endif

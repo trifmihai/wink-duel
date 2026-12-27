@@ -10,6 +10,7 @@ int main(int argc, char **argv) {
   FILE *f = argc > 1 ? fopen(argv[1], "r") : 0; if (!f) { puts("usage: replay wink-duel-log.txt"); return 2; }
   static char line[16384]; Beacon *b = bc_new(); long frames = 0, with = 0, proven = 0; int me = -1; double from[BC_PLAYERS] = {0}, first[4096], known[64]; int n = 0, k = 0;
   while (fgets(line, sizeof line, f)) {
+    if (line[1] == ' ' && strchr("YLB", line[0])) continue;          // daylight: how bright it was, the delays found, the patches
     if (!strchr("PFREGDS", line[0]) || line[1] != ' ') { printf("%.600s\n", line); continue; }          // the summary
     double v[8 + 4 * BC_LIGHTS]; int c = 0; char *p = line + 1, *e; while (c < 3 + 4 * BC_LIGHTS) { double x = strtod(p, &e); if (e == p) break; v[c++] = x; p = e; }
     int who = c > 1 ? (int)v[1] : 0; if (strchr("EGD", line[0]) && (who < 0 || who >= BC_PLAYERS)) continue;

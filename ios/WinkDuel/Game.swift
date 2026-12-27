@@ -90,7 +90,7 @@ final class Game: ObservableObject {
     /// Passes the choices on to the parts that need them, at once.
     private func chosen() {
         torch.setLevel(power)
-        radar.strict(pick(.proof)); camera.sun = pick(.sun); camera.speed = [30, 60, 120][pick(.speed)]; haptics.level = pick(.touch)
+        radar.strict(pick(.proof)); camera.sun = pick(.sun); camera.day = pick(.day); radar.save(on(.record)); camera.speed = [30, 60, 120][pick(.speed)]; haptics.level = pick(.touch)
         if practice { ammo = min(max(1, ammo), full) }
         guard let link, link.host, table.ph == .lobby || table.ph == .end else { return }
         var t = table; t.rules = Rules(lab: Lab.shared(lab)); decide(t)
@@ -147,7 +147,7 @@ final class Game: ObservableObject {
         let d = UserDefaults.standard
         name = d.string(forKey: "name") ?? ""
         torch.lag = { [radar] in radar.ownDelay }
-        camera.onPicture = { [radar, lens, weak camera = self.camera] p, t, f in let opening = radar.picture(p, t, f); camera?.open(opening); lens.show(p, t) }
+        camera.onPicture = { [radar, lens, weak camera = self.camera] p, t, f in if let camera, let l = camera.glance(t) { radar.light(t, l.cd, l.shutter, l.iso, camera.day) }; let opening = radar.picture(p, t, f); camera?.open(opening); lens.show(p, t) }
         torch.onChange = { [weak self] k, t, on in guard let self else { return }; self.radar.mine(k, t, on); self.link?.changed(k, t, on, self.radar.ownDelay) }
         torch.onPlan = { [weak self] all in self?.link?.planned(all) }
         torch.onTrouble = { [weak self] bad in DispatchQueue.main.async { self?.trouble(bad ? 1 : 0) } }
