@@ -70,7 +70,7 @@ typedef struct { double t, m[9]; uint8_t g[GW * GH], c[GW * GH]; } Past;      //
 typedef struct { double d[3], v[3], at[3], t, born, r; long done, tried; int hits, miss, sure, weak; double kept[3], keptT, seen; } Pulse;      // kept: where they were last proven
 // One place that got brighter or darker when a player's flash did. Every player has several, and the best one shows: a reflection or a door that moved may lead for a moment, but it can't keep the flash itself out.
 enum { SPOTS = 6 };
-typedef struct { double d[3], v[3], t, born, r, e, w, look, odd; int hits, miss; } Spot;      // odd: how often it lately changed the wrong way round, as a blinking lamp does. e: evidence, look: how much it looks like the flash itself and not like something it shines on
+typedef struct { double d[3], v[3], t, born, r, e, w, look, odd, extra; int hits, miss; } Spot;      // odd: how often it lately changed the wrong way round, as a blinking lamp does. extra: changes there in between, when nobody's flash changed, as a lamp that blinks faster does. e: evidence, look: how much it looks like the flash itself and not like something it shines on
 struct Beacon {
   Spot spot[BC_PLAYERS][2][SPOTS]; long spotDone[BC_PLAYERS][2], spotTried[BC_PLAYERS][2]; int lead[BC_PLAYERS], bank[BC_PLAYERS];
   int players; Edge edge[BC_PLAYERS][EDGES]; int edges[BC_PLAYERS]; long top[BC_PLAYERS];
@@ -99,6 +99,9 @@ void bc_lag(Beacon *b, int w, double *off, double *on, int *n) { *off = b->lag[w
 static int pulsing(const Beacon *b, int o, double t);
 static double dot(const double *a, const double *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 static double angle(const double *a, const double *b) { double c[3] = {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]}; return atan2(sqrt(dot(c, c)), dot(a, b)) * 57.29578; }
+static void more(Beacon *b, const Track *k, double t) {
+  for (int o = 0; o < BC_PLAYERS; o++) for (int c = 0; c < 2; c++) for (int i = 0; i < SPOTS; i++) { Spot *z = &b->spot[o][c][i]; if (z->e > 0 && t - z->t < 1500 && angle(z->d, k->d) < 3) z->extra++; }
+}
 static void unit(double *a) { double l = sqrt(dot(a, a)); if (l > 0) for (int i = 0; i < 3; i++) a[i] /= l; }
 void bc_pose(Beacon *b, double t, const double m[9]) { Pose *p = &b->pose[b->poses++ % POSES]; p->t = t; memcpy(p->m, m, sizeof p->m); }
 // How the phone was held at time t, between the two nearest measurements.
@@ -166,7 +169,7 @@ static void judge(Beacon *b, double t) {
         }
       }
     }
-    for (int q = 0; q < TURNS && q < k->turns; q++) { Turn *u = &k->turn[q]; if (u->judged || t < u->hi + 110) continue; int wait = 0; if (t < u->hi + BC_WAIT) for (int o = 0; o < BC_PLAYERS; o++) if (b->edges[o] && told(b, o) + expect(b, o, 0) < u->hi + 20) wait = 1; if (wait) continue; u->judged = 1; if (u->used || !u->clean || u->hi < k->mute) continue; k->odd = t; if (++k->blinks > 1 || k->won[0] + k->won[1] + k->won[2] + k->won[3] < 2) b->unrest = t; k->row = 0; for (int o = 0; o < BC_PLAYERS; o++) if (k->score[o] > -6) k->score[o] -= 1.6f; }      // changed when nobody's flash did
+    for (int q = 0; q < TURNS && q < k->turns; q++) { Turn *u = &k->turn[q]; if (u->judged || t < u->hi + 110) continue; int wait = 0; if (t < u->hi + BC_WAIT) for (int o = 0; o < BC_PLAYERS; o++) if (b->edges[o] && told(b, o) + expect(b, o, 0) < u->hi + 20) wait = 1; if (wait) continue; u->judged = 1; if (u->used || !u->clean || u->hi < k->mute) continue; k->odd = t; more(b, k, t); if (++k->blinks > 1 || k->won[0] + k->won[1] + k->won[2] + k->won[3] < 2) b->unrest = t; k->row = 0; for (int o = 0; o < BC_PLAYERS; o++) if (k->score[o] > -6) k->score[o] -= 1.6f; }      // changed when nobody's flash did
   }
   // Each player owns one light: the one that agrees best. A reflection of it agrees just as well, but is smaller, or it is a strip or a soft glow.
   for (int o = 0; o < BC_PLAYERS; o++) {
@@ -374,7 +377,7 @@ static void pulses(Beacon *b, double t) {
         if (e->plan && (b->bank[o] != bank || b->lead[o] < 0 || got[b->lead[o]] < 0)) break;      // only announced: wait for the report before it counts against anyone
         b->spotDone[o][bank] = k; fresh = 1;
         for (int q = 0; q < SPOTS; q++) { Spot *z = &S[q]; if (z->e <= 0) continue; if (got[q] >= 0) { const Flip *f = &F[got[q]]; double s = (lit->t - z->t) / 1000, d[3]; ahead(z, lit->t, d); if (s > .1 && s < .6) for (int i = 0; i < 3; i++) z->v[i] += ((f->d[i] - z->d[i]) / s - z->v[i]) * (z->hits == 1 ? 1 : .6); else if (s >= .6) memset(z->v, 0, sizeof z->v);
-            memcpy(z->d, f->d, 24); z->r += (f->r - z->r) * .5; z->t = lit->t; z->w = worth(f) / (1 + sway / SWAY); z->e = z->e * SPOT_KEEP + z->w; z->look += (looks(f) - z->look) * (z->hits < 3 ? .5 : .3); z->hits++; z->miss = 0; z->odd *= .8; continue; }
+            memcpy(z->d, f->d, 24); z->r += (f->r - z->r) * .5; z->t = lit->t; z->w = worth(f) / (1 + sway / SWAY); z->e = z->e * SPOT_KEEP + z->w; z->look += (looks(f) - z->look) * (z->hits < 3 ? .5 : .3); z->hits++; z->miss = 0; z->odd *= .8; z->extra *= .8; continue; }
           double d[3]; float x, y; ahead(z, lit->t, d); int in = place(b, lit->m, d, &x, &y) && inside(b, x, y, 20), wrong = 0; for (int i = 0; i < n; i++) if (F[i].on == !e->on && angle(d, F[i].d) < 3 + atan2(fmax(F[i].r, z->r), b->f) * 57.3 * .5) wrong = 1;
           z->e *= wrong ? SPOT_WRONG : in ? SPOT_MISS : SPOT_KEEP; if (in) z->miss++; z->odd = z->odd * .8 + wrong; if (z->e < .5 || (in && z->miss > 3) || lit->t - z->t > 1500) memset(z, 0, sizeof *z); }
         for (int i = 0; i < n; i++) if (F[i].on == e->on && of[i] < 0) { int q = 0; for (int c = 1; c < SPOTS; c++) if (S[c].e < S[q].e) q = c; double w = worth(&F[i]) / (1 + sway / SWAY); if (S[q].e > w) continue; S[q] = (Spot){.t = lit->t, .born = lit->t, .r = F[i].r, .e = w, .w = w, .look = looks(&F[i]), .hits = 1}; memcpy(S[q].d, F[i].d, 24); if (b->lead[o] == q && b->bank[o] == bank) b->lead[o] = -1; }
@@ -497,7 +500,7 @@ static int doubtful(const Beacon *b, const Pulse *p, int o, double t) {
 // Someone who has flashed at the right moments many times running, and hardly ever at a wrong one, is no lamp, whatever blinks beside them. Only with two players: then nobody else can be meant.
 static int steady(const Beacon *b, const Pulse *p, int o) {
   if (b->players > 2 || b->strict == 2 || b->lead[o] < 0) return 0;
-  const Spot *z = &b->spot[o][b->bank[o]][b->lead[o]]; return p->sure && !p->miss && z->hits >= 8 && z->e >= 10 && z->odd < .1;
+  const Spot *z = &b->spot[o][b->bank[o]][b->lead[o]]; return p->sure && !p->miss && z->hits >= 8 && z->e >= 10 && z->odd < .1 && z->extra < 2;
 }
 static int pulsing(const Beacon *b, int o, double t) {
   const Pulse *p = &b->pulse[o]; if (b->pulseOff || p->weak || !b->edges[o] || !p->hits || p->miss > (p->hits > 3) || t - p->t > BC_PERIOD + 60 + 175 * p->miss) return 0;
