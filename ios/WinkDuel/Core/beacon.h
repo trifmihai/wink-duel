@@ -63,8 +63,8 @@ void bc_own(BCOwn *, double t, double brightness, double switched, int on);     
 int bc_ownlag(const BCOwn *, double *off, double *on);           // 1 once both are known
 double bc_brightness(const uint8_t *luma, int w, int h, int row);
 // Day or not, from how bright the place is. Steady: see beacon.c
-#define BC_DAY 35.0
-#define BC_DUSK 18.0
+#define BC_DAY 60.0          // meant to keep rooms lit by lamps out: there this way of looking finds more reflections than players
+#define BC_DUSK 35.0
 #define BC_OUTSIDE 400.0
 #define BC_INSIDE 200.0
 #define BC_SUN 2500.0        // the picture is mostly in direct sun
