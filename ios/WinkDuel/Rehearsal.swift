@@ -95,7 +95,8 @@ enum Rehearsal {
                 let bangs = g.me.bang, taken = g.shots.filter { $0.result == "flashbang" }.count
                 if bangs > taken { note("FAIL \(bangs) flashbangs set off, only \(taken) taken") }
                 note("CHECK flashbangs: taken \(taken), set off \(bangs), blinded by \(g.blinds.count). reloads \(g.me.rel)")
-                note(value("-minutes") == "2" && (hasPartner ? bangs == 0 || g.blinds.isEmpty : bangs == 0 && g.blinds.isEmpty) ? "FAIL no flashbang" : g.speed == nil ? "FAIL no circle" : ok == 0 ? "FAIL no hits" : g.full == 6 && g.me.rel == 0 ? "FAIL no reload" : "PASS")
+                // With the opponent hidden for the monster there is less time to find a flashbang: the other matches check that.
+                note(value("-minutes") == "2" && (value("-hide") != nil ? g.blinds.isEmpty : hasPartner ? bangs == 0 || g.blinds.isEmpty : bangs == 0 && g.blinds.isEmpty) ? "FAIL no flashbang" : g.speed == nil ? "FAIL no circle" : ok == 0 ? "FAIL no hits" : g.full == 6 && g.me.rel == 0 ? "FAIL no reload" : "PASS")
                 func finish(_ tries: Int) {
                     if let u = g.saved, let s = try? String(contentsOf: u, encoding: .utf8) { try? s.write(toFile: "\(folder)/log-\(me).txt", atomically: true, encoding: .utf8); note("DONE") } else if tries > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { finish(tries - 1) } } else { note("FAIL no log"); note("DONE") }
                 }
