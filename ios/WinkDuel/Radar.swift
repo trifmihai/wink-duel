@@ -88,7 +88,7 @@ final class Radar {
             n = bc_check(b, t, &found, n, w, h, Float(focal))
             bc_frame(b, t, found, n, w, h, Float(focal))
             if switched > 0 { bc_own(&own, t, bright, switched, switchedOn ? 1 : 0) }
-            gloom += (bright - gloom) * 0.012; newest = t; frames += 1; lights = Int(n)
+            gloom += (bright - gloom) * 0.012; shone = bright; newest = t; frames += 1; lights = Int(n)
             newestLights = found.prefix(Int(n)).map { (Double($0.x) - 360, Double($0.y) - 640, Double($0.r)) }
             note("F", t, [focal, bright] + found.prefix(Int(n)).flatMap { [Double($0.x), Double($0.y), Double($0.r), Double($0.big)] })
             // Outside in the shade one step darker: a flash stands out more. Not in the sun, where the camera is so fast already that a far flash would vanish.
@@ -164,6 +164,9 @@ final class Radar {
             return out.prefix(n).map { Light(x: Double($0.x) - 360, y: Double($0.y) - 640, r: Double($0.r), who: $0.twin > 0 ? Int($0.twin) - 1 : Int($0.who), state: Int($0.state), born: $0.born, seen: $0.seen, mirrored: $0.twin > 0, crowd: $0.crowd != 0, hint: Int($0.hint)) }
         }
     }
+    /// How bright the newest picture is on average, 0 to 255.
+    var newestBright: Double { locked { shone } }
+    private var shone = 0.0
     func learned(_ who: Int) -> [Double] { locked { var a = 0.0, c = 0.0, n: Int32 = 0; bc_lag(b, Int32(who), &a, &c, &n); return [a, c, Double(n)] } }
     /// Everything the recogniser was given: where bright spots were, how the phone was held, when flashes changed. No pictures.
     /// tests/replay.c runs it through the same code again.

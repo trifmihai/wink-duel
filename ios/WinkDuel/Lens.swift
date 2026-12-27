@@ -12,7 +12,7 @@ final class Lens: NSObject, MTKViewDelegate {
     let view: MTKView
     var look = Look()
     private let lock = NSLock()
-    private var picture: CVPixelBuffer?, taken = 0.0
+    private var picture: CVPixelBuffer?, taken = 0.0, usual = -1.0, even = 1.0
     private var cache: CVMetalTextureCache?, commands: MTLCommandQueue?, pipeline: MTLRenderPipelineState?, glass: MTLTexture?
     private var ghosts: [String: MTLTexture] = [:], asked = false
     private static let pictures = ["figure", "face", "still", "turned", "far", "near", "crawl", "bite", "peek"]
@@ -37,7 +37,7 @@ final class Lens: NSObject, MTKViewDelegate {
         var fit = SIMD2<Float>(), smear = SIMD2<Float>(), size = SIMD2<Float>(), move = SIMD2<Float>(), half = SIMD2<Float>(), sway = SIMD2<Float>()
         var asp: Float = 1, t: Float = 0, expo: Float = 1, dead: Float = 0, glow: Float = 0, haze: Float = 0, low: Float = 0, fall: Float = 0
         var beat: Float = 0, punch: Float = 0, daze: Float = 0, crack: Float = 0, turn: Float = 0, zoom: Float = 1, clear: Float = 0, lift: Float = 0
-        var gx: Float = 0, gy: Float = 0, gs: Float = 0, ga: Float = 0, gw: Float = 0, gone: Float = 0, front: Float = 0
+        var gx: Float = 0, gy: Float = 0, gs: Float = 0, ga: Float = 0, gw: Float = 0, gone: Float = 0, front: Float = 0, even: Float = 1
     }
 
     override init() {
@@ -68,11 +68,21 @@ final class Lens: NSObject, MTKViewDelegate {
         } catch { print("LENS", error); return nil }
     }
 
-    /// From any queue: the newest camera picture, and when it was taken.
-    func show(_ p: CVPixelBuffer?, _ t: Double) { lock.lock(); picture = p; taken = t; lock.unlock() }
-    private var held: (CVPixelBuffer, Double)?
+    /// From any queue: the newest camera picture, when it was taken, and how bright it is on average, 0 to 255.
+    /// In a dark room every flash lights up the walls and so the whole screen. That pulse is evened out here, only in what is drawn: the recogniser has already looked at the untouched picture.
+    /// Always worked out from this very picture, so nothing is shown later than before.
+    func show(_ p: CVPixelBuffer?, _ t: Double, _ bright: Double = 0) {
+        lock.lock(); defer { lock.unlock() }
+        if p != nil {
+            if usual < 0 || t < taken || t - taken > 1000 { usual = bright }
+            usual += (bright - usual) * (1 - exp(-max(0, t - taken) / 1000))
+            even = pow(max(0.4, min(2, pow((usual + 4) / (bright + 4), 0.85))), max(0, min(1, (100 - usual) / 40)))          // in a lit room nothing is changed
+        }
+        picture = p; taken = t
+    }
+    private var held: (CVPixelBuffer, Double, Double)?
     /// Takes the newest picture for the next draw(), and tells when it was taken, so the circles can be put where the lights are in exactly that picture.
-    func take() -> Double? { lock.lock(); defer { lock.unlock() }; held = picture.map { ($0, taken) }; return held?.1 }
+    func take() -> Double? { lock.lock(); defer { lock.unlock() }; held = picture.map { ($0, taken, even) }; return held?.1 }
 
     /// Where a point of the flat camera picture ends up behind the bent lens. In screen points from the middle.
     static func bend(_ p: CGPoint, _ height: Double) -> CGPoint {
@@ -175,7 +185,7 @@ final class Lens: NSObject, MTKViewDelegate {
         v.half = [w / 2, h / 2]
         (v.expo, v.dead, v.glow, v.haze, v.low, v.fall) = (look.expo, look.dead, look.glow, look.haze, look.low, look.fall)
         (v.beat, v.punch, v.daze, v.crack, v.turn, v.zoom) = (look.beat, look.punch, look.daze, look.crack, look.turn, max(0.2, look.size))
-        v.clear = look.clear; v.lift = look.lift
+        v.clear = look.clear; v.lift = look.lift; v.even = Float(held?.2 ?? 1)
         (v.smear, v.sway, v.move) = (look.smear, look.sway, look.move)
         let ghost = ghosts[look.face]
         if let ghost, look.ghost.w > 0 { (v.gx, v.gy, v.gs, v.ga) = (look.ghost.x, look.ghost.y, look.ghost.z, look.ghost.w); v.gw = Float(ghost.width) / Float(ghost.height) * (look.mirror ? -1 : 1); v.gone = look.gone; v.front = look.front ? 1 : 0 }
@@ -208,7 +218,7 @@ final class Lens: NSObject, MTKViewDelegate {
 
     """
     private static let source = """
-    struct Values { float2 fit, smear, size, move, half_, sway; float asp, t, expo, dead, glow, haze, low, fall, beat, punch, daze, crack, turn, zoom, clear, lift, gx, gy, gs, ga, gw, gone, front; };
+    struct Values { float2 fit, smear, size, move, half_, sway; float asp, t, expo, dead, glow, haze, low, fall, beat, punch, daze, crack, turn, zoom, clear, lift, gx, gy, gs, ga, gw, gone, front, even; };
     struct Cam { texture2d<float> y, c; float2 fit;
       float light(float2 p) { constexpr sampler s(filter::linear, address::clamp_to_edge); return y.sample(s, float2(.5 + p.x * fit.x, .5 - p.y * fit.y)).r; }
       float3 at(float2 p) { constexpr sampler s(filter::linear, address::clamp_to_edge); float2 u = float2(.5 + p.x * fit.x, .5 - p.y * fit.y);
@@ -239,12 +249,13 @@ final class Lens: NSObject, MTKViewDelegate {
           c = mix(c, max(float3(m.r) * mix(.8, 1., room) / (1. + u.lift * .75) + (cam.light(q) - near) * .9, float3(0.)), ghost); } }     // it borrows the camera's own noise, or it would look cleaner than the room
       c += (dot(c, float3(.2126, .7152, .0722)) - near) * .55 * (1. - u.dead) * (1. - rim) * (1. - ghost);
       c = mix(c, float3(near), u.dead * .7);
-      c = c * (1. + u.lift) / (1. + u.lift * c);                     // in the dark: raises what is dim, and leaves bright lights as they are
+      float even = mix(u.even, 1., max(ghost, smoothstep(.45, .75, dot(c, float3(.2126, .7152, .0722)))));      // the lights themselves and the monster keep their full brightness
+      c *= even; c = c * (1. + u.lift) / (1. + u.lift * c);                     // in the dark: raises what is dim, and leaves bright lights as they are
       c *= u.expo * 1.18;                                            // the app's camera is set a little darker
       float l = dot(c, float3(.3, .59, .11));
       c = mix(float3(l), c, .46 - .4 * u.dead);
       c = min(c * 1.16, 1.); c = c * c * (3. - 2. * c) * .85 + c * .15;
-      c += float3(-.012, .002, .02) * (1. - l) + float3(.022, .012, -.014) * l; if (u.clear > 0.) { float3 raw = cam.at(q); raw = raw * (1. + u.lift) / (1. + u.lift * raw); c = mix(c, min(raw * u.expo * 1.18, 1.), u.clear); } c = mix(c, float3(l * 1.05 + .05, l * .42, l * .27), u.low * .62);
+      c += float3(-.012, .002, .02) * (1. - l) + float3(.022, .012, -.014) * l; if (u.clear > 0.) { float3 raw = cam.at(q) * even; raw = raw * (1. + u.lift) / (1. + u.lift * raw); c = mix(c, min(raw * u.expo * 1.18, 1.), u.clear); } c = mix(c, float3(l * 1.05 + .05, l * .42, l * .27), u.low * .62);
       c = c * (1. - k.g * .7 * u.crack) + k.r * u.crack * (.1 + .5 * l);                                         // cracks catch the light
       c = max(c, float3(.018, .022, .026));
       if (u.haze > .01) { float f = noise(p * 2.3 + float2(u.t * .13, -u.t * .35), .017); c = mix(c, float3(.52, .5, .47), u.haze * (1. - u.clear) * (.25 + .5 * f) * smoothstep(1.3, -.9, p.y) * .55); }

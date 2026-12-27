@@ -147,7 +147,7 @@ final class Game: ObservableObject {
         let d = UserDefaults.standard
         name = d.string(forKey: "name") ?? ""
         torch.lag = { [radar] in radar.ownDelay }
-        camera.onPicture = { [radar, lens, weak camera = self.camera] p, t, f in if let camera, let l = camera.glance(t) { radar.light(t, l.cd, l.shutter, l.iso, camera.day) }; let opening = radar.picture(p, t, f); camera?.open(opening); lens.show(p, t) }
+        camera.onPicture = { [radar, lens, weak camera = self.camera] p, t, f in if let camera, let l = camera.glance(t) { radar.light(t, l.cd, l.shutter, l.iso, camera.day) }; let opening = radar.picture(p, t, f); camera?.open(opening); lens.show(p, t, radar.newestBright) }
         torch.onChange = { [weak self] k, t, on in guard let self else { return }; self.radar.mine(k, t, on); self.link?.changed(k, t, on, self.radar.ownDelay) }
         torch.onPlan = { [weak self] all in self?.link?.planned(all) }
         torch.onTrouble = { [weak self] bad in DispatchQueue.main.async { self?.trouble(bad ? 1 : 0) } }
