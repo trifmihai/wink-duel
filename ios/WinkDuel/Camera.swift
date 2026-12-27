@@ -116,7 +116,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         handle(picture, CMTimeGetSeconds(time) * 1000)
     }
     /// How bright the place really is that the camera points at, in candela per square metre: below 10 in a home in the evening, about 50 in a well lit room, hundreds by a window, thousands outside.
-    /// Worked out from how long and how sensitively the camera looks: the picture itself always comes out about equally bright.
+    /// Worked out from how long and how sensitively the camera looks, and by how much the picture still misses the brightness the camera is aiming for.
     var brightness: Double? { look?.cd }
     /// The same, a few times a second at most, and how long and how sensitively the camera looks.
     func glance(_ t: Double) -> (cd: Double, shutter: Double, iso: Double)? { guard t - glanced > 250 || t < glanced else { return nil }; glanced = t; return look }
@@ -129,7 +129,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         guard let d = device else { return nil }
         let t = CMTimeGetSeconds(d.exposureDuration), n = Double(d.lensAperture), s = Double(d.iso)
         guard t > 0, s > 0, n > 0 else { return nil }
-        return (cd: 12.5 * n * n / (t * s) * pow(2, Double(d.exposureTargetBias)), shutter: t * 1000, iso: s)
+        return (cd: 12.5 * n * n / (t * s) * pow(2, Double(d.exposureTargetBias + d.exposureTargetOffset)), shutter: t * 1000, iso: s)
         #endif
     }
     /// Pictures the phone was too busy to hand over, since the app started.
