@@ -204,7 +204,7 @@ final class Game: ObservableObject {
     }
     private func enter() {
         busy = false; message = ""; screen = .game
-        clearSky(); blind = false; bangAt = 0; drop(); adrenaline = 0; late = []; met = []; ammo = full; shaken = 0; left = -1; if pick(.voice) > 0 { sound.speak(" ") }; seenAt = clockMs(); hintAt = seenAt; big = ""
+        clearSky(); beastAt = 0; frights = 0; emptyFrom = clockMs(); blind = false; bangAt = 0; drop(); adrenaline = 0; late = []; met = []; ammo = full; shaken = 0; left = -1; if pick(.voice) > 0 { sound.speak(" ") }; seenAt = clockMs(); hintAt = seenAt; big = ""
         UIApplication.shared.isIdleTimerDisabled = true
         radar.start(); sound.start(); haptics.start(); sound.muffle(16000)
         ticker?.invalidate()
@@ -368,7 +368,7 @@ final class Game: ObservableObject {
                 e.result = "waiting"; late.append(Late(born: c.light.born, at: t, note: shots.count, who: c.light.who, points: points))        // not proven yet: their next flash decides
             } else { e.result = "hit"; landed(c.light.who, points) }
         } else if let m = maybe, m.light.crowd, m.d < m.r * law.reach { e.result = "too close to tell"; me.spare += 1; refund() } else if let m = maybe, m.d < m.r * law.reach { e.result = "waiting"; late.append(Late(born: m.light.born, at: t, note: shots.count, who: m.light.hint)) }      // it may be a player who hasn't flashed yet
-        if e.result == "miss", let b = beast, b.shot == 0, b.over { e.result = "monster"; me.spare += 1; beast!.shot = t; sound.cut() }          // it goes. No points, and no miss either
+        if e.result == "miss", let b = beast, b.shot == 0, b.over { e.result = "monster"; me.spare += 1; beast!.shot = t; screamed = 0; sound.cut() }          // it goes. No points, and no miss either
         if e.result == "miss", c == nil, !practice, fellAt.contains(where: { who, at in t - at < 1200 && ringAt[who].map { $0.inside && at - $0.t < 1500 } ?? false }) { e.result = "already out"; me.spare += 1 }
         if e.result == "miss" || e.result == "waiting", !practice, let c, c.d < c.r * 3.2 { me.near[c.light.who] += 1 }                   // close enough for them to hear it go past
         shots.append(e); if e.result != "waiting" { test?.shot(e.result == "hit", &shots[shots.count - 1]) }
@@ -428,15 +428,15 @@ final class Game: ObservableObject {
     }
     private(set) var beast: Beast?
     private(set) var frights = 0
-    private var beastAt = 0.0, emptyFrom = 0.0
+    private var beastAt = 0.0, emptyFrom = 0.0, screamed = 0.0
     static let beastFirst = 25000.0...35000.0, beastEvery = 35000.0...60000.0, beastStands = 800.0, beastRush = 220.0, beastStays = 480.0, beastMost = 3
-    private func vanish() { if beast != nil { beast = nil; sound.cut() } }
+    private func vanish() { beast = nil; if screamed > 0 { screamed = 0; sound.cut() } }          // also when only the end of its scream is left
     /// Every picture, before it is drawn: any light that could be an opponent ends it at once.
     private func haunt(_ all: [Circle], _ t: Double, _ h: Double) {
         guard on(.monster) else { return vanish() }
         lens.haunt()
         let now = clockMs(), aimed: Bool = target?.at.map { abs($0.x) < h * 0.3 && abs($0.y) < h / 2 } ?? false, light: Bool = practice ? target != nil && aimed : !all.isEmpty
-        if light { emptyFrom = now }
+        if light { emptyFrom = now }; if screamed > 0, now - screamed > 1400 { screamed = 0 }
         let can = fighting && !blind && !light && me.prot < time && ammo > 0 && !low && reloadSky?.spoken != true && lifeSky == nil && bangSky == nil && !quiet && (left < 0 || left > 10)
         guard can else { if !playing { beastAt = 0; frights = 0 }; if !light, let b = beast, b.shot > 0 { return dress(b, now, h, t) }; return vanish() }
         if beastAt == 0 { beastAt = now + .random(in: Game.beastFirst) }
@@ -445,18 +445,18 @@ final class Game: ObservableObject {
         guard now > beastAt, now - emptyFrom > 6000, now - hurtAt > 5000, now - firedAt > 2500, frights < Game.beastMost, hypot(turn.0, turn.1) < 1.2, heat == .nominal || heat == .fair, lens.haunted else { return }
         frights += 1; beastAt = now + .random(in: Game.beastEvery)
         let up = radar.tilt.map { asin(max(-1, min(1, $0))) * 180 / .pi } ?? 0
-        dress(Beast(dir: radar.direction(up: max(-14, min(14, up)), away: .random(in: 6...13)), born: now, shift: .random(in: -0.12...0.12)), now, h, t)
+        dress(Beast(dir: radar.direction(up: max(-6, min(6, up)), away: .random(in: 6...13)), born: now, shift: .random(in: -0.12...0.12)), now, h, t)
     }
     private func dress(_ was: Beast, _ now: Double, _ h: Double, _ t: Double) {
         var b = was; let age = now - b.born, calm = UIAccessibility.isReduceMotionEnabled, stands = Game.beastStands
-        if age > stands + Game.beastRush + Game.beastStays || b.shot > 0 && now - b.shot > 250 { return vanish() }
+        if age > stands + Game.beastRush + Game.beastStays || b.shot > 0 && now - b.shot > 250 { beast = nil; return }
         if let d = b.dir { let f = radar.find(d, at: t); if let p = f.point { b.at = Lens.bend(CGPoint(x: p.x * h / 1280, y: p.y * h / 1280), h) } else { return vanish() } } else { b.at = CGPoint(x: b.shift * h, y: 0) }
-        // It stays where it stands: first the whole figure, then only its face. Never wider than a third of the picture. With Reduce Motion the figure only fades.
+        // It stays where it stands: first the whole figure, then only its face. The whole picture of it, hair and all, covers less than a third of the screen. With Reduce Motion the figure only fades.
         let rush = calm ? 0 : max(0, min(1, (age - stands) / Game.beastRush)), ease = rush * rush
-        b.face = rush > 0.45; b.half = h * (b.face ? 0.07 + 0.04 * ease : 0.21 + 0.10 * ease); b.at.y += h * (b.face ? -0.13 * (1 - ease) : 0.05 * ease)
+        b.face = rush > 0.45; b.half = h * (b.face ? 0.11 + 0.06 * ease : 0.26 + 0.12 * ease); b.at.y += h * (b.face ? -0.17 * (1 - ease) : 0.06 * ease)
         let rise: Double = min(1, age / 200), fall: Double = max(0, min(1, (stands + Game.beastRush + Game.beastStays - age) / 80)), rest: Double = b.shot > 0 ? max(0, 1 - (now - b.shot) / 250) : 1
         b.shown = rise * fall * rest
-        if age > stands, !b.screamed, b.shot == 0 { b.screamed = true; sound.play("scream", 1, side: Float(max(-0.7, min(0.7, was.at.x / 200)))); adrenaline = min(1, adrenaline + 0.35) }
+        if age > stands, !b.screamed, b.shot == 0 { b.screamed = true; screamed = now; sound.play("scream", 1, side: Float(max(-0.7, min(0.7, was.at.x / 200)))); adrenaline = min(1, adrenaline + 0.35) }
         beast = b
     }
 

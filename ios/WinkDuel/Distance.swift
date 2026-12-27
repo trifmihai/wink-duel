@@ -41,9 +41,9 @@ final class Distance: NSObject, NISessionDelegate {
     private func who(_ n: NISession) -> Int? { pairs.first { $0.value.session === n }?.key }
     func session(_ session: NISession, didUpdate nearbyObjects: [NINearbyObject]) {
         guard let s = who(session), let d = nearbyObjects.compactMap(\.distance).first, d.isFinite, d >= 0 else { return }
-        let now = clockMs(), fresh = now - (pairs[s]?.at ?? 0) > 1000
-        if pairs[s]?.last.isEmpty == true { worked += 1 }
-        pairs[s]?.last = ((fresh ? [] : pairs[s]?.last ?? []) + [Double(d)]).suffix(3); pairs[s]?.at = now
+        guard var p = pairs[s] else { return }
+        if clockMs() - p.at > 1000 { if p.last.isEmpty { worked += 1 }; p.last = [] }
+        p.last = Array((p.last + [Double(d)]).suffix(3)); p.at = clockMs(); pairs[s] = p
     }
     func session(_ session: NISession, didRemove nearbyObjects: [NINearbyObject], reason: NINearbyObject.RemovalReason) {
         guard let s = who(session) else { return }

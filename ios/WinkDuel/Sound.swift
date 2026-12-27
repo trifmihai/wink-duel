@@ -15,7 +15,7 @@ final class Sound {
     private let queue = DispatchQueue(label: "sound", qos: .userInteractive)
     private var built = false, running = false, mood = Mood.off, pace: Float = 0, timer: DispatchSourceTimer?
     // Where the sound comes out: the iPhone itself, or headphones that were connected a moment ago.
-    private var fitted = "", checked = 0.0, movedAt = 0.0, called = false, onPhone = true
+    private var fitted = "", checked = 0.0, asked = 0.0, movedAt = 0.0, called = false, onPhone = true
     private var moves = 0, slowest = 0.0                          // how often the sound moved to another device, and the longest silence that gave, in ms
     private var outlet = ""                                       // the kind of device and its delay, for the match log. Never its name.
     var report: (outlet: String, moves: Int, slowest: Double) { queue.sync { (outlet, moves, slowest.rounded()) } }
@@ -73,7 +73,7 @@ final class Sound {
             let began = (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue
             // Headphones that were taken away also count as an interruption, and that one never ends: carry on with the speaker at once.
             let gone = (n.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt) == AVAudioSession.InterruptionReason.routeDisconnected.rawValue
-            self?.queue.async { self?.called = began && !gone; if !began || gone { self?.refit() } }
+            self?.queue.async { if began, !gone { self?.movedAt = 0 }; self?.called = began && !gone; if !began || gone { self?.refit() } }
         }
         // iOS restarted its sound system: everything made before is dead.
         centre.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: nil) { [weak self] _ in
@@ -113,7 +113,7 @@ final class Sound {
     }
     private weak var cry: AVAudioPlayerNode?
     /// The monster is gone: its scream breaks off within 40 ms.
-    func cut() { queue.async { guard let p = self.cry else { return }; self.cry = nil; let v = p.volume; for i in 1...4 { self.queue.asyncAfter(deadline: .now() + Double(i) * 0.01) { p.volume = v * (1 - Float(i) / 4); if i == 4 { p.stop(); if self.engine.isRunning { p.play() } } } } } }
+    func cut() { queue.async { guard let p = self.cry else { return }; self.cry = nil; let v = p.volume; for i in 1...4 { self.queue.asyncAfter(deadline: .now() + Double(i) * 0.01) { p.volume = v * (1 - Float(i) / 4); if i == 4 { p.stop(); if p.engine === self.engine, self.engine.isRunning { p.play() } } } } } }
     func hush() { queue.async { self.ear?.stop() } }
     /// Played a little faster or slower, so that no two shots sound the same.
     private static func stretch(_ a: AVAudioPCMBuffer, _ rate: Double, _ format: AVAudioFormat) -> AVAudioPCMBuffer? {
@@ -196,6 +196,8 @@ final class Sound {
     private func tick() {
         // Whatever stopped the sound, and whether or not iOS said so: a quarter of a second later it is back.
         let now = CACurrentMediaTime()
+        // iOS doesn't always say when an interruption is over. Once a second: may we play again? During a call the answer is no.
+        if running, called, now - asked > 1 { asked = now; if (try? AVAudioSession.sharedInstance().setActive(true)) != nil { called = false } }
         if running, now - checked > 0.25 { checked = now; refit() }
         for b in beds.values where abs(b.player.volume - b.goal) > 0.0005 { b.player.volume += (b.goal - b.player.volume) * 0.09 }
         if let e = ears { let k = min(1, (CACurrentMediaTime() - e.start) / e.length); dull.bands[0].frequency = e.from * pow(16000 / e.from, Float(k)); if k >= 1 { ears = nil } }

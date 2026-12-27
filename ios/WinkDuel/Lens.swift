@@ -232,7 +232,7 @@ final class Lens: NSObject, MTKViewDelegate {
           float whole = smoothstep(.45, .7, u.gs * step(.5, u.gw));                                                  // the face is right in front of you. The figure is further back: what is bright in the room covers it
           ghost = m.g * u.ga * mix(mix(.3, 1., smoothstep(.85, .5, room)), 1., max(whole, step(.6, u.gw)));
           if (u.gone > 0.) ghost *= smoothstep(u.gone * 1.3 - .3, u.gone * 1.3, noise(g * 9., .031));                // hit: it falls apart
-          c = mix(c, float3(m.r) * (.55 + .5 * room) / (1. + u.lift * .75), ghost); } }
+          c = mix(c, float3(m.r) * mix(.8, 1., room) / (1. + u.lift * .75), ghost); } }
       float2 e = 1.6 / u.size;
       float near = (cam.light(q + float2(e.x, 0)) + cam.light(q - float2(e.x, 0)) + cam.light(q + float2(0, e.y)) + cam.light(q - float2(0, e.y))) * .25;
       c += (dot(c, float3(.2126, .7152, .0722)) - near) * .55 * (1. - u.dead) * (1. - rim) * (1. - ghost);
