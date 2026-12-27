@@ -35,12 +35,15 @@ if [ "$3" = one ]; then
   MORE="-try last=1"; play one 300 2 New "" "$A:a"; R=$?; MORE="-try miss=1"; say "one phone, a 2-minute match with a simulated opponent: $([ $R = 0 ] && echo PASSED || echo FAILED)"
   # Many choices of the Lab at once, to see that they work together.
   play lab 300 0 "Look and feel" end=3,hits=1,bullets=1,reload=2,middle=1,help=1,life=2,heal=1,prize=2,proof=2,early=1,sun=2,speed=2,smooth=2,eyes=1,hold=1,ring=2,dot=2,view=2,dead=1,text=1,voice=2 "$A:a"; Q=$?; say "one phone with many choices changed: $([ $Q = 0 ] && echo PASSED || echo FAILED)"
+  # "One more?", "Last fall", phones that go silent, the X on the result, and a log without a shot.
+  MORE="-story result"; play story 330 0 New end=0,more=1,fall=1 "$A:a"; W=$?; say "one phone, the ends of two matches: $([ $W = 0 ] && echo PASSED || echo FAILED)"
   MORE=""; say "starting the second phone"; sim 60 boot "$B"      # now, so it starts while the pictures are being kept
-  exit $(( R + Q ))
+  exit $(( R + Q + W ))
 else
   sim 60 boot "$B" 2>/dev/null; ready "$B" b || { say "FAIL no second phone, so the small phone and the two-phone match were not tested"; exit 1; }
   MORE="-dark 1 -hide 1"      # as dark as a home in the evening, and nobody in sight for a while
   play small 300 2 Sounds bullets=0,monster=1 "$B:a"; R=$?; say "small phone with a simulated opponent: $([ $R = 0 ] && echo PASSED || echo FAILED)"
   MORE="-day 1"; play two 330 2 Match "" "$A:a" "$B:b"; Q=$?; say "two phones: $([ $Q = 0 ] && echo PASSED || echo FAILED)"
-  exit $(( R + Q ))
+  MORE="-partner 1 -story away"; play away 260 0 New end=6 "$A:a" "$B:b"; W=$?; say "three players, one loses the host and comes back: $([ $W = 0 ] && echo PASSED || echo FAILED)"
+  exit $(( R + Q + W ))
 fi

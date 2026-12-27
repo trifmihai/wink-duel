@@ -3,7 +3,7 @@ import SwiftUI
 /// Everything about the game that can be switched, for trying out different ways of doing it. The first version of each choice is what the game normally does.
 enum Opt: String, CaseIterable, Identifiable {
     // the match: the host decides for everyone
-    case last, revenge, steal, sense, finale          // ideas: all off unless you want them. The page "New"
+    case more, fall, last, revenge, steal, sense, finale          // ideas: all off unless you want them. The page "New"
     case end, hits, bullets, reload, rate, size, help, middle, out, up, safe, life, bang, blind, monster, heal, prize, start, secret, arrow, titles, range
     // seeing each other: only this phone
     case proof, early, flash, sun, speed, smooth, mirror, eyes
@@ -16,7 +16,7 @@ enum Opt: String, CaseIterable, Identifiable {
     var group: Group {
         switch self {
         case .end, .hits, .bullets, .reload, .rate, .size, .help, .middle, .out, .up, .safe, .life, .bang, .blind, .monster, .heal, .prize, .start, .secret, .arrow, .titles, .range: return .match
-        case .last, .revenge, .steal, .sense, .finale: return .new
+        case .more, .fall, .last, .revenge, .steal, .sense, .finale: return .new
         case .proof, .early, .flash, .sun, .speed, .smooth, .mirror, .eyes: return .seeing
         default: return .feel
         }
@@ -31,6 +31,8 @@ enum Opt: String, CaseIterable, Identifiable {
     var info: Info {
         func box(_ t: String, _ on: Bool, _ note: String = "") -> Info { Info(title: t, names: Opt.offOn, normal: on ? 1 : 0, note: note) }
         switch self {
+        case .more: return box("One more? Ask everyone once", false, "When someone taps Play again, every other phone ticks once and its key says who wants another round. Fun because the next one starts while everyone is still laughing. Doing nothing means no.")
+        case .fall: return box("Last fall", false, "After the deciding knockout: 4 seconds of red for whoever fell, and a clear view of it for everyone else. Then the result. Fun because the end is a moment, not a list. Only when the match ends by kills.")
         case .last: return box("The last bullet counts double", false, "Fun because an almost empty gun becomes a choice: reload now, or risk the big one.")
         case .revenge: return box("Revenge: the first hit on whoever knocked you out counts double", false, "Fun because being knocked out gives you someone to hunt.")
         case .steal: return box("Every hit gives you 10 life", false, "Fun because attacking is the way out when you’re nearly out.")
@@ -122,6 +124,8 @@ struct LabView: View {
     private var locked: Bool { !game.mayChangeRules }
     var body: some View {
         VStack(spacing: 0) {
+            // "One more?" also reaches whoever is in here.
+            if let c = game.call { Key(icon: "play.fill", text: c, main: true, lines: 2) { game.again(); close() }.padding(.horizontal, 20).padding(.top, 10) }
             HStack { Text("LAB").font(.mono(24, "Bold")).leaning().padding(.leading, 5); Spacer(); Button("Done", action: close).font(.mono(16, "SemiBold")).frame(minWidth: 64, minHeight: 44) }.padding(.horizontal, 20).padding(.top, 10)
             HStack(spacing: 16) {
                 ForEach(Opt.Group.allCases) { g in

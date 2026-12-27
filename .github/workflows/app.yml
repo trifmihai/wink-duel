@@ -30,7 +30,7 @@ jobs:
       matrix:
         mac: [macos-26-intel, macos-26]
     runs-on: ${{ matrix.mac }}
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Start the simulated iPhones
@@ -68,7 +68,7 @@ jobs:
         run: cp boot.txt shots/; ios/keep.sh checks-${{ matrix.mac }} shots=shots
       - name: A small iPhone too, then both against each other
         if: always() && !cancelled()
-        timeout-minutes: 25
+        timeout-minutes: 32
         run: ios/rehearse.sh ios/build/dd/Build/Products/Release-iphonesimulator/WinkDuel.app shots more
       - name: Keep those pictures
         if: always() && !cancelled()

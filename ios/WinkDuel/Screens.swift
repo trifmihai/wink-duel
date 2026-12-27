@@ -25,13 +25,13 @@ struct Root: View {
 /// One row of the screen's menu: a white key, then what it does.
 struct Key: View {
     let icon: String, text: String
-    var main = false
+    var main = false, lines = 1
     let action: () -> Void
     var body: some View {
         Button(action: action) {
             HStack(spacing: 14) {
                 Image(systemName: icon).font(.system(size: 14, weight: .bold)).foregroundStyle(.black).frame(width: 28, height: 28).background(Color.ink, in: RoundedRectangle(cornerRadius: 2))
-                Text(text.uppercased()).font(.mono(15, "SemiBold")).lineLimit(1).minimumScaleFactor(0.7)
+                Text(text.uppercased()).font(.mono(15, "SemiBold")).multilineTextAlignment(.leading).lineLimit(lines).minimumScaleFactor(0.7)
                 Spacer(minLength: 0)
             }.padding(.horizontal, 12)
         }.buttonStyle(KeyStyle(main: main))
@@ -143,23 +143,31 @@ struct Play: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.leading, 20).padding(.bottom, 74)
             }
             if !game.practice, game.table.ph == .lobby { lobby }
-            if !game.practice, game.table.ph == .end { result }
+            if !game.practice, game.table.ph == .end, !game.falling { result }
             VStack(spacing: 0) {
-                // In the middle of a match one stray touch must not end it for everyone.
-                Button { if game.practice || game.table.ph == .lobby || game.table.ph == .end { game.leave() } else { asking = true } } label: { symbol("xmark") }.accessibilityLabel("Leave the duel")
+                // One stray touch must not end it for everyone, in the middle of a match or when someone wants another one.
+                Button { cross() } label: { symbol("xmark") }.accessibilityLabel("Leave the duel")
                 if game.practice || game.table.ph == .lobby { Button { lab = true } label: { symbol("slider.horizontal.3") }.accessibilityLabel("Lab"); if !Sounds.slots.isEmpty { Button { sounds = true } label: { symbol("speaker.wave.2") }.accessibilityLabel("Sounds") } }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.trailing, 10).padding(.top, 4)
         }
         .sheet(item: $share) { u in ShareSheet(url: u) }
         .fullScreenCover(isPresented: $lab) { LabView(game: game) { lab = false } }
         .fullScreenCover(isPresented: $sounds) { SoundsView(game: game) { sounds = false } }
-        .onChange(of: game.table.ph) { _, p in if p == .count { lab = false; sounds = false; share = nil }; if p == .end { asking = false } }          // nobody misses the start
-        .confirmationDialog("Leave the match?", isPresented: $asking, titleVisibility: .visible) {
-            Button(host ? "End the match for everyone" : "Leave the match", role: .destructive) { game.leave() }
-            Button("Look and feel") { lab = true }
-            Button("Keep playing", role: .cancel) {}
-        } message: { Text("The match goes on while this is open.") }
+        .onChange(of: game.table.ph) { _, p in if p == .count { lab = false; sounds = false; share = nil }; if p == .end || p == .count { asking = false } }          // nobody misses the start
+        .confirmationDialog(ended ? "End the duel?" : "Leave the match?", isPresented: $asking, titleVisibility: .visible) {
+            Button(ended ? "End the duel for everyone" : host ? "End the match for everyone" : "Leave the match", role: .destructive) { game.leave() }
+            if !ended { Button("Look and feel") { lab = true } }
+            Button(ended ? "Stay" : "Keep playing", role: .cancel) {}
+        } message: { Text(!ended ? "The match goes on while this is open." : eager.isEmpty ? "The others are still in." : eager) }
+        #if targetEnvironment(simulator)
+        .onReceive(NotificationCenter.default.publisher(for: Rehearsal.press)) { n in switch n.object as? String { case "x": cross(); case "stay": asking = false; case "lab": lab = true; default: lab = false } }
+        #endif
     }
+    private var ended: Bool { game.table.ph == .end }
+    /// Who already wants another round.
+    private var eager: String { let s = game.others.filter { $0.value.again == game.table.rd }.keys.sorted(); return s.isEmpty ? "" : s.count > 1 ? game.list(s) + " want another round." : game.nameOf(s[0]) == "Them" ? "They want another round." : game.nameOf(s[0]) + " wants another round." }
+    /// The X. It asks where leaving ends something for others, once.
+    private func cross() { if game.practice || game.table.ph == .lobby || ended && (!host || game.others.isEmpty) { game.leave() } else { asking = true } }
     private func symbol(_ n: String) -> some View { Image(systemName: n).font(.system(size: 17, weight: .medium)).shadow(color: .black, radius: 2).frame(width: 48, height: 48).contentShape(Rectangle()) }
     private func panel<V: View>(_ v: V, full: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) { v }.padding(.horizontal, 24).padding(.top, 56).padding(.bottom, 16).frame(maxWidth: 540).frame(maxWidth: .infinity, maxHeight: full ? .infinity : nil, alignment: .bottom)
@@ -180,6 +188,8 @@ struct Play: View {
             } else { Text(crew + (host ? game.others.count < 3 ? " Room for \(3 - game.others.count) more." : "" : " Waiting for the host to start.")).lineSpacing(5) }
             if let b = battery { Text("This phone’s battery is at \(b)%. At 20 and 10% the iPhone shows a warning on top of the match.").foregroundStyle(Color.dim).lineSpacing(5) }
             length
+            // Said, never forbidden: without any Wi-Fi network the phones still find each other.
+            if host, let u = game.unheard { Text(u + (game.link?.hadWifi == true && game.link?.wifi == false ? " This phone’s Wi-Fi is off." : "") + " Wait a moment, or start anyway.").foregroundStyle(Color.hot).lineSpacing(5) }
             if host { Key(icon: "play.fill", text: "Start", main: true) { game.begin() }.disabled(game.others.isEmpty) }
         }, full: false)
     }
@@ -201,27 +211,29 @@ struct Play: View {
             if !c.isEmpty { Text("Changed: " + c.joined(separator: ". ")).font(.mono(12)).foregroundStyle(Color.dim).lineSpacing(3).lineLimit(5) }
         }
     }
-    private func numbers(_ a: String, _ b: String, _ c: String, _ font: Font, _ colour: Color) -> some View {
-        HStack(spacing: 0) { ForEach(Array([a, b, c].enumerated()), id: \.0) { _, t in Text(t).font(font).foregroundStyle(colour).frame(width: 58, alignment: .trailing) } }
+    private func numbers(_ a: String, _ b: String, _ font: Font, _ colour: Color) -> some View {
+        HStack(spacing: 0) { ForEach(Array([a, b].enumerated()), id: \.0) { _, t in Text(t).font(font).foregroundStyle(colour).frame(width: 58, alignment: .trailing) } }
     }
     private var result: some View {
         panel(Group {
             Bar(text: "Result")
             Text(game.winner.uppercased()).font(.mono(38, "Bold")).tracking(-1).leaning().padding(.leading, 7).lineLimit(1).minimumScaleFactor(0.5)
-            HStack { Spacer(); numbers("KILLS", "HITS", "MISSES", .mono(10.5, "SemiBold"), .dim) }.padding(.horizontal, 12)
+            HStack { Spacer(); numbers("KILLS", "HITS", .mono(10.5, "SemiBold"), .dim) }.padding(.horizontal, 12)
             ForEach(Array(game.rows.enumerated()), id: \.1.id) { i, r in
                 HStack {
                     VStack(alignment: .leading, spacing: 4) { Text(r.name).font(.mono(15, "SemiBold")).lineLimit(1).minimumScaleFactor(0.7); if !r.title.isEmpty { Text(r.title).font(.mono(11)).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true) } }
                     Spacer(minLength: 6)
-                    numbers("\(r.ko)", "\(r.hit)", "\(r.miss)", .mono(18, "Bold"), .ink)
-                }.accessibilityElement(children: .ignore).accessibilityLabel("\(r.name): \(r.ko) kills, \(r.hit) hits, \(r.miss) misses").padding(.horizontal, 12).padding(.vertical, 10).background(Color(red: 0.04, green: 0.04, blue: 0.047)).overlay(Rectangle().strokeBorder(i == 0 ? Color.ink : .edge, lineWidth: i == 0 ? 2 : 1))
+                    numbers("\(r.ko)", "\(r.hit)", .mono(18, "Bold"), .ink)
+                }.accessibilityElement(children: .ignore).accessibilityLabel("\(r.name): \(r.ko) kills, \(r.hit) hits").padding(.horizontal, 12).padding(.vertical, 10).background(Color(red: 0.04, green: 0.04, blue: 0.047)).overlay(Rectangle().strokeBorder(i == 0 ? Color.ink : .edge, lineWidth: i == 0 ? 2 : 1))
             }
             if let s = game.speed { Text(s).font(.mono(12)).foregroundStyle(Color.dim) }
             if let s = game.steadiness { Text(s).font(.mono(12)).foregroundStyle(Color.dim) }
+            if game.over.isEmpty { if let u = game.unheard { Text(u + " It keeps its place.").foregroundStyle(Color.hot).lineSpacing(5) } else if game.quiet { Text(game.away ? "The host can’t be reached. Still trying. Tap X to stop." : "Connection lost. Reconnecting…").foregroundStyle(Color.hot).lineSpacing(5) } }
             if !game.over.isEmpty { Text(game.over).foregroundStyle(Color.hot); Key(icon: "chevron.left", text: "Back to the menu", main: true) { game.leave() } }
             else if host, game.others.isEmpty { Text("Everyone else left."); Key(icon: "chevron.left", text: "Back to the lobby", main: true) { game.again() } }
-            else if host, game.waiting, patient { Key(icon: "play.fill", text: "Start without " + missing, main: true) { game.begin() } }
-            else { Key(icon: "arrow.clockwise", text: game.waiting ? "Waiting for " + missing : "Play again", main: true) { game.again() }.disabled(game.waiting) }
+            else if let c = game.call { Key(icon: "play.fill", text: c, main: true, lines: 2) { game.again() } }
+            else if host, game.waiting, patient { Key(icon: "play.fill", text: "Start without " + missing, main: true, lines: 2) { game.begin() } }
+            else { Key(icon: "arrow.clockwise", text: game.waiting ? "Waiting for " + missing : "Play again", main: true, lines: 2) { game.again() }.disabled(game.waiting) }
             HStack(spacing: 9) {
                 Key(icon: "slider.horizontal.3", text: "Lab") { lab = true }
                 Key(icon: "square.and.arrow.up", text: "Log") { share = game.saved }.disabled(game.saved == nil).accessibilityLabel("Share the match log")
@@ -232,7 +244,7 @@ struct Play: View {
         .task(id: game.waiting) { patient = false; if game.waiting { try? await Task.sleep(for: .seconds(3)); if !Task.isCancelled { patient = true } } }
     }
     /// Who hasn't chosen to play again yet.
-    private var missing: String { let m = game.others.filter { $0.value.again != game.table.rd }.keys.sorted(); return m.count == 1 && game.nameOf(m[0]) != "Them" ? game.nameOf(m[0]) : "the others" }
+    private var missing: String { let m = game.others.filter { $0.value.again != game.table.rd || game.silent.contains($0.key) }.keys.sorted(); if m.count > 1, game.on(.more) { return game.list(m) }; return m.count == 1 && game.nameOf(m[0]) != "Them" ? game.nameOf(m[0]) : "the others" }
 }
 /// A number that went up jumps once, very short. Nothing moves with Reduce Motion, or when it goes down.
 struct Pop: ViewModifier {
@@ -252,14 +264,14 @@ struct ShareSheet: UIViewControllerRepresentable {
 struct Hud: View {
     @ObservedObject var game: Game
     private static let stamp: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd HH:mm:ss"; return f }()
-    private var on: Bool { game.practice || game.table.ph == .play || game.table.ph == .count }
-    private var out: Bool { game.me.dead > 0 && game.table.ph == .play }
+    private var on: Bool { !game.falling && (game.practice || game.table.ph == .play || game.table.ph == .count) }
+    private var out: Bool { game.red }
     /// Large text, if chosen in the Lab.
     private var k: CGFloat { game.on(.text) ? 1.35 : 1 }
     var body: some View {
         ZStack {
             VStack(alignment: .leading, spacing: 10) {
-                TimelineView(.periodic(from: .now, by: 1)) { t in Text("\(Self.stamp.string(from: t.date))\nBODY \(game.slot + 1)  \(game.name)").font(.mono(10.5)).lineSpacing(3).opacity(0.85) }.accessibilityHidden(true)
+                if !(game.falling && out) { TimelineView(.periodic(from: .now, by: 1)) { t in Text("\(Self.stamp.string(from: t.date))\nBODY \(game.slot + 1)  \(game.name)").font(.mono(10.5)).lineSpacing(3).opacity(0.85) }.accessibilityHidden(true) }
                 if on, !game.practice, !game.law.range { score }
                 if game.left >= 0 { Text(String(format: "%d:%02d", game.left / 60, game.left % 60)).font(.mono(24, "Bold")).foregroundStyle(game.left <= 10 && !out ? Color.hot : .ink).accessibilityLabel("\(game.left) seconds left") }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(.top, 12)
@@ -269,9 +281,11 @@ struct Hud: View {
             }
             if game.blind, on, !out { Text("FLASHBANG").font(.mono(34 * k, "Bold")).leaning().foregroundStyle(.black).shadow(color: .white, radius: 3) }
             let alone = game.link?.host == true && !game.silent.isEmpty && game.others.keys.allSatisfy { game.silent.contains($0) }
-            if game.quiet || alone, !game.practice { Text(game.link?.wifi == false && game.link?.hadWifi == true ? "YOUR WI-FI IS OFF. RECONNECTING…" : "CONNECTION LOST. RECONNECTING…").font(.mono(15 * k, "Bold")).padding(10).background(.black.opacity(0.75)).foregroundStyle(Color.hot).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 120) }
+            if game.quiet || alone, !game.practice, game.table.ph != .end || game.falling { Text((game.link?.wifi == false && game.link?.hadWifi == true ? "YOUR WI-FI IS OFF. " : game.away ? "THE HOST CAN’T BE REACHED. " : "CONNECTION LOST. ") + (game.away ? "STILL TRYING. TAP X TO STOP." : "RECONNECTING…")).multilineTextAlignment(.center).lineSpacing(4).font(.mono(15 * k, "Bold")).padding(10).background(.black.opacity(0.75)).foregroundStyle(Color.hot).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 120) }
             if on { Text(game.say).font(.mono(16 * k, "SemiBold")).multilineTextAlignment(.center).lineSpacing(5).padding(.horizontal, 10).padding(.vertical, 5).background(.black.opacity(game.say.isEmpty || out ? 0 : 0.55), in: RoundedRectangle(cornerRadius: 3)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.horizontal, 6).padding(.bottom, 116 + 24 * k) }
-            if out { revive } else if !game.big.isEmpty, on { Text(game.big).font(.mono(120, "Bold")).leaning() }
+            // "Last fall": whoever fell sees only red. Everyone else keeps the room, and a few small words.
+            if game.falling { if !out { Text(game.winner.uppercased()).font(.mono(22 * k, "Bold")).padding(.horizontal, 12).padding(.vertical, 6).background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 3)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.bottom, 116) } }
+            else if out { revive } else if !game.big.isEmpty, on { Text(game.big).font(.mono(120, "Bold")).leaning() }
         }
         .padding(.horizontal, 24).shadow(color: out ? .clear : .black, radius: 2).shadow(color: out ? .clear : .black.opacity(0.6), radius: 4)
         .animation(.easeOut(duration: 0.15), value: game.tag)

@@ -138,7 +138,7 @@ final class Field: UIView {
             func spring(_ p: inout Double, _ v: inout Double, _ k: Double, _ d: Double) { v += (-k * p - d * v) * h; p += v * h }
             spring(&x, &vx, 260, 17); spring(&y, &vy, 300, 20); spring(&a, &va, 240, 15); spring(&z, &vz, 220, 22)
         }
-        let g = game, out = g.me.dead > 0 && g.table.ph == .play
+        let g = game, out = g.red
         func go(_ v: inout Double, _ to: Double, _ s: Double) { v += (to - v) * (1 - exp(-dt / s)) }
         go(&shade, g.shade, 0.2); go(&expo, 1, 0.28); go(&glow, 0, 0.075); go(&haze, 0, 0.9); go(&redness, 0, 0.7); go(&beatness, 0, 0.13); go(&punch, 0, 0.075); go(&daze, 0, 0.75); go(&crack, out ? 0 : 1, 0.12); go(&hurtness, 0, 0.45)
         go(&dead, out ? 1 : 0, out ? 0.2 : 0.25); go(&fall, out && !calm ? 1 : 0, out ? 0.22 : 0.3); go(&low, g.low && g.table.ph == .play ? 1 : 0, 0.6)
@@ -146,7 +146,7 @@ final class Field: UIView {
         sway = calm ? (0, 0) : (sin(breath * 0.5) * (0.003 + 0.006 * g.adrenaline), sin(breath) * (0.004 + 0.009 * g.adrenaline))
         // Your screen goes to full brightness while you're out, so that your face lights up red.
         // The same for a flashbang.
-        let dazzled = now < blindTo && !out && g.playing; if out || !g.playing { blindTo = 0 }
+        let dazzled = now < blindTo && !out && g.playing && !g.falling; if out || !g.playing || g.falling { blindTo = 0 }
         go(&whiteness, dazzled ? 1 : 0, dazzled ? (calm ? 0.2 : 0.03) : out ? 0.05 : 0.35); if dazzled, !calm { daze = 1 }
         if (out && g.pick(.dead) == 0) || (dazzled && !calm) { if brightness == nil { brightness = UIScreen.main.brightness; UIScreen.main.brightness = 1 } } else if whiteness < 0.1 { normalBrightness() }
         // Holding a finger down keeps firing, 6 shots a second at most.

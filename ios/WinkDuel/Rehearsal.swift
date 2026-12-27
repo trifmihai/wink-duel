@@ -10,6 +10,9 @@ enum Rehearsal {
     static let me = value("-rehearse") ?? "", isOn = !me.isEmpty, folder = value("-folder") ?? NSTemporaryDirectory()
     static var go: Bool { FileManager.default.fileExists(atPath: "\(folder)/go") }
     static var labShown = false
+    /// With "-story result" or "-story away" a fixed sequence is played instead of an ordinary match.
+    static let story = value("-story"), press = Notification.Name("rehearsal.press")
+    static var held = 0.0, calm = false          // held: how long a picture kept the end of "Last fall" waiting. calm: this phone doesn't fire
     static func file(_ who: String) -> String { "\(folder)/flash-\(who)" }
     static func flash(_ on: Bool) { if isOn { changes.append((clockMs(), on)); FileManager.default.createFile(atPath: file(me), contents: Data((on ? "1" : "0").utf8)) } }
     private static var changes: [(t: Double, on: Bool)] = []
@@ -73,6 +76,7 @@ enum Rehearsal {
                 if let d = finder.duels.first { once("in") { note("SHOT join"); note("CHECK found nearby: \(d.name)"); DispatchQueue.main.asyncAfter(deadline: .now() + 2) { g.start(join: d) } } } else if searching > 30 { once("in") { note("NOTE nearby search found nothing here, connecting directly"); g.start(here: true) } }
             }
             guard g.screen == .game else { return }
+            if let s = story { once("story") { Task { @MainActor in if s == "result" { await result(g) } else if me == "a" { await kept(g) } else { await away(g) }; note(failed ? "FAIL see above" : "PASS"); note("DONE") } }; return }
             if g.me.dead > 0, g.table.ph == .play { for _ in 0..<2 { g.radar.onShake?() }; if g.shaken >= 0.3 { shoot("revive") } }
             if g.table.ph == .lobby, me == "a" {
                 once("lobby") { note("SHOT lobby"); if hasPartner { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { partner = Partner() } } }
@@ -104,9 +108,95 @@ enum Rehearsal {
             } }
         }
     }
+    // ---- the stories
+    private static var failed = false
+    private static func check(_ ok: Bool, _ s: String) { if !ok { failed = true }; note((ok ? "CHECK " : "FAIL ") + s) }
+    @MainActor private static func pause(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+    @MainActor private static func until(_ s: Double, _ f: () -> Bool) async -> Bool { let end = clockMs() + s * 1000; while clockMs() < end { if f() { return true }; await pause(0.05) }; return f() }
+    @MainActor private static func picture(_ n: String, still: Bool = false) async { shoot(n, still: still); await pause(0.2); _ = await until(15) { !waiting } }
+    @MainActor private static func push(_ s: String) async { NotificationCenter.default.post(name: press, object: s); await pause(0.8) }
+    private static func numbers(_ g: Game) -> String { "NUMBERS " + g.table.stats.enumerated().map { "\($0.offset):" + $0.element.map(String.init).joined(separator: "/") }.joined(separator: " ") }
+    /// Waits for the deciding knockout, then checks the 4 seconds after it.
+    @MainActor private static func fallen(_ g: Game, lost: Bool) async {
+        check(await until(70) { g.falling }, "the deciding knockout was followed by the last fall")
+        let from = clockMs(), shots = g.shots.count, shaken = g.shaken; held = 0
+        await pause(0.7)
+        check(g.red == lost, lost ? "whoever fell sees only red" : "the winner sees the room, not red")
+        for _ in 0..<4 { g.radar.onShake?(); g.tap(radius: 200) }
+        check(g.shots.count == shots && g.shaken == shaken && g.falling, "taps and shaking did nothing")
+        await picture(lost ? "fall-lost" : "fall-won", still: true)
+        check(await until(12) { !g.falling }, "the last fall ended")
+        let long = clockMs() - from - held
+        check(long > 3300 && long < 4900 && g.table.ph == .end && g.me.dead == 0, "then came the result, \(Int(long)) ms after the knockout")
+        check(g.winner == (lost ? "Guest wins" : "You win"), "the result says: \(g.winner)")
+    }
+    /// The host: a silent phone in the lobby and on the result, "One more?", "Last fall", the X, and the log of a match without a shot.
+    @MainActor private static func result(_ g: Game) async {
+        partner = Partner()
+        check(await until(30) { !g.others.isEmpty }, "the guest is in the lobby"); await pause(1)
+        partner?.deaf = true
+        check(await until(6) { g.unheard != nil }, "the lobby says: \(g.unheard ?? "nothing")"); await picture("lobby-silent")
+        partner?.deaf = false
+        check(await until(15) { !g.others.isEmpty && g.unheard == nil }, "the guest can be heard again"); await pause(1)
+        // First match: this phone doesn't fire, so it loses.
+        calm = true; g.begin()
+        check(await until(15) { g.table.ph == .play }, "the match began"); playFrom = clockMs() + 1500
+        await fallen(g, lost: true); note(numbers(g))
+        partner?.deaf = true; let rd = g.table.rd; g.again()
+        await pause(14); await picture("result-silent")
+        check(g.others[1] != nil && g.table.ph == .end && g.table.rd == rd, "a phone that was silent for 14 s kept its place, and nothing began without it")
+        partner?.deaf = false
+        check(await until(10) { g.unheard == nil }, "it is back"); g.waiting = false; g.me.again = 0
+        partner?.again()
+        check(await until(5) { g.call != nil }, "the key says: \(g.call ?? "nothing")"); await pause(2)
+        check(g.calls == 1, "asked \(g.calls) time, not again and again"); await picture("one-more")
+        await push("x"); check(g.screen == .game, "the X asks before it ends the duel"); await picture("leave-result"); await push("stay")
+        await push("lab"); await picture("lab-one-more"); await push("close"); await pause(1)
+        check(g.calls == 1 && g.table.ph == .end, "nothing began by itself")
+        g.again()
+        check(await until(10) { g.table.ph == .play && g.table.rd == rd + 1 }, "one tap, and the next match began")
+        // Second match: the guest doesn't fire, so this phone wins.
+        partner?.calm = true; calm = false; playFrom = clockMs() + 1500
+        await fallen(g, lost: false); await pause(1.5); await picture("result-new"); g.leave(); partner = nil; await pause(3)
+        // A match without a single shot, and with a lost connection.
+        calm = true; g.start(host: true)
+        check(await until(20) { g.screen == .game }, "a new duel is open"); partner = Partner(); partner?.calm = true
+        check(await until(30) { !g.others.isEmpty }, "the guest joined it"); await pause(1); g.begin()
+        check(await until(15) { g.table.ph == .play }, "the match began"); await pause(1)
+        partner?.deaf = true; await pause(5); partner?.deaf = false
+        check(await until(8) { g.unheard == nil }, "the connection broke for 5 s"); check(g.shots.isEmpty, "nobody fired"); g.leave()
+        check(await until(15) { g.saved != nil }, "leaving wrote a log")
+        let log = g.saved.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "", head = log.split(separator: "\n").first.map(String.init) ?? ""
+        try? log.write(toFile: "\(folder)/log-\(me).txt", atomically: true, encoding: .utf8)
+        check(head.contains("\"drops\":[{") && !head.contains("Guest"), "the log has the lost connection, and no name")
+        note("FLASH " + pattern)
+    }
+    /// Three players. The host: one of them disappears for 32 seconds, and comes back into the same match.
+    @MainActor private static func kept(_ g: Game) async {
+        calm = true; partner = Partner()
+        check(await until(120) { g.others.count == 2 }, "two others are in the lobby"); await pause(2); g.begin()
+        check(await until(15) { g.table.ph == .play }, "the match began"); let rd = g.table.rd
+        check(await until(120) { g.others.count == 1 }, "one place was given up after a long silence")
+        check(await until(60) { g.others.count == 2 }, "that player is back")
+        await pause(6); check(g.table.ph == .play && g.table.rd == rd, "the same match is still going"); note("NUMBERS none"); await pause(3)
+    }
+    /// Three players. This phone can't hear the host for 32 seconds.
+    @MainActor private static func away(_ g: Game) async {
+        calm = true
+        check(await until(120) { g.table.ph == .play }, "the match began"); let rd = g.table.rd; await pause(2)
+        g.link?.deaf = true
+        check(await until(40) { g.away }, "the host can't be reached"); await picture("away"); await pause(5)
+        check(g.screen == .game && g.table.ph == .play, "still in the match, still trying"); g.link?.deaf = false
+        check(await until(20) { !g.away && !g.quiet && g.others.count == 2 }, "back in"); await pause(1.5); await picture("back")
+        check(g.screen == .game && g.table.ph == .play && g.table.rd == rd && g.me.rd == rd, "it is the same match"); note("NUMBERS none")
+    }
     /// Fires whenever a circle shows, about once a second, on it or beside it, so there are hits and misses. The host is a slower shot, so both get to feel everything.
     static func step(_ g: Game) {
         guard isOn else { return }
+        if story != nil {
+            guard !calm, g.fighting, playFrom > 0, clockMs() > playFrom, clockMs() - lastTap > 900, !g.circles.isEmpty else { return }
+            lastTap = clockMs(); return g.tap(radius: g.aimRadius(UIScreen.main.bounds.width, UIScreen.main.bounds.height))
+        }
         // One picture of everything that can be found or can happen.
         if let b = g.beast {
             if b.born != lastBeast { lastBeast = b.born; saw += 1 }
@@ -129,6 +219,8 @@ enum Rehearsal {
 /// A second player without a screen: joins, flashes at its own moments, fires every 1.6 seconds, goes down and gets up.
 final class Partner {
     private let link = Link(host: false)
+    var calm = false, deaf: Bool { get { link.deaf } set { link.deaf = newValue; Rehearsal.note("PARTNER connection " + (newValue ? "broken" : "back")) } }
+    func again() { p.again = table.rd; link.tell(p) }
     private var p = Player(), table = Table(), host = Player(), taken = 0, k = 0, flashing = false, told = false, firedAt = 0.0, blindTo = 0.0, seenBang = 0, bangAt = 0.0, deafAt = 0.0, timer: Timer?
     init() {
         p.name = "Guest"; p.id = 7
@@ -167,11 +259,12 @@ final class Partner {
         guard table.ph == .play else { return }
         if p.dead > 0, now > p.dead { p.dead = 0; p.life = 100; p.prot = now + table.rules.safe; light(true); link.tell(p) }
         // A minute in, the connection breaks for 9 seconds. The match has to go on afterwards.
-        if table.rules.minutes > 1, Rehearsal.playFrom > 0 {
+        if Rehearsal.story == nil, table.rules.minutes > 1, Rehearsal.playFrom > 0 {
             if deafAt == 0, clockMs() > Rehearsal.playFrom + 60000 { deafAt = clockMs(); link.deaf = true; Rehearsal.note("PARTNER connection broken") }
             if link.deaf, clockMs() > deafAt + 9000 { link.deaf = false; Rehearsal.note("PARTNER connection back") }
         }
-        if bangAt == 0, Rehearsal.playFrom > 0 { bangAt = clockMs() + 25000 }
+        guard !calm else { return }
+        if Rehearsal.story == nil, bangAt == 0, Rehearsal.playFrom > 0 { bangAt = clockMs() + 25000 }
         if bangAt > 0, clockMs() > bangAt, !link.deaf, p.dead == 0, host.dead == 0, now > host.prot, table.stop == 0 || now < table.stop { bangAt = clockMs() + 40000; p.bang += 1; link.tell(p) }
         if now > blindTo, !Rehearsal.hidden, Rehearsal.playFrom > 0, clockMs() > Rehearsal.playFrom, p.dead == 0, host.dead == 0, now > host.prot, now - firedAt > 1600, table.stop == 0 || now < table.stop { firedAt = now; p.shot += 1; if p.shot % 4 != 0 { p.hit += 1; p.dmg[0] += 1 } else { p.near[0] += 1 }; link.tell(p) }
     }

@@ -70,7 +70,7 @@ private struct Message: Codable {
     var player: Player? = nil, table: Table? = nil, changes: [Change]? = nil, delay: [Double]? = nil
     /// Half of the key for measuring the distance to player `to`, see Distance.swift.
     var key: Data? = nil, to: Int? = nil
-    static let version = 6
+    static let version = 7
 }
 private struct Version: Decodable { var v: Int }
 
@@ -88,6 +88,8 @@ final class Link {
     var onPlayer: ((Int, Player) -> Void)?, onGone: ((Int) -> Void)?, onTable: ((Table) -> Void)?, onJoined: (() -> Void)?, onEnd: ((String) -> Void)?
     /// Guest: nothing heard from the host for a moment. Host: other phones can't find this duel.
     var onQuiet: ((Bool) -> Void)?, onHidden: ((Bool) -> Void)?
+    /// Guest: the host hasn't been heard for so long that it may have given up. This phone keeps trying.
+    var onAway: ((Bool) -> Void)?
     /// Host: players whose phones haven't been heard for a moment.
     var onSilent: ((Set<Int>) -> Void)?
     /// Another player's half of the key for measuring the distance.
@@ -101,7 +103,7 @@ final class Link {
     private var guests: [String: Guest] = [:]
     private var door: NWEndpoint?, line: NWConnection?, heard = clockMs(), dialled = 0.0, joined = false
     private var mine = Player(), table: Table?, others: [Int: Player] = [:], recent: [Change] = [], coming: [Change] = [], delay: [Double] = []
-    private var ranAt = clockMs(), wasQuiet = false, wasSilent = Set<Int>(), scout: NWBrowser?
+    private var ranAt = clockMs(), wasQuiet = false, wasAway = false, wasSilent = Set<Int>(), scout: NWBrowser?
     /// Marks this phone in the list of duels, so that a duel it closed a moment ago isn't shown next to its new one. Says nothing about who you are.
     private static let mark: String = { let d = UserDefaults.standard; if let m = d.string(forKey: "mark") { return m }; let m = String(UUID().uuidString.prefix(6)); d.set(m, forKey: "mark"); return m }()
     private let opened = String(Int(Date().timeIntervalSince1970), radix: 36)
@@ -114,7 +116,7 @@ final class Link {
     /// Is this phone's Wi-Fi on and connected? Watched only to be able to say what is wrong.
     private(set) var wifi = true, hadWifi = false
     private let watch = NWPathMonitor(requiredInterfaceType: .wifi)
-    private static let patience = 25000.0
+    private static let patience = 25000.0, stubborn = 300000.0
     private var pings: [(rtt: Double, off: Double)] = []
     private let lock = NSLock()
     private var off = 0.0
@@ -215,6 +217,11 @@ final class Link {
         if m.k == "bye" { if let g = guests.removeValue(forKey: id) { left(g.slot) }; return }
         if guests[id] == nil {
             guard m.k == "s" else { return }
+            // On the result a silent phone keeps its place. The same person with a restarted app, or someone new when all places are taken, gets that place.
+            if table?.ph == .end {
+                let gone = guests.filter { clockMs() - $0.value.heard > 8000 }, name = m.player?.clean().name ?? ""
+                if let old = gone.first(where: { !name.isEmpty && others[$0.value.slot]?.name == name }) ?? (guests.count > 2 ? gone.min(by: { $0.value.heard < $1.value.heard }) : nil) { guests[old.key] = nil; old.value.line.cancel(); left(old.value.slot) }
+            }
             guard let free = (1...3).first(where: { s in !guests.values.contains { $0.slot == s } }) else { return send(Message(k: "full"), c) }
             guests[id] = Guest(slot: free, line: c, heard: clockMs())
         }
@@ -315,8 +322,9 @@ final class Link {
             // Until the player allows local network access, a duel can't be seen by others. Try again until it can.
             if !announced, guests.isEmpty, beat % 14 == 0 { if beat >= 28 { DispatchQueue.main.async { self.onHidden?(true) } }; let old = listener; listener = nil; old?.cancel(); listen() }
             // In the middle of a match a player keeps their place for a while: their phone is trying to come back.
-            let now = clockMs(), fighting = table.map { $0.ph == .count || $0.ph == .play } ?? false
-            for (id, g) in guests where now - g.heard > (fighting ? Self.patience : 8000) { guests[id] = nil; g.line.cancel(); left(g.slot) }
+            // On the result they keep it until the host goes on: they may be sending the log, or answering a call.
+            let now = clockMs(), keep: Double = table?.ph == .lobby ? 8000 : table?.ph == .end ? .infinity : Self.patience
+            for (id, g) in guests where now - g.heard > keep { guests[id] = nil; g.line.cancel(); left(g.slot) }
             let silent = Set(guests.values.filter { now - $0.heard > 2000 }.map(\.slot))
             if silent != wasSilent { wasSilent = silent; DispatchQueue.main.async { self.onSilent?(silent) } }
             // Nobody can be heard any more: perhaps this phone changed networks. Open the door again, for the way they know.
@@ -326,8 +334,12 @@ final class Link {
             if beat % 4 == 0 { ping() }
             let quiet = clockMs() - heard
             if joined, (quiet > 2000) != wasQuiet { wasQuiet = quiet > 2000; let q = wasQuiet; DispatchQueue.main.async { self.onQuiet?(q) } }
+            let far = joined && quiet > Self.patience
+            if far != wasAway { wasAway = far; DispatchQueue.main.async { self.onAway?(far) } }
+            if far, beat % 80 == 0 { scout?.cancel(); scout = nil }          // look around afresh
             if quiet > 5000, joined { search() }
-            if quiet > (joined ? Self.patience : 12000) { end(joined ? "Lost the connection to the host." : "Couldn't reach that phone. Keep both phones close, with Wi-Fi and Bluetooth on, and the same build of Wink Duel on both."); heard = clockMs() } else if quiet > 1800, clockMs() - dialled > (quiet > 6000 ? 5000 : 2500) { dial() }          // later on more patiently: joining without a network takes a few seconds
+            // Once a match has begun, it keeps trying to get back in. Whoever holds this phone can stop that at any time.
+            if quiet > (!joined ? 12000 : table?.ph == .lobby ? Self.patience : Self.stubborn) { end(joined ? "Lost the connection to the host." : "Couldn't reach that phone. Keep both phones close, with Wi-Fi and Bluetooth on, and the same build of Wink Duel on both."); heard = clockMs() } else if quiet > 1800, clockMs() - dialled > (quiet > 6000 ? 5000 : 2500) { dial() }          // later on more patiently: joining without a network takes a few seconds
         }
     }
     func close() {

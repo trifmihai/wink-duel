@@ -49,6 +49,8 @@ struct TryView: View {
             }
             if let big = words { g.fill(full, with: .color(Color(white: 0.09))); text(g, big.0, mx, my, Double(big.1), .ink); return }
 
+            if o == .fall, since > 0.5, v == 0 { g.fill(full, with: .color(Color(white: 0.09))); text(g, "RESULT", mx, my, 18, white); return }
+
             // the room
             var light = 0.3
             if o == .night { light = v == 1 ? 0.42 : 0.07 } else if pick(.view) == 2 { light = 0.5 } else if pick(.view) == 1 { light = 0.4 }
@@ -118,6 +120,7 @@ struct TryView: View {
                     g.stroke(line(W * 0.8, H * 0.22, glass), with: .color(white.opacity(0.75)), lineWidth: 1)
                 }
             }
+            if o == .fall, since > 0 { text(g, "YOU WIN", mx, H - 14, 11, white) }
             if o == .dead, since > 0 { g.fill(full, with: .color(v == 0 ? Color(red: 1, green: 0, blue: 0) : Color(red: 0.55, green: 0, blue: 0).opacity(0.62))); text(g, "7", mx, my, 34, white) }
             if o == .arrow, v == 1 { g.stroke(line(mx, 12, [[(-7, 8), (0, 0), (7, 8)]]), with: .color(white), lineWidth: 3); text(g, "RELOAD", mx, 32, 9, white) }
             if o == .text { text(g, "Life! First to shoot it gets it.", mx, H - 14, v == 1 ? 9.5 : 6.5, white) }
@@ -154,6 +157,7 @@ struct TryView: View {
             case .touch: return (["off", "hits only", "light", "full"][v], 24)
             case .voice: return (["—", "“You died.”", "“You died.”\n“Empty.”"][v], 17)
             case .heart: return (v == 1 ? (at.truncatingRemainder(dividingBy: 0.9) < 0.25 ? "♥" : "♡") : "—", 40)
+            case .more: return (v == 1 && at > 0.3 ? "Sam wants\none more.\nI’m in" : "play\nagain", 18)
             case .sense: return (v == 1 ? "tick" : "—", 30)
             default: return nil
             }
@@ -180,6 +184,8 @@ extension Opt {
         case .hurt: return ["Red edge and broken glass.", "Red edge.", "Broken glass."][v]
         case .dead: return ["Your face lights up red.", "You still see the room."][v]
         case .touch: return ["You feel nothing.", "Hits, reload, knockouts.", "Everything, softly.", "Everything."][v]
+        case .more: return v == 1 ? "One tick for the others, once." : "Nobody is told."
+        case .fall: return v == 1 ? "4 seconds before the result." : "The result comes after a second."
         case .last: return v == 1 ? "50 life with the last bullet." : "Every bullet is the same."
         case .revenge: return v == 1 ? "Your first hit back: 50 life." : "Every hit is the same."
         case .steal: return v == 1 ? "You get 10 life for each hit." : "Hits don’t heal you."
@@ -204,6 +210,8 @@ extension Game {
         switch o {
         case .hits, .size, .middle, .hit, .ring, .dot, .secret, .recoil, .last, .revenge, .steal, .finale, .proof, .early: hit()
         case .miss: fire()
+        case .more: if v == 1 { sing("tick", 1.4, 0.3); feel(.tick, 0.3) }
+        case .fall: hit(); sing("knockout", 1, 1.17); feel(.knockout, 1.17)
         case .help: if v > 0 { hit() } else { fire() }
         case .rate: for i in 0..<([6, 7, 3, 2][v]) { fire(Double(i) / Double([6, 7, 3, 2][v])) }
         case .hold: for i in 0..<(v == 1 ? 6 : 1) { fire(0.3 + Double(i) / 6) }
