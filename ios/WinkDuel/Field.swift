@@ -258,10 +258,10 @@ final class Field: UIView {
         }
         /// life: how much is left, 0 to 1. Opponents show it in 4 pieces.
         func set(_ to: CGPoint, _ size: Double, on: Bool, sure: Bool = true, shield: Bool = false, life: Double? = nil, label: String = "", style: Int = 0, glide: Int = 1, now: Double, calm: Bool) {
-            if fresh { fresh = false; at = to; r = calm ? size : size * 1.25 }                    // new circles close in on the light
+            if fresh { fresh = false; at = to; r = calm || kind == .player ? size : size * 1.25 }          // new circles close in. Not an opponent's: that one is always exactly as large as what you can hit
             // Only trembles of a pixel or two are smoothed: anything more, and the circle is on the light in the same picture.
             let f = kind == .player && !calm && glide > 0 ? min(1, (glide == 2 ? 0.18 : 0.4) + hypot(to.x - at.x, to.y - at.y) / (glide == 2 ? 40 : 6)) : 1
-            at.x += (to.x - at.x) * f; at.y += (to.y - at.y) * f; r += (size - r) * (calm ? 1 : 0.45)
+            at.x += (to.x - at.x) * f; at.y += (to.y - at.y) * f; r += (size - r) * (calm || kind == .player ? 1 : 0.45)
             let off = now - missed, slipping = kind == .player && off < 0.16, hit = now - struck, lit = now - first
             root.position = slipping && !calm ? CGPoint(x: at.x + sin(off * 78) * 4 * (1 - off / 0.16), y: at.y) : at             // a miss: it shakes its head
             let circle = CGPath(ellipseIn: CGRect(x: -r, y: -r, width: 2 * r, height: 2 * r), transform: nil)

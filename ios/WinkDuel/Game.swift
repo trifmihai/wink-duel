@@ -172,7 +172,13 @@ final class Game: ObservableObject {
                 let l = Link(host: host); link = l
                 l.onPlayer = { [weak self, weak l] s, p in if let self, self.link === l { self.heard(s, p) } }
                 l.onGone = { [weak self, weak l] s in if let self, self.link === l { self.others[s] = nil; self.radar.gone(s); self.referee() } }
-                l.onTable = { [weak self, weak l] t in if let self, self.link === l { self.sit(l?.slot ?? 0, t); self.onTable(t) } }
+                l.onTable = { [weak self, weak l] t in 
+                    guard let self, self.link === l else { return }
+                    // News can overtake each other on the way: what is older than what we know is dropped.
+                    let had = self.table
+                    guard t.rd > had.rd || t.rd == had.rd && (t.ph == .lobby || t.ph.rawValue >= had.ph.rawValue) else { return }
+                    self.sit(l?.slot ?? 0, t); self.onTable(t)
+                }
                 l.onEnd = { [weak self, weak l] why in
                     guard let self, self.link === l else { return }
                     if self.screen == .game, self.table.ph == .end { l?.close(); self.quiet = false; self.over = why } else { self.leave(why) }          // let them read the result
@@ -352,8 +358,10 @@ final class Game: ObservableObject {
         sound.play("shot"); sound.play("kick"); sound.play("casing", 1, after: 0.36 + .random(in: 0...0.2), side: 0.35); haptics.play(.shot); field?.kick(.shot)
         let t = clockMs(), seen = circles + glass, zoomed = hypot(moved.a, moved.b)
         func off(_ c: Circle) -> Double { let p = c.at.applying(moved); return min(c.d / c.r, hypot(p.x, p.y) / (c.r * zoomed)) }          // 0 the middle of a circle, 1 its edge
-        // A circle the dot is in, and of two the nearer one. Only if there is none, the nearest one beside it.
-        let c = seen.filter { off($0) < law.reach }.min { $0.d < $1.d } ?? seen.min { $0.d < $1.d }
+        // First the circles you see, exactly as they are drawn at this moment, and of two the nearer one. Then where they really are, then a reflection. Only if there is none, the nearest one beside the dot.
+        func shown(_ c: Circle) -> Double { let p = c.at.applying(moved); return Double(hypot(p.x, p.y)) / Double(zoomed) }
+        func under(_ a: [Circle]) -> Circle? { a.filter { shown($0) < $0.r * law.reach }.min { shown($0) < shown($1) } ?? a.filter { off($0) < law.reach }.min { $0.d < $1.d } }
+        let c: Circle? = under(circles) ?? under(glass) ?? seen.min { $0.d < $1.d }
         var e = Shot(n: me.shot, at: t.rounded(), result: "miss")
         if grab {
             e.result = "life pickup"; me.spare += 1
@@ -609,7 +617,7 @@ final class Game: ObservableObject {
         if p.bang > fed["b\(s)"] ?? 0, fighting {
             if time > me.prot { dazzled(); show(theyAre(s, "They set off a flashbang", "set off a flashbang"), law.blind / 1000 + 1) } else { sound.play("flashbang", 0.3) }          // safe is safe
         }
-        fed["b\(s)"] = p.bang
+        fed["b\(s)"] = max(fed["b\(s)"] ?? 0, p.bang)          // older news that arrives late must not count twice
         if time > me.prot, !law.range, me.dead == 0, n > taken[s] { hurt(s, n - taken[s]) }
         taken[s] = max(taken[s], n)
         if let had = fed["s\(s)"], p.shot > had { let c = circles.first { $0.light.who == s }; sound.play("far", 1, side: Float(c.map { max(-0.8, min(0.8, $0.light.x / 360 * 0.8)) } ?? 0)) }      // you hear them fire
@@ -617,7 +625,7 @@ final class Game: ObservableObject {
         if let had = fed["n\(s)"], p.near[slot] > had, me.dead == 0 { sound.play("whiz", 1, after: 0.03, side: Float(side(s) ?? 0)); haptics.play(.near); field?.kick(.near, from: side(s) ?? 0); rush(0.14) }
         fed["n\(s)"] = p.near[slot]
         if p.kod[slot] > fed["k\(s)"] ?? 0 { sound.play("knockout"); sound.play("theirs", 1, after: 0.08); sound.play("kick", 1, after: 0.06); sound.play("kick", 0.8, after: 0.3); haptics.play(.knockout); field?.mark(s, true, 0); prize(); if pick(.voice) == 2 { sound.speak(theyAre(s, "They’re out.", "is out.")) }; show(theyAre(s, "They’re out", "is out")) }
-        fed["k\(s)"] = p.kod[slot]
+        fed["k\(s)"] = max(fed["k\(s)"] ?? 0, p.kod[slot])
     }
     private func prize() {
         guard me.dead == 0 else { return }

@@ -363,8 +363,8 @@ double bc_glare(Beacon *b, const uint8_t *p, int w, int h, int row) {
 static int apart2(const Beacon *b, int o, int p, double t) {
   if (b->players < 3 || o < 0 || p < 0 || o == b->me || p == b->me) return 0;
   int i = b->owner[o], j = b->owner[p]; if (i < 0 || j < 0 || i == j) return 0; const Track *a = &b->tr[i], *c = &b->tr[j];
-  if (a->score[o] < 4.4 || c->score[p] < 4.4 || a->score[p] > -2 || c->score[o] > -2 || a->off || c->off || t - a->shaky < 400 || t - c->shaky < 400 || a->away || c->away || !ownTurn(b, a, o) || !ownTurn(b, c, p)) return 0;
-  return angle(a->d, c->d) > atan2(a->r + c->r, b->f) * 57.3 + .95;
+  if (a->score[o] < 4.4 || c->score[p] < 4.4 || a->score[p] > -2 || c->score[o] > -2 || a->off || c->off || t - a->shaky < 400 || t - c->shaky < 400 || a->away || c->away || t - a->last > BC_DARK + 40 || t - c->last > BC_DARK + 40 || !ownTurn(b, a, o) || !ownTurn(b, c, p)) return 0;
+  return angle(a->d, c->d) > atan2(a->r + c->r, b->f) * 57.3 + 2;
 }
 double bc_grow(double metres, double light) {
   // 15 cm of body, seen from that far away. Without a distance: the size of the light, as far as it says anything.
