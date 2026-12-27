@@ -8,7 +8,7 @@
 
 // ---------------------------------------------------------------- finding lights
 enum { GW = 90, GH = 160, BIG = 60, WHITE = 246 };
-typedef struct { uint8_t g[GW * GH], seen[GW * GH]; int stack[GW * GH * 2], cells[GW * GH]; } Grid;
+typedef struct { uint8_t g[GW * GH], c[GW * GH], seen[GW * GH]; int stack[GW * GH * 2], cells[GW * GH]; } Grid;
 static _Thread_local Grid *grid;
 static int fill(Grid *G, int s, int reach, int from, int to, int limit, long *sx, long *sy, int *peak, int *cells, int *box) {
   int top = 0, area = 0; box[0] = box[2] = 999; box[1] = box[3] = 0; G->stack[top++] = s; G->seen[s] = to; *sx = *sy = 0; *peak = 0;
@@ -27,12 +27,13 @@ static int soft(const uint8_t *p, int row, const int *b, int s, int limit) {
   return core < all * .55 ? BC_SOFT : 0;
 }
 static int stands(const uint8_t *g, double x, double y, double r);
+static const uint8_t *weights(void);
 static float rank(const BCLight *l) { return l->r > 90 ? -l->r : l->r; }         // when there are too many: the largest first, but not whole windows
 int bc_find(const uint8_t *p, int w, int h, int row, BCLight *out) {
   int s = w / GW < h / GH ? w / GW : h / GH; if (s < 1) return 0;
   if (!grid) grid = malloc(sizeof *grid);
-  Grid *G = grid; int count[256] = {0}, n = 0;
-  for (int y = 0; y < GH; y++) for (int x = 0; x < GW; x++) { int top = 0; for (int j = 0; j < s; j++) { const uint8_t *l = p + (long)(y * s + j) * row + x * s; for (int i = 0; i < s; i++) if (l[i] > top) top = l[i]; } G->g[y * GW + x] = top; count[top]++; }
+  Grid *G = grid; int count[256] = {0}, n = 0; const uint8_t *W = weights();
+  for (int y = 0; y < GH; y++) for (int x = 0; x < GW; x++) { int top = 0, hot = 0; for (int j = 0; j < s; j++) { const uint8_t *l = p + (long)(y * s + j) * row + x * s; for (int i = 0; i < s; i++) { if (l[i] > top) top = l[i]; hot += W[l[i]]; } } G->g[y * GW + x] = top; G->c[y * GW + x] = hot / (s * s); count[top]++; }
   memset(G->seen, 0, sizeof G->seen);
   int mid = 0, sum = 0; while ((sum += count[mid]) < GW * GH / 2) mid++;
   int limit = mid + 45 < 200 ? 200 : mid + 45 > 250 ? 250 : mid + 45; BCLight all[96];
@@ -64,10 +65,14 @@ typedef struct {
   double from, back; int live, lit, shots, darkShots, away; double d[3], v[3], r, born, last, change, fast; float score[BC_PLAYERS]; long done[BC_PLAYERS]; int won[BC_PLAYERS], lost[BC_PLAYERS]; Turn turn[TURNS]; int turns, blinks; double odd, shaky; int off, run, row; double path[PATH][3], pathT[PATH]; int paths;
  double mute, strip; } Track;
 typedef struct { double t, m[9]; } Pose;
-typedef struct { double t, m[9]; uint8_t g[GW * GH]; } Past;
+typedef struct { double t, m[9]; uint8_t g[GW * GH], c[GW * GH]; } Past;      // g: the brightest pixel of every cell, c: how much of the cell is burnt out. A phone's back is as white as its flash, but not as large
 // The second way to see a flash, for when it isn't a neat spot: see pulses() below.
-typedef struct { double d[3], v[3], at[3], t, born, r; long done, tried; int hits, miss, sure; double kept[3], keptT, seen; } Pulse;      // kept: where they were last proven
+typedef struct { double d[3], v[3], at[3], t, born, r; long done, tried; int hits, miss, sure, weak; double kept[3], keptT, seen; } Pulse;      // kept: where they were last proven
+// One place that got brighter or darker when a player's flash did. Every player has several, and the best one shows: a reflection or a door that moved may lead for a moment, but it can't keep the flash itself out.
+enum { SPOTS = 6 };
+typedef struct { double d[3], v[3], t, born, r, e, w, look, odd; int hits, miss; } Spot;      // odd: how often it lately changed the wrong way round, as a blinking lamp does. e: evidence, look: how much it looks like the flash itself and not like something it shines on
 struct Beacon {
+  Spot spot[BC_PLAYERS][2][SPOTS]; long spotDone[BC_PLAYERS][2], spotTried[BC_PLAYERS][2]; int lead[BC_PLAYERS], bank[BC_PLAYERS];
   int players; Edge edge[BC_PLAYERS][EDGES]; int edges[BC_PLAYERS]; long top[BC_PLAYERS];
   int me; double gain, unrest; int strict; uint8_t was[GW * GH]; int wasOk;
   int close[BC_PLAYERS][BC_PLAYERS]; double prior[BC_PLAYERS][2], lag[BC_PLAYERS][2], dev[BC_PLAYERS][2]; int lags[BC_PLAYERS][2];
@@ -87,7 +92,7 @@ Beacon *bc_new(void) { Beacon *b = calloc(1, sizeof *b); b->strict = 1; bc_reset
 void bc_strict(Beacon *b, int v) { b->strict = v < 0 ? 0 : v > 2 ? 2 : v; }
 void bc_free(Beacon *b) { free(b->day); free(b); }
 void bc_reset(Beacon *b, int players) { spread = BC_SPREAD ? BC_SPREAD : players > 3 ? 4 : 3; Pose p[POSES]; int n = b->poses, strict = b->strict; double gain = b->gain > 0 ? b->gain : 1; struct Day *day = b->day; int dayOn = b->dayOn; memcpy(p, b->pose, sizeof p); memset(b, 0, sizeof *b); b->day = day; b->dayOn = dayOn; if (day) dayFresh(day); memcpy(b->pose, p, sizeof p); b->poses = n; b->strict = strict; b->players = players; for (int i = 0; i < BC_PLAYERS; i++) { b->owner[i] = -1; b->top[i] = -1; for (int j = 0; j < EDGES; j++) b->edge[i][j].k = -1; } for (int i = 0; i < LAMPS; i++) b->lamp[i].t = -1e12;
-  for (int i = 0; i < BC_PLAYERS; i++) b->pulse[i].done = b->pulse[i].tried = -1;
+  for (int i = 0; i < BC_PLAYERS; i++) { b->pulse[i].done = b->pulse[i].tried = -1; b->lead[i] = -1; for (int q = 0; q < 2; q++) b->spotDone[i][q] = b->spotTried[i][q] = -1; }
   b->me = -1; b->gain = gain; b->unrest = -1e12; b->last = b->before = -1e12; b->f = 1000; b->w = 720; b->h = 1280; b->m[0] = b->m[4] = b->m[8] = 1; }
 void bc_lag(Beacon *b, int w, double *off, double *on, int *n) { *off = b->lag[w][0]; *on = b->lag[w][1]; *n = b->lags[w][0] < b->lags[w][1] ? b->lags[w][0] : b->lags[w][1]; }
 
@@ -116,7 +121,7 @@ static double expect(const Beacon *b, int o, int on) { return b->lags[o][on] >= 
 static double slack(const Beacon *b, int o, int on) { if (b->lags[o][on] >= 3) return fmin(34, 12 + 2 * b->dev[o][on]); return b->prior[o][on] > 0 ? 26 : 44; }
 static int darkNow(const Beacon *b, int o, double t) { const Edge *l = 0; for (int i = 0; i < EDGES; i++) { const Edge *e = &b->edge[o][i]; if (b->edges[o] && e->k >= 0 && e->t < t && (!l || e->t > l->t)) l = e; } return l && !l->on && !l->plan && t > l->t + expect(b, o, 0) + 26 && t < l->t + BC_DARK - 25; }
 static void drop(Beacon *b, int i) { b->tr[i].live = 0; for (int o = 0; o < BC_PLAYERS; o++) if (b->owner[o] == i) b->owner[o] = -1; }
-void bc_gone(Beacon *b, int o) { if (b->owner[o] >= 0) { Track *k = &b->tr[b->owner[o]]; for (int q = 0; q < TURNS; q++) k->turn[q].judged = 1; k->mute = b->last + 500; } b->owner[o] = -1; b->mem[o].ok = 0; b->edges[o] = 0; b->pulse[o].hits = 0; for (int i = 0; i < EDGES; i++) b->edge[o][i].k = -1; for (int i = 0; i < TRACKS; i++) { b->tr[i].score[o] = 0; b->tr[i].won[o] = b->tr[i].lost[o] = 0; b->tr[i].done[o] = b->top[o]; } }
+void bc_gone(Beacon *b, int o) { if (b->owner[o] >= 0) { Track *k = &b->tr[b->owner[o]]; for (int q = 0; q < TURNS; q++) k->turn[q].judged = 1; k->mute = b->last + 500; } b->owner[o] = -1; b->mem[o].ok = 0; b->edges[o] = 0; b->pulse[o].hits = 0; b->lead[o] = -1; b->bank[o] = 0; memset(b->spot[o], 0, sizeof b->spot[o]); for (int i = 0; i < EDGES; i++) b->edge[o][i].k = -1; for (int i = 0; i < TRACKS; i++) { b->tr[i].score[o] = 0; b->tr[i].won[o] = b->tr[i].lost[o] = 0; b->tr[i].done[o] = b->top[o]; } }
 
 void bc_prior(Beacon *b, int o, double off, double on) { b->prior[o][0] = off; b->prior[o][1] = on; }
 void bc_edge(Beacon *b, int o, long k, double t, int on) {
@@ -218,7 +223,7 @@ int bc_check(Beacon *b, double t, BCLight *L, int n, int w, int h, float f) {
     }
     b->w = ow; b->h = oh;
   }
-  memcpy(b->was, g, sizeof b->was); b->wasOk = 1; { Past *p = &b->past[b->pasts++ % PAST]; p->t = t; memcpy(p->m, m, sizeof p->m); memcpy(p->g, g, sizeof p->g); } return n;
+  memcpy(b->was, g, sizeof b->was); b->wasOk = 1; { Past *p = &b->past[b->pasts++ % PAST]; p->t = t; memcpy(p->m, m, sizeof p->m); memcpy(p->g, g, sizeof p->g); memcpy(p->c, grid->c, sizeof p->c); } return n;
 }
 static void pulses(Beacon *b, double t);
 void bc_frame(Beacon *b, double t, const BCLight *L, int n, int w, int h, float f) {
@@ -291,27 +296,9 @@ void bc_frame(Beacon *b, double t, const BCLight *L, int n, int w, int h, float 
 // is a glare over half the picture, runs into a white phone and a shirt that your own flash lights up, and never looks the same twice.
 static void widest(const uint8_t *g, uint8_t *o) { static _Thread_local uint8_t a[GW * GH]; for (int y = 0; y < GH; y++) for (int x = 0; x < GW; x++) { int v = g[y * GW + x]; if (x && g[y * GW + x - 1] > v) v = g[y * GW + x - 1]; if (x < GW - 1 && g[y * GW + x + 1] > v) v = g[y * GW + x + 1]; a[y * GW + x] = v; }
   for (int y = 0; y < GH; y++) for (int x = 0; x < GW; x++) { int v = a[y * GW + x]; if (y && a[(y - 1) * GW + x] > v) v = a[(y - 1) * GW + x]; if (y < GH - 1 && a[(y + 1) * GW + x] > v) v = a[(y + 1) * GW + x]; o[y * GW + x] = v; } }
-typedef struct { double d[3], r, all, next; int top; float x, y; } Glow;
 // How much a change counts by how bright it is there when the flash is on. A wall or ceiling that the flash lights up changes as well, but only the flash itself burns out.
 int pulseTop = 246;      // a flash burns out, a wall or shirt it shines on doesn't. (Recordings of the screen are dimmer: the test on footage lowers it)
 static const uint8_t *weights(void) { static uint8_t w[256]; if (!w[255]) for (int i = 0; i < 256; i++) w[i] = (uint8_t)(255 * pow(i / 255., 9)); return w; }
-static int brighter(const Beacon *b, const Past *lit, const Past *dark, Glow *out) {
-  static _Thread_local uint8_t wide[GW * GH]; static _Thread_local int sum[(GW + 1) * (GH + 1)]; static _Thread_local uint8_t up[GW * GH];
-  double s = b->w / GW < b->h / GH ? b->w / GW : b->h / GH, f = b->f / s, R[9]; widest(dark->g, wide); for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) R[i * 3 + j] = dot(dark->m + i * 3, lit->m + j * 3);      // from the one picture into the other
-  const uint8_t *hot = weights(); int seen = 0; memset(sum, 0, sizeof sum);
-  for (int y = 0; y < GH; y++) { double c = -(y + .5 - GH * .5) / f; int line = 0; for (int x = 0; x < GW; x++) { double a = (x + .5 - GW * .5) / f, z = R[6] * a + R[7] * c + R[8]; int v = 0;
-    if (z > .1) { int u = (int)floor(GW * .5 + f * (R[0] * a + R[1] * c + R[2]) / z), w = (int)floor(GH * .5 - f * (R[3] * a + R[4] * c + R[5]) / z); if (u >= 0 && w >= 0 && u < GW && w < GH) { seen++; v = lit->g[y * GW + x] - wide[w * GW + u] - 16; v = v < 0 ? 0 : v * hot[lit->g[y * GW + x]] >> 8; } }
-    up[y * GW + x] = v; line += v; sum[(y + 1) * (GW + 1) + x + 1] = sum[y * (GW + 1) + x + 1] + line; } }
-  if (seen < GW * GH / 3) return 0;
-#define BOX(X, Y, H) (sum[((Y) + (H) + 1 > GH ? GH : (Y) + (H) + 1) * (GW + 1) + ((X) + (H) + 1 > GW ? GW : (X) + (H) + 1)] - sum[((Y) - (H) < 0 ? 0 : (Y) - (H)) * (GW + 1) + ((X) + (H) + 1 > GW ? GW : (X) + (H) + 1)] - sum[((Y) + (H) + 1 > GH ? GH : (Y) + (H) + 1) * (GW + 1) + ((X) - (H) < 0 ? 0 : (X) - (H))] + sum[((Y) - (H) < 0 ? 0 : (Y) - (H)) * (GW + 1) + ((X) - (H) < 0 ? 0 : (X) - (H))])
-  int best = 0, bx = 0, by = 0; for (int y = 0; y < GH; y++) for (int x = 0; x < GW; x++) { int v = 3 * BOX(x, y, 1) + 2 * BOX(x, y, 3) + BOX(x, y, 7); if (v > best) best = v, bx = x, by = y; }
-  if (!best) return 0;
-  double mx = 0, my = 0, mm = 0; int top = 0, area = 0; for (int y = by - 8 < 0 ? 0 : by - 8; y <= by + 8 && y < GH; y++) for (int x = bx - 8 < 0 ? 0 : bx - 8; x <= bx + 8 && x < GW; x++) { int g = lit->g[y * GW + x]; double w = g >= pulseTop ? up[y * GW + x] : 0; if (g > top) top = g; area += up[y * GW + x] > 40 && g >= 200; mx += w * (x + .5); my += w * (y + .5); mm += w; }
-  int second = 0; for (int y = 0; y < GH; y++) for (int x = 0; x < GW; x++) if (abs(x - bx) > 12 || abs(y - by) > 12) { int v = 3 * BOX(x, y, 1) + 2 * BOX(x, y, 3) + BOX(x, y, 7); if (v > second) second = v; }
-  if (mm <= 0) return 0;
-  mx /= mm; my /= mm; out->x = mx * s; out->y = my * s; out->all = best; out->next = second; out->top = top; out->r = sqrt((area + 1) / 3.14159) * s; double a = (mx - GW * .5) / f, c = -(my - GH * .5) / f; for (int i = 0; i < 3; i++) out->d[i] = lit->m[6 + i] + lit->m[i] * a + lit->m[3 + i] * c; unit(out->d); return 1;
-}
-enum { PULSE_LEAST = 1500 };
 #ifndef CROSS_FAR
 #define CROSS_FAR 5
 #define CROSS_NEAR 1
@@ -319,23 +306,87 @@ enum { PULSE_LEAST = 1500 };
 #ifndef CROWD
 #define CROWD 1.5
 #endif
+// A change: when, where, how strong, brighter or darker. slim: how much longer than wide. core: the hot middle. gain: how much more is burnt out there. rim: how much changed around it. dull: how bright it is there without the flash.
+typedef struct { double t, sum, last, d[3], all, r, slim, core, gain, rim, dull; int on, n; } Flip;
+#define DAY_LEAST 600      // the weakest change that counts
+#define GLARE 60      // this many cells and more: the glare of a flash close by
+#define SPLIT .8
+#define GMAX .7      // what the brightest pixel of a cell counts
+#define GCOUNT 1.5      // and how much of the cell is burnt out
+#define CELL 10
+static int peaks(const Beacon *b, const Past *now, const Past *old, Flip *out, int most) {
+  static _Thread_local uint8_t wide[2][GW * GH], full[2][GW * GH]; widest(old->c, full[0]); widest(now->c, full[1]); static _Thread_local int sum[2][(GW + 1) * (GH + 1)], val[GW * GH];
+  double s = b->w / GW < b->h / GH ? b->w / GW : b->h / GH, f = b->f / s, R[9]; widest(old->g, wide[0]); widest(now->g, wide[1]); const uint8_t *hot = weights();
+  for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) R[i * 3 + j] = dot(old->m + i * 3, now->m + j * 3);
+  int seen = 0, n = 0; memset(sum, 0, sizeof sum);
+  for (int y = 0; y < GH; y++) { double c = -(y + .5 - GH * .5) / f; int line[2] = {0}; for (int x = 0; x < GW; x++) { double a = (x + .5 - GW * .5) / f, z = R[6] * a + R[7] * c + R[8]; int q = y * GW + x, v[2] = {0};
+      if (z > .1) { int u = (int)floor(GW * .5 + f * (R[0] * a + R[1] * c + R[2]) / z), w = (int)floor(GH * .5 - f * (R[3] * a + R[4] * c + R[5]) / z); if (u >= 0 && w >= 0 && u < GW && w < GH) { seen++; int o = w * GW + u; 
+        v[1] = now->g[q] - wide[0][o] - 16; v[0] = old->g[o] - wide[1][q] - 16; v[1] = v[1] < 0 ? 0 : v[1] * hot[now->g[q]] >> 8; v[0] = v[0] < 0 ? 0 : v[0] * hot[old->g[o]] >> 8; int c1 = now->c[q] - full[0][o] - CELL, c0 = old->c[o] - full[1][q] - CELL; v[1] = v[1] * GMAX + (c1 > 0 ? c1 * GCOUNT : 0); v[0] = v[0] * GMAX + (c0 > 0 ? c0 * GCOUNT : 0); if (v[1] > 255) v[1] = 255; if (v[0] > 255) v[0] = 255; } }
+      for (int k = 0; k < 2; k++) { line[k] += v[k]; sum[k][(y + 1) * (GW + 1) + x + 1] = sum[k][y * (GW + 1) + x + 1] + line[k]; } } }
+  if (seen < GW * GH / 3) return 0;
+#define BOX2(S, X, Y, H) (S[((Y) + (H) + 1 > GH ? GH : (Y) + (H) + 1) * (GW + 1) + ((X) + (H) + 1 > GW ? GW : (X) + (H) + 1)] - S[((Y) - (H) < 0 ? 0 : (Y) - (H)) * (GW + 1) + ((X) + (H) + 1 > GW ? GW : (X) + (H) + 1)] - S[((Y) + (H) + 1 > GH ? GH : (Y) + (H) + 1) * (GW + 1) + ((X) - (H) < 0 ? 0 : (X) - (H))] + S[((Y) - (H) < 0 ? 0 : (Y) - (H)) * (GW + 1) + ((X) - (H) < 0 ? 0 : (X) - (H))])
+  for (int on = 0; on < 2; on++) { const int *S = sum[on], *O = sum[!on];
+    // Something that only moved is brighter on one side and darker on the other: take that off.
+    for (int y = 0; y < GH; y++) for (int x = 0; x < GW; x++) val[y * GW + x] = BOX2(S, x, y, 7) ? 3 * BOX2(S, x, y, 1) + 2 * BOX2(S, x, y, 3) + BOX2(S, x, y, 7) - 2 * BOX2(O, x, y, 3) - BOX2(O, x, y, 7) : 0;
+    for (int k = 0; k < most; k++) { int best = DAY_LEAST, bi = -1; for (int i = 0; i < GW * GH; i++) if (val[i] > best) best = val[i], bi = i; if (bi < 0) break;
+      int bx = bi % GW, by = bi / GW; double mx = 0, my = 0, mm = 0, xx = 0, yy = 0, xy = 0; int area = 0, half = 8;
+      for (int again = 0; again < 2; again++) { mx = my = mm = xx = yy = xy = 0; area = 0;
+        for (int y = by - half < 0 ? 0 : by - half; y <= by + half && y < GH; y++) for (int x = bx - half < 0 ? 0 : bx - half; x <= bx + half && x < GW; x++) { int v = S[(y + 1) * (GW + 1) + x + 1] - S[y * (GW + 1) + x + 1] - S[(y + 1) * (GW + 1) + x] + S[y * (GW + 1) + x]; area += v > 60; double w = (double)v * v; mx += w * (x + .5); my += w * (y + .5); mm += w; w = v; xx += w * (x - bx) * (x - bx); yy += w * (y - by) * (y - by); xy += w * (x - bx) * (y - by); }
+        if (area < GLARE || most < 4 || half > 8) break; half = 14; }      // a glare from close by: look at all of it, or one flash becomes several places next to each other
+      int clearing = half > 8 ? 10 + (int)(sqrt(area / 3.14159) * SPLIT) : 10;
+      for (int y = by - clearing < 0 ? 0 : by - clearing; y <= by + clearing && y < GH; y++) for (int x = bx - clearing < 0 ? 0 : bx - clearing; x <= bx + clearing && x < GW; x++) val[y * GW + x] = 0;
+      if (mm <= 0) continue; double a = (mx / mm - GW * .5) / f, c = -(my / mm - GH * .5) / f; Flip *z = &out[n++]; memset(z, 0, sizeof *z); for (int i = 0; i < 3; i++) z->d[i] = now->m[6 + i] + now->m[i] * a + now->m[3 + i] * c; unit(z->d); z->all = best; z->core = BOX2(S, bx, by, 1);
+      // gain: how much more is burnt out right there. rim: how much changed around it, brighter or darker. A door or a sleeve that moved changes all along its edge, a flash only in one round spot.
+      { double a2 = (bx + .5 - GW * .5) / f, c2 = -(by + .5 - GH * .5) / f, z2 = R[6] * a2 + R[7] * c2 + R[8]; int u = (int)floor(GW * .5 + f * (R[0] * a2 + R[1] * c2 + R[2]) / z2), w2 = (int)floor(GH * .5 - f * (R[3] * a2 + R[4] * c2 + R[5]) / z2);
+        for (int j = -6; j < 7; j++) for (int i = -6; i < 7; i++) { int x = bx + i, y = by + j, X = u + i, Y = w2 + j; if (x < 0 || y < 0 || X < 0 || Y < 0 || x >= GW || y >= GH || X >= GW || Y >= GH) continue; double v = (double)now->c[y * GW + x] - old->c[Y * GW + X]; if (!on) v = -v; if (abs(i) < 3 && abs(j) < 3) { z->gain += v; z->dull += (on ? old->g[Y * GW + X] : now->g[y * GW + x]) / 25.; } else if (abs(i) > 3 || abs(j) > 3) z->rim += fabs(v); } } z->r = sqrt((area + 1) / 3.14159) * s; { double h = (xx + yy) / 2, g = sqrt((xx - yy) * (xx - yy) / 4 + xy * xy); z->slim = sqrt((h + g) / fmax(h - g, h * .001)); } z->on = on; z->t = (now->t + old->t) / 2; } }
+  return n;
+}
+#define ODD .65      // changed the wrong way round: no circle before it has been right twice more
+#define SPOT_KEEP .8      // what is left of the evidence at the next change
+#define SPOT_MISS .6      // and if nothing changed there
+#define SPOT_WRONG .5      // or if it changed the other way round, as things do that only move
+#define SPOT_CORE 60      // a flash has a small hot middle, a wall it shines on doesn't
+#define SPOT_CLEAR 1.25      // how much more evidence than any other place
+#define SHOW_TWO 6      // the evidence it takes for a circle after two changes
+#define SHOW_MORE 5      // and later
+#define SWAY 100      // degrees a second: turning that fast, a change counts half
+#define STAY 4      // changes in a row: such a circle stays until the next change
+#define SHARE .45      // a place with less evidence than that is no rival
+// How much one change says. core, gain, rim, dull: see Flip.
+static double worth(const Flip *f) { double w = 2 + .6 * log2(1 + f->core / 100) + .4 * log2(1 + fmax(0, f->gain) / 50) + .6 * log2(1 + f->all / 3000) - .42 * log2(1 + f->rim / 50) - .3 * (f->slim > 1.7) - .8 * f->dull / 100; return fmax(.1, w); }
+// Of two that always change together, the one further above or below eye level is the reflection: in a door frame, on the ceiling or the floor.
+static double looks(const Flip *f) { double up = fabs(asin(fmax(-1, fmin(1, f->d[2])))) * 57.3; return 1.4 * log2(1 + fmax(0, f->gain) / 50) - .85 * log2(1 + f->rim / 50) - 2.5 * f->dull / 100 - .5 * fmin(3, log2(f->slim)) - .15 * fmax(0, up - 4); }
+static void ahead(const Spot *q, double t, double *d) { double s = fmin(fmax(t - q->t, 0), 400) / 1000; for (int i = 0; i < 3; i++) d[i] = q->d[i] + q->v[i] * s; unit(d); }
 static void pulses(Beacon *b, double t) {
-  for (int o = 0; o < BC_PLAYERS; o++) { if (o == b->me || !b->edges[o]) continue; Pulse *p = &b->pulse[o];
-    for (long k = p->done + 1 > b->top[o] - EDGES + 1 ? p->done + 1 : b->top[o] - EDGES + 1; k <= b->top[o]; k++) {
-      const Edge *e = k >= 0 ? edgeAt(b, o, k) : 0; if (!e) continue; double at = e->t + expect(b, o, e->on), room = b->lags[o][e->on] >= 3 || b->prior[o][e->on] > 0 ? 13 : 30; if (t < at + room || (e->plan && p->tried == k && t < at + BC_WAIT)) break; if (!e->plan || p->tried == k) p->done = k; p->tried = e->plan ? k : -1; if (e->plan && p->done == k) continue;
-      const Past *A = 0, *B = 0; for (int i = 0; i < PAST && i < b->pasts; i++) { const Past *q = &b->past[i]; if (q->t <= at - room && (!A || q->t > A->t)) A = q; if (q->t >= at + room && (!B || q->t < B->t)) B = q; }
-      if (!A || !B || at - A->t > 90 || B->t - at > 90) continue;
-      Glow g; const Past *lit = e->on ? B : A; int ok = brighter(b, lit, e->on ? A : B, &g), clear = ok && g.top >= pulseTop && g.all > PULSE_LEAST && g.all > g.next * 1.3;
-#ifdef DEBUG
-      if (getenv("PULSE")) printf("   pulse %d %s at %.0f, pictures %.0f %.0f: %s %4.0f,%4.0f all %.0f next %.0f top %d r %.0f\n", o, e->on ? "ON " : "OFF", at, A->t - at, B->t - at, ok ? "" : "none", (g.x - 64) * .75, g.y * .75, g.all, g.next, g.top, g.r);
-#endif
-      float x, y; double was[3], s = fmin(fmax(lit->t - p->t, 0), 400) / 1000; for (int i = 0; i < 3; i++) was[i] = p->at[i] + p->v[i] * s; unit(was);
-      double wide = atan2(fmax(g.r, p->r), b->f) * 57.3; int here = clear && p->hits && angle(was, g.d) < 3.5 + wide * .7 + s * 14;
-      if (e->plan && !here) break;      /* only announced: wait for the report before it counts against them */
-      if (here) { p->done = k; if (s > .1) for (int i = 0; i < 3; i++) p->v[i] += ((g.d[i] - p->at[i]) / s - p->v[i]) * (p->hits == 1 ? 1 : .6); memcpy(p->d, g.d, 24); memcpy(p->at, g.d, 24); p->r += (g.r - p->r) * .5; p->t = lit->t; p->hits++; p->miss = 0; p->sure = g.all > g.next * 1.8; if (p->hits > 2 && p->sure) { memcpy(p->kept, p->d, 24); p->keptT = p->t; } }
-      else if (clear && (p->hits < 2 || p->miss)) { double kept[3], keptT = p->keptT; memcpy(kept, p->kept, 24); memset(p, 0, sizeof *p); memcpy(p->kept, kept, 24); p->keptT = keptT; memcpy(p->d, g.d, 24); memcpy(p->at, g.d, 24); p->r = g.r; p->t = p->born = lit->t; p->hits = 1; p->done = k; p->tried = -1; p->sure = g.all > g.next * 1.8; }
-      else if (p->hits && e->on && place(b, lit->m, was, &x, &y) && inside(b, x, y, 20) && ++p->miss > 1) { p->hits = 0; }
-    }
+  for (int o = 0; o < BC_PLAYERS; o++) { if (o == b->me || !b->edges[o]) continue; Pulse *p = &b->pulse[o]; int fresh = 0;
+    for (int bank = 0; bank < 2; bank++) { Spot *S = b->spot[o][bank]; double off = b->prior[o][0] > 0 ? b->prior[o][0] : 40, on = b->prior[o][1] > 0 ? b->prior[o][1] : 40;
+      // What was learned about the delay may be wrong. While it is far from what the phones say about themselves, that is tried as well.
+      if (bank && fabs(expect(b, o, 0) - off) < 22 && fabs(expect(b, o, 1) - on) < 22) { memset(S, 0, sizeof b->spot[o][1]); if (b->bank[o]) { b->bank[o] = 0; b->lead[o] = -1; } b->spotDone[o][1] = b->spotDone[o][0]; continue; }
+      for (long k = b->spotDone[o][bank] + 1 > b->top[o] - EDGES + 1 ? b->spotDone[o][bank] + 1 : b->top[o] - EDGES + 1; k <= b->top[o]; k++) {
+        const Edge *e = k >= 0 ? edgeAt(b, o, k) : 0; if (!e) continue; double at = e->t + (bank ? e->on ? on : off : expect(b, o, e->on)), room = b->lags[o][e->on] >= 3 || b->prior[o][e->on] > 0 ? 13 : 30; if (t < at + room || (e->plan && b->spotTried[o][bank] == k && t < at + BC_WAIT)) break;
+        if (e->plan && b->spotTried[o][bank] == k) { b->spotDone[o][bank] = k; continue; } b->spotTried[o][bank] = k;
+        const Past *A = 0, *B = 0; for (int i = 0; i < PAST && i < b->pasts; i++) { const Past *q = &b->past[i]; if (q->t <= at - room && (!A || q->t > A->t)) A = q; if (q->t >= at + room && (!B || q->t < B->t)) B = q; }
+        if (!A || !B || at - A->t > 90 || B->t - at > 90) { if (!e->plan) b->spotDone[o][bank] = k; continue; }
+        Flip F[2 * 4]; double sway = angle(A->m + 6, B->m + 6) / (B->t - A->t) * 1000; int n = peaks(b, B, A, F, 4), of[2 * 4], got[SPOTS]; memset(of, -1, sizeof of); memset(got, -1, sizeof got); const Past *lit = e->on ? B : A;
+        for (int i = 0; i < n; i++) if (F[i].core < SPOT_CORE) F[i].on = -1;
+        // Which change belongs to which place: the closest pair first.
+        for (;;) { double least = 1; int bi = -1, bs = 0; for (int i = 0; i < n; i++) if (F[i].on == e->on && of[i] < 0) for (int q = 0; q < SPOTS; q++) if (S[q].e > 0 && got[q] < 0) { double d[3], s = fmin(fmax(lit->t - S[q].t, 0), 400) / 1000; ahead(&S[q], lit->t, d); double a = angle(d, F[i].d) / (3 + atan2(fmax(F[i].r, S[q].r), b->f) * 57.3 * .7 + s * (S[q].hits < 2 ? 25 : 14)); if (a < least) least = a, bi = i, bs = q; } if (bi < 0) break; of[bi] = bs; got[bs] = bi; }
+        if (e->plan && (b->bank[o] != bank || b->lead[o] < 0 || got[b->lead[o]] < 0)) break;      // only announced: wait for the report before it counts against anyone
+        b->spotDone[o][bank] = k; fresh = 1;
+        for (int q = 0; q < SPOTS; q++) { Spot *z = &S[q]; if (z->e <= 0) continue; if (got[q] >= 0) { const Flip *f = &F[got[q]]; double s = (lit->t - z->t) / 1000, d[3]; ahead(z, lit->t, d); if (s > .1 && s < .6) for (int i = 0; i < 3; i++) z->v[i] += ((f->d[i] - z->d[i]) / s - z->v[i]) * (z->hits == 1 ? 1 : .6); else if (s >= .6) memset(z->v, 0, sizeof z->v);
+            memcpy(z->d, f->d, 24); z->r += (f->r - z->r) * .5; z->t = lit->t; z->w = worth(f) / (1 + sway / SWAY); z->e = z->e * SPOT_KEEP + z->w; z->look += (looks(f) - z->look) * (z->hits < 3 ? .5 : .3); z->hits++; z->miss = 0; z->odd *= .8; continue; }
+          double d[3]; float x, y; ahead(z, lit->t, d); int in = place(b, lit->m, d, &x, &y) && inside(b, x, y, 20), wrong = 0; for (int i = 0; i < n; i++) if (F[i].on == !e->on && angle(d, F[i].d) < 3 + atan2(fmax(F[i].r, z->r), b->f) * 57.3 * .5) wrong = 1;
+          z->e *= wrong ? SPOT_WRONG : in ? SPOT_MISS : SPOT_KEEP; if (in) z->miss++; z->odd = z->odd * .8 + wrong; if (z->e < .5 || (in && z->miss > 3) || lit->t - z->t > 1500) memset(z, 0, sizeof *z); }
+        for (int i = 0; i < n; i++) if (F[i].on == e->on && of[i] < 0) { int q = 0; for (int c = 1; c < SPOTS; c++) if (S[c].e < S[q].e) q = c; double w = worth(&F[i]) / (1 + sway / SWAY); if (S[q].e > w) continue; S[q] = (Spot){.t = lit->t, .born = lit->t, .r = F[i].r, .e = w, .w = w, .look = looks(&F[i]), .hits = 1}; memcpy(S[q].d, F[i].d, 24); if (b->lead[o] == q && b->bank[o] == bank) b->lead[o] = -1; }
+      } }
+    if (fresh) { // Who leads now, and is it clear?
+      int bb = -1, bq = 0; double top = 0; for (int bank = 0; bank < 2; bank++) for (int q = 0; q < SPOTS; q++) { const Spot *z = &b->spot[o][bank][q]; double e = z->e * (b->lead[o] == q && b->bank[o] == bank ? 1.1 : 1); if (z->e > 0 && e > top) top = e, bb = bank, bq = q; }
+      int clear = 1; if (bb >= 0) { const Spot *S = b->spot[o][bb]; double most = 0; int first = -1, had = b->bank[o] == bb ? b->lead[o] : -1; for (int q = 0; q < SPOTS; q++) if (S[q].hits > 2 && S[q].miss < 2 && S[q].e > S[bq].e * SHARE) { double v = S[q].e * .15 + S[q].look + (q == had ? .4 : 0); if (first < 0 || v > most) most = v, first = q; }
+        if (first >= 0) { bq = first; for (int q = 0; q < SPOTS; q++) if (q != bq && S[q].e > S[bq].e / SPOT_CLEAR && (S[q].hits < 3 || S[q].e * .15 + S[q].look > most - .4)) clear = 0; } else for (int q = 0; q < SPOTS; q++) if (q != bq && S[q].e > S[bq].e / SPOT_CLEAR) clear = 0; }
+      if (bb < 0) { p->hits = 0; b->lead[o] = -1; }
+      else { const Spot *z = &b->spot[o][bb][bq];
+        if (b->lead[o] != bq || b->bank[o] != bb) p->seen = 0; b->lead[o] = bq; b->bank[o] = bb; memcpy(p->v, z->v, 24); if (p->t != z->t || p->born != z->born) memcpy(p->d, z->d, 24); memcpy(p->at, z->d, 24); p->t = z->t; p->born = z->born; p->r = z->r; p->hits = z->hits; p->miss = z->miss; p->sure = clear; p->weak = z->e < (z->hits < 3 ? SHOW_TWO : SHOW_MORE) || z->odd > ODD; if (p->hits > 2 && p->sure) { memcpy(p->kept, p->d, 24); p->keptT = p->t; }
+        if (bb == 1 && z->hits > 3 && p->sure) for (int i = 0; i < 2; i++) b->lags[o][i] = 0; } }      // the phones were right about the delay: forget what was learned
     // Between two flashes: while it shines, stay on the brightest part of it.
     if (p->hits && b->pasts && shining(b, o, t) == 1 && t - p->t < 330) { const Past *n = &b->past[(b->pasts - 1) % PAST]; double s = b->w / GW < b->h / GH ? b->w / GW : b->h / GH; float x, y; int found = 0; const uint8_t *hot = weights(); if (n->t == t && place(b, n->m, p->d, &x, &y)) { int cx = x / s, cy = y / s; for (int step = 0; step < 3; step++) { double mx = 0, my = 0, mm = 0; for (int j = cy - 5; j <= cy + 5; j++) for (int i = cx - 5; i <= cx + 5; i++) if (i >= 0 && j >= 0 && i < GW && j < GH) { double w = n->g[j * GW + i] >= pulseTop ? hot[n->g[j * GW + i]] : 0; mx += w * (i + .5); my += w * (j + .5); mm += w; } if (mm < 1) { found = 0; break; } found = 1; x = mx / mm * s; y = my / mm * s; if (cx == (int)(x / s) && cy == (int)(y / s)) break; cx = x / s; cy = y / s; }
       double old[3]; memcpy(old, p->d, 24);
@@ -343,7 +394,6 @@ static void pulses(Beacon *b, double t) {
   }
 }
 // ---------------------------------------------------------------- by day
-#define DAY_LEAST 600      // the weakest change that counts
 #define DAY_NEAR 3      // degrees: changes this close together are at one place
 #define DAY_LONG 1700      // ms: how far it looks back
 #define DAY_AGE 700      // ms: newer changes count more
@@ -372,30 +422,8 @@ static void pulses(Beacon *b, double t) {
 // first notes everything that suddenly became brighter or darker, wherever and whenever, and only then asks: which place changes in the rhythm of
 // a player, at whatever delay, and at no other time? Only used after bc_day(b, 1). Without it not one line above behaves differently.
 enum { FLIPS = 72, PEAKS = 3, LAGS = 15 };
-typedef struct { double t, sum, last, d[3], all, r; double slim; int on, n; } Flip;      // slim: how much longer than wide      // a change: when, where, how strong, brighter or darker
 typedef struct { double d[3], v[3], at, r, seen, lag, power; int state, sure, hits; double born, bornAt, bornD[3]; } Found;
 struct Day { Flip f[FLIPS]; int n; Found who[BC_PLAYERS]; double vote[BC_PLAYERS][LAGS], asked[BC_PLAYERS]; };
-static int peaks(const Beacon *b, const Past *now, const Past *old, Flip *out) {
-  static _Thread_local uint8_t wide[2][GW * GH]; static _Thread_local int sum[2][(GW + 1) * (GH + 1)], val[GW * GH];
-  double s = b->w / GW < b->h / GH ? b->w / GW : b->h / GH, f = b->f / s, R[9]; widest(old->g, wide[0]); widest(now->g, wide[1]); const uint8_t *hot = weights();
-  for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) R[i * 3 + j] = dot(old->m + i * 3, now->m + j * 3);
-  int seen = 0, n = 0; memset(sum, 0, sizeof sum);
-  for (int y = 0; y < GH; y++) { double c = -(y + .5 - GH * .5) / f; int line[2] = {0}; for (int x = 0; x < GW; x++) { double a = (x + .5 - GW * .5) / f, z = R[6] * a + R[7] * c + R[8]; int q = y * GW + x, v[2] = {0};
-      if (z > .1) { int u = (int)floor(GW * .5 + f * (R[0] * a + R[1] * c + R[2]) / z), w = (int)floor(GH * .5 - f * (R[3] * a + R[4] * c + R[5]) / z); if (u >= 0 && w >= 0 && u < GW && w < GH) { seen++; int o = w * GW + u; 
-        v[1] = now->g[q] - wide[0][o] - 16; v[0] = old->g[o] - wide[1][q] - 16; v[1] = v[1] < 0 ? 0 : v[1] * hot[now->g[q]] >> 8; v[0] = v[0] < 0 ? 0 : v[0] * hot[old->g[o]] >> 8; } }
-      for (int k = 0; k < 2; k++) { line[k] += v[k]; sum[k][(y + 1) * (GW + 1) + x + 1] = sum[k][y * (GW + 1) + x + 1] + line[k]; } } }
-  if (seen < GW * GH / 3) return 0;
-#define BOX2(S, X, Y, H) (S[((Y) + (H) + 1 > GH ? GH : (Y) + (H) + 1) * (GW + 1) + ((X) + (H) + 1 > GW ? GW : (X) + (H) + 1)] - S[((Y) - (H) < 0 ? 0 : (Y) - (H)) * (GW + 1) + ((X) + (H) + 1 > GW ? GW : (X) + (H) + 1)] - S[((Y) + (H) + 1 > GH ? GH : (Y) + (H) + 1) * (GW + 1) + ((X) - (H) < 0 ? 0 : (X) - (H))] + S[((Y) - (H) < 0 ? 0 : (Y) - (H)) * (GW + 1) + ((X) - (H) < 0 ? 0 : (X) - (H))])
-  for (int on = 0; on < 2; on++) { const int *S = sum[on], *O = sum[!on];
-    // Something that only moved is brighter on one side and darker on the other: take that off.
-    for (int y = 0; y < GH; y++) for (int x = 0; x < GW; x++) val[y * GW + x] = BOX2(S, x, y, 7) ? 3 * BOX2(S, x, y, 1) + 2 * BOX2(S, x, y, 3) + BOX2(S, x, y, 7) - 2 * BOX2(O, x, y, 3) - BOX2(O, x, y, 7) : 0;
-    for (int k = 0; k < PEAKS; k++) { int best = DAY_LEAST, bi = -1; for (int i = 0; i < GW * GH; i++) if (val[i] > best) best = val[i], bi = i; if (bi < 0) break;
-      int bx = bi % GW, by = bi / GW; double mx = 0, my = 0, mm = 0, xx = 0, yy = 0, xy = 0; int area = 0;
-      for (int y = by - 8 < 0 ? 0 : by - 8; y <= by + 8 && y < GH; y++) for (int x = bx - 8 < 0 ? 0 : bx - 8; x <= bx + 8 && x < GW; x++) { int v = S[(y + 1) * (GW + 1) + x + 1] - S[y * (GW + 1) + x + 1] - S[(y + 1) * (GW + 1) + x] + S[y * (GW + 1) + x]; area += v > 60; double w = (double)v * v; mx += w * (x + .5); my += w * (y + .5); mm += w; w = v; xx += w * (x - bx) * (x - bx); yy += w * (y - by) * (y - by); xy += w * (x - bx) * (y - by); }
-      for (int y = by - 10 < 0 ? 0 : by - 10; y <= by + 10 && y < GH; y++) for (int x = bx - 10 < 0 ? 0 : bx - 10; x <= bx + 10 && x < GW; x++) val[y * GW + x] = 0;
-      if (mm <= 0) continue; double a = (mx / mm - GW * .5) / f, c = -(my / mm - GH * .5) / f; Flip *z = &out[n++]; memset(z, 0, sizeof *z); for (int i = 0; i < 3; i++) z->d[i] = now->m[6 + i] + now->m[i] * a + now->m[3 + i] * c; unit(z->d); z->all = best; z->r = sqrt((area + 1) / 3.14159) * s; { double h = (xx + yy) / 2, g = sqrt((xx - yy) * (xx - yy) / 4 + xy * xy); z->slim = sqrt((h + g) / fmax(h - g, h * .001)); } z->on = on; z->t = (now->t + old->t) / 2; } }
-  return n;
-}
 static double weight(const Flip *f) { return (f->slim > DAY_SLIM ? DAY_STRIP : 1) * log2(1 + f->all / DAY_UNIT); }
 static double bound(const Beacon *b, const Flip *a, const Flip *c) { return DAY_NEAR + atan2(fmax(a->r, c->r), b->f) * 57.3 * .7 + fmin(7, fabs(a->t - c->t) * .012); }
 // The change of player o that belongs to a moment, if there is one. room: ms
@@ -429,7 +457,7 @@ static void follow(Beacon *b, const Past *now, int o, Found *w, double t) {
 static void daylight(Beacon *b, double t) {
   struct Day *y = b->day; const Past *now = &b->past[(b->pasts - 1) % PAST], *old = 0; if (!b->pasts || now->t != t) return;
   for (int i = 0; i < PAST && i < b->pasts; i++) { const Past *q = &b->past[i]; double a = t - q->t; if (a > 38 && a < 90 && (!old || fabs(a - 50) < fabs(t - old->t - 50))) old = q; }
-  double turn = old ? angle(now->m + 6, old->m + 6) / (t - old->t) * 1000 : 0; Flip p[2 * PEAKS + 10]; int n = old && turn < DAY_TURN ? peaks(b, now, old, p) : 0;
+  double turn = old ? angle(now->m + 6, old->m + 6) / (t - old->t) * 1000 : 0; Flip p[2 * PEAKS + 10]; int n = old && turn < DAY_TURN ? peaks(b, now, old, p, PEAKS) : 0;
   // A small neat spot far away: the first way notices it better.
   for (int i = 0; i < TRACKS && n < 2 * PEAKS + 10; i++) { const Track *k = &b->tr[i]; if (!k->live || !k->turns || k->away) continue; const Turn *u = &k->turn[(k->turns - 1) % TURNS]; if (u->hi != t || !u->clean || k->strip > .5) continue;
     Flip *z = &p[n++]; memset(z, 0, sizeof *z); memcpy(z->d, k->d, 24); z->t = (u->lo + u->hi) / 2; z->r = k->r; z->on = u->on; z->all = DAY_SPOT * (1 + pow(k->r / 12, 2)); }
@@ -467,7 +495,7 @@ static int doubtful(const Beacon *b, const Pulse *p, int o, double t) {
   for (int i = 0; i < LAMPS && p->r < 40; i++) if (b->lamp[i].t > t - 20000 && angle(b->lamp[i].d, p->d) < 2.5) return 1;
   return 0; }
 static int pulsing(const Beacon *b, int o, double t) {
-  const Pulse *p = &b->pulse[o]; if (b->pulseOff || !b->edges[o] || !p->hits || p->miss > (p->hits > 3) || t - p->t > BC_PERIOD + 60 + 175 * p->miss) return 0;
+  const Pulse *p = &b->pulse[o]; if (b->pulseOff || p->weak || !b->edges[o] || !p->hits || p->miss > (p->hits > 3) || t - p->t > BC_PERIOD + 60 + 175 * p->miss) return 0;
   // A lamp that blinks can match by chance, so a light that has changed at a wrong moment needs more proof here too.
   int doubt = doubtful(b, p, o, t);
   int again = p->keptT > 0 && p->born - p->keptT < 1500 && angle(p->kept, p->d) < 18; if (doubt && (!again || p->r < 25)) return p->hits > 4 && p->sure ? 1 : 0;
@@ -516,7 +544,7 @@ int bc_targets(Beacon *b, double t, BCTarget *out) {
     // Two players in the same direction: a light that belongs to the other one, or that both could be, never becomes proven here.
     int other = 0; for (int q = 0; q < BC_PLAYERS; q++) if (q != o && q != b->me) { if (b->close[o < q ? o : q][o < q ? q : o]) how = 1; const Pulse *z = &b->pulse[q]; double w = 5 + atan2(fmax(k->r, z->r), b->f) * 57.3; if (z->hits > 1 && t - z->t < 700 && angle(z->d, kd) < w) how = 1; int i = b->owner[q]; if (i >= 0 && b->tr[i].live && b->tr[i].score[q] > 1 && angle(b->tr[i].d, kd) < w) other = 1; }
     if (other) continue;
-    double since = t - fmax(k->t, k->seen); if (since > 45 && shining(b, o, t) == 1 && shining(b, o, t - 35) == 1) continue;      // it should be shining there, and it isn't
+    double since = t - fmax(k->t, k->seen); if (since > 45 && shining(b, o, t) == 1 && shining(b, o, t - 35) == 1 && (k->hits < STAY || k->miss || since > 230)) continue;      // it should be shining there, and it isn't. (Between white things that can't be told: someone who has just changed there several times running stays until the next change)
     if (since > (k->r >= 40 ? 60 : 35) || k->hits < (k->keptT > 0 && k->born - k->keptT < 1500 ? 4 : 6) || k->miss || sqrt(dot(k->v, k->v)) * 57.3 > 8 || doubtful(b, k, o, t)) how = 1;
     // A neat light close by knows better where it is, also while they move: take its place. Without one, someone who moves fast isn't where they were at their last change any more.
     double own = atan2(k->r, b->f) * 57.3, near = 1.2 + own * .8; const Track *l = 0; for (int i = 0; i < TRACKS; i++) { const Track *q = &b->tr[i]; double a = angle(q->d, kd); if (!q->live || q->away || t - q->last > BC_DARK + 60 || q->lost[o] > q->won[o] + 1 || a > near) continue; near = a; l = q; }
@@ -525,12 +553,14 @@ int bc_targets(Beacon *b, double t, BCTarget *out) {
     else if (sqrt(dot(k->v, k->v)) * 57.3 > 10 + own) continue;
     int at = -1; for (int i = 0; i < n; i++) if (out[i].who == o && !out[i].twin) at = i; double wide = atan2(fmax(k->r, at < 0 ? 0 : out[at].r), b->f) * 57.3;
     if (at >= 0 && hypot(out[at].x - x, out[at].y - y) < tan((3 + wide) / 57.3) * b->f) { if (how == 2 && out[at].state == 1 && k->r >= 25) out[at].state = 2; continue; }
-    if (at >= 0) continue;
+    if (at >= 0) { /* a light that agrees as well, but somewhere else: a reflection. Where most got brighter, that is them */
+      const Spot *S = b->spot[o][b->bank[o]]; double beside = 0; for (int q = 0; q < SPOTS; q++) if (q != b->lead[o] && S[q].e > beside) { float u, v; double d[3]; ahead(&S[q], t, d); if (place(b, m, d, &u, &v) && hypot(u - out[at].x, v - out[at].y) < 40 + S[q].r + out[at].r) beside = S[q].e; }
+      if (b->lead[o] < 0 || k->hits < 3 || k->miss > (k->hits > 5) || (beside <= 0 && S[b->lead[o]].e < 6)) continue; out[at] = (BCTarget){x, y, (float)fmax(k->r, 8), o, how, k->t, k->born, 0}; continue; }
     if (at < 0) { int i = b->owner[o]; if (i >= 0 && b->tr[i].live && k->r < 40 && k->hits < 4 && b->tr[i].score[o] > 1 && t - b->tr[i].last < 250 && angle(b->tr[i].d, kd) > 3) continue; if (n >= 2 * BC_LIGHTS) continue; at = n++; }
     out[at] = (BCTarget){x, y, (float)fmax(k->r, 8), o, how, k->t, k->born, 0};
   }
   // By day the third way decides where a player is, unless only the other two are sure. What they found somewhere else is mostly a door frame or a hand that this flash lights up.
-  if (b->dayOn) for (int o = 0; o < BC_PLAYERS; o++) { if (o == b->me || !b->edges[o]) continue; const Found *w = &b->day->who[o]; double p[3], s = fmin(fmax(t - w->seen, 0), 250) / 1000; float x = 0, y = 0; for (int i = 0; i < 3; i++) p[i] = w->d[i] + w->v[i] * s; unit(p); { int had = 0; for (int i = 0; i < n; i++) if (out[i].who == o && !out[i].twin && out[i].state > had) had = out[i].state; if (had && (b->players > 2 || (w->state < 2 && had >= w->state))) continue; }      /* with three or more the older ways come first: they never mix two players up */ int here = w->state && place(b, m, p, &x, &y) && inside(b, x, y, 8), was = 0; float ox = 0, oy = 0;
+  if (b->dayOn) for (int o = 0; o < BC_PLAYERS; o++) { if (o == b->me || !b->edges[o]) continue; { const Pulse *k = &b->pulse[o]; int had = 0; for (int i = 0; i < n; i++) if (out[i].who == o && !out[i].twin) had = 1; if (had && k->hits > 2 && k->miss < 2 && pulsing(b, o, t)) continue; }      /* the comparison of pictures knows by now which of several places is the flash */ const Found *w = &b->day->who[o]; double p[3], s = fmin(fmax(t - w->seen, 0), 250) / 1000; float x = 0, y = 0; for (int i = 0; i < 3; i++) p[i] = w->d[i] + w->v[i] * s; unit(p); { int had = 0; for (int i = 0; i < n; i++) if (out[i].who == o && !out[i].twin && out[i].state > had) had = out[i].state; if (had && (b->players > 2 || (w->state < 2 && had >= w->state))) continue; }      /* with three or more the older ways come first: they never mix two players up */ int here = w->state && place(b, m, p, &x, &y) && inside(b, x, y, 8), was = 0; float ox = 0, oy = 0;
     for (int i = 0; i < n; i++) if (out[i].who == o && !out[i].twin) { int near = here && hypot(out[i].x - x, out[i].y - y) < 40 + w->r; if (near && out[i].state > was) { was = out[i].state; ox = out[i].x; oy = out[i].y; } if (here) { out[i] = out[--n]; i--; } }
     if (!here || n >= 2 * BC_LIGHTS) continue; if (was) { x = ox; y = oy; } int state = w->state; if (was == 2 && w->hits > 2) state = 2; if (b->players > 2) state = 1;
     for (int q = 0; q < BC_PLAYERS; q++) if (q != o && q != b->me && b->edges[q]) { const Found *z = &b->day->who[q]; if (b->close[o < q ? o : q][o < q ? q : o] || (z->state && t - z->at < 700 && angle(z->d, w->d) < 5 + atan2(fmax(z->r, w->r), b->f) * 57.3)) state = 1; }
