@@ -23,14 +23,18 @@ jobs:
           [ "$(cat /tmp/part* | grep -c "circle after")" -ge 30 ] && ! grep -h FAIL /tmp/part* | grep -vE "30 pictures a second|fast swings, lamps|flash without any delay"
       - name: No flash more than 3 times in any second
         run: cd ios/tests && cc -O2 -o /tmp/flash flash.c ../WinkDuel/Core/beacon.c -lm && /tmp/flash && cc -O2 -o /tmp/day day.c ../WinkDuel/Core/beacon.c -lm && /tmp/day
-  # Free Macs are sometimes scarce, so two kinds are asked at once. One success is enough.
+  # Free Macs are sometimes scarce, so two kinds are asked at once. One success of each part is enough.
+  # one: one phone alone. more: two phones against each other, then a small one. Side by side, so a slow Mac gets to the end.
   build:
     strategy:
       fail-fast: false
       matrix:
         mac: [macos-26-intel, macos-26]
+        part: [one, more]
     runs-on: ${{ matrix.mac }}
-    timeout-minutes: 75
+    timeout-minutes: 90
+    env:
+      KEEP: checks-${{ matrix.mac }}${{ matrix.part == 'more' && '-more' || '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Start the simulated iPhones
@@ -48,30 +52,23 @@ jobs:
           cd build && zip -qry WinkDuel.ipa Payload && ls -la WinkDuel.ipa && plutil -p Payload/WinkDuel.app/Info.plist && lipo -info Payload/WinkDuel.app/WinkDuel && ls Payload/WinkDuel.app Payload/WinkDuel.app/sounds
       - uses: actions/upload-artifact@v4
         with:
-          name: WinkDuel-${{ matrix.mac }}
+          name: WinkDuel-${{ matrix.mac }}-${{ matrix.part }}
           path: ios/build/WinkDuel.ipa
       - name: Keep the app file
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ios/keep.sh checks-${{ matrix.mac }} WinkDuel.ipa=ios/build/WinkDuel.ipa
+        run: ios/keep.sh "$KEEP" WinkDuel.ipa=ios/build/WinkDuel.ipa
       - name: Build for simulated iPhones
         run: |
           cd ios && set -o pipefail
           xcodebuild -project WinkDuel.xcodeproj -scheme WinkDuel -configuration Release -sdk iphonesimulator -derivedDataPath build/dd ARCHS=$(uname -m) CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD"
-      - name: One simulated iPhone plays a duel against a simulated opponent
-        timeout-minutes: 20
-        run: ios/rehearse.sh ios/build/dd/Build/Products/Release-iphonesimulator/WinkDuel.app shots one
-      - name: Keep its pictures
+      - name: Simulated iPhones play
+        timeout-minutes: 48
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ios/rehearse.sh ios/build/dd/Build/Products/Release-iphonesimulator/WinkDuel.app shots ${{ matrix.part }}
+      - name: Keep their pictures
         if: always() && !cancelled()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: cp boot.txt shots/; ios/keep.sh checks-${{ matrix.mac }} shots=shots
-      - name: A small iPhone too, then both against each other
-        if: always() && !cancelled()
-        timeout-minutes: 32
-        run: ios/rehearse.sh ios/build/dd/Build/Products/Release-iphonesimulator/WinkDuel.app shots more
-      - name: Keep those pictures
-        if: always() && !cancelled()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: cp boot.txt shots/; ios/keep.sh checks-${{ matrix.mac }} shots=shots
+        run: cp boot.txt shots/; ios/keep.sh "$KEEP" shots=shots
