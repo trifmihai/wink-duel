@@ -115,7 +115,7 @@ struct Home: View {
     }
     private var safety: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Each phone flashes just under 3 times a second, and several phones together flash more. Don’t play if flashing lights can affect you or anyone near you. Keep the room lights on.")
+            Text("Each phone flashes just under 3 times a second. With three or four players the flashes add up to many more in the room, most of all in the dark: then keep the room lights on. Don’t play if flashing lights can affect you or anyone near you.")
             Text("Stay at least a metre apart, and don’t stare into a flash up close.")
             Text("A flashbang turns your screen white once, for a second. Reduce Motion makes it softer, and the Lab can switch it off.")
             Text("With the Monster switched on, something can appear and scream at you. Stand still when it comes. Leave it off for anyone who is easily frightened or has a weak heart.")
