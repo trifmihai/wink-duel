@@ -172,10 +172,11 @@ enum Rehearsal {
         // Four players. The third disappears, someone new takes the place, the second leaves, and the lost phone comes back to another place with its old totals.
         partner = nil; await pause(3); g.lab[Opt.end.rawValue] = 2; g.start(host: true); _ = await until(20) { g.screen == .game }
         let second = Partner(id: 11); _ = await until(20) { g.others[1] != nil }; let third = Partner(id: 12); _ = await until(20) { g.others[2] != nil }; let fourth = Partner(id: 13); _ = await until(20) { g.others[3] != nil }
+        for q in [second, third, fourth] { q.calm = true }          // nobody fires here by itself, or this phone is knocked out before the counting begins
         g.begin(); check(await until(15) { g.table.ph == .play && g.others.count == 3 }, "a match of four"); await pause(3)
         third.score(); check(await until(5) { g.me.life == 25 && g.table.ko[0] == 1 }, "hits and a knockout of the third arrived"); let life = g.me.life, ko = g.table.ko
         third.deaf = true; check(await until(40) { g.others[2] == nil }, "its place was given up")
-        let new = Partner(id: 14); check(await until(20) { g.others.count == 3 }, "someone new came in"); second.leave(); _ = await until(10) { g.others.count == 2 }
+        let new = Partner(id: 14); new.calm = true; check(await until(20) { g.others.count == 3 }, "someone new came in"); second.leave(); _ = await until(10) { g.others.count == 2 }
         third.deaf = false; check(await until(20) { g.others.count == 3 }, "the lost phone is back"); await pause(2)
         check(g.me.life == life && g.table.ko == ko && g.table.ph == .play, "nothing was counted twice: life \(g.me.life), knockouts \(g.table.ko)")
         for q in [third, fourth, new] { q.leave() }; await pause(1); g.leave()
