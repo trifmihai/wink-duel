@@ -206,7 +206,7 @@ final class Game: ObservableObject {
             }
             torch.device = camera.device; refused = false
             name = Player.tidy(name)
-            ident = .random(in: 1...99_999); known = [0, 0, 0, 0]; late4 = []; called = [:]; over = ""; quiet = false; away = false; falling = false; mayEnd = 0; fallRd = -1; calledRd = -1; calls = 0; drops = []; logged = 0; hidden = false; silent = []; blinds = []; downs = 0; firedAt = 0; me = Player(); me = fresh(); others = [:]; slot = 0; round = -1; shots = []; quick = []; waiting = false
+            ident = .random(in: 1...99_999); known = [0, 0, 0, 0]; late4 = []; called = [:]; over = ""; quiet = false; away = false; falling = false; mayEnd = 0; fallRd = -1; calledRd = -1; calls = 0; drops = []; logged = 0; hidden = false; silent = []; blinds = []; downs = 0; firedAt = 0; me = Player(); me = fresh(); others = [:]; slot = 0; round = -1; shots = []; uses = []; watched = []; quick = []; waiting = false
             if host || join != nil || here {
                 practice = false
                 let l = Link(host: host); link = l
@@ -716,8 +716,11 @@ final class Game: ObservableObject {
         if practice { show("In a match, this happens to everyone else.", 3.5); return dazzled() }
         sound.play("flashbang", 0.55); badge("Flashbang", true); show("They’re blind. Go!", law.blind / 1000 + 0.6)
     }
+    /// With the new moves on, more things can turn the screen white. While one white is still fading, another one never brings it back: that would look like blinking.
+    private var fading: Bool { !blind && clockMs() - whiteTo < 600 && (on(.cat) || on(.clear)) }
     /// One flash, however many go off: a second one only makes it last longer.
     private func dazzled(_ word: String = "FLASHBANG") {
+        if fading { return }
         let until = clockMs() + law.blind; blinds.append(clockMs().rounded()); blind = true; whiteWord = word; whiteTo = until; whiteMost = until + Game.patience; whiteAt = clockMs(); field?.dazzle(until)
         sound.play("flashbang"); sound.play("ringing", 1, after: 0.12); sound.muffle(260, law.blind / 1000 + 2.2); haptics.play(.bang); rush(0.5)
         clears(blinds.count)
@@ -759,7 +762,7 @@ final class Game: ObservableObject {
         guard var f = fizz[s], f.n == n, f.end == end, f.mine == 0 else { return }
         let p = pose; f.mine = p; f.safe = !fighting || s != slot && time <= me.prot; fizz[s] = f
         if f.use >= 0, f.use < uses.count { uses[f.use].mine = p }
-        if sign?.end == end { sign?.low = p == 2; DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { if self.sign?.end == end { self.sign = self.fizz.values.filter { $0.mine == 0 }.map(\.end).min().map { Sign(end: $0) } } } }
+        if sign?.end == end { sign?.low = p == 2; DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { if self.sign?.end == end { self.sign = self.nextSign } } }
         guard s == slot else { if let o = others[s] { copied(s, o) }; return }
         fizz[s] = nil
         guard fighting else { return tell(f.use, "over") }
@@ -773,23 +776,26 @@ final class Game: ObservableObject {
         catHits = 0
     }
     private var catHits = 0
+    /// The next fizz that isn't decided yet, if there is one.
+    private var nextSign: Sign? { fizz.values.filter { $0.mine == 0 }.map(\.end).min().map { Sign(end: $0) } }
     /// News of another player's Copycat: it began to fizz, it was put out, or they held their phone like this.
     private func copied(_ s: Int, _ p: Player) {
         let key = "c\(s)"
         if p.cat > fed[key] ?? 0 {
             fed[key] = p.cat; let left = p.catAt - time
             // Nobody is hit without a warning: news that came too late counts for nothing.
-            guard p.catAt > 0, p.catLow == 0, left > Game.fair, left < Game.fuse + 500 else { if left > -5000 { tell(used("copycat", by: s), p.catAt > 0 ? "heard too late" : "put out") }; return }
+            guard p.catAt > 0, p.catLow == 0, left > Game.fair, left < Game.fuse + 500 else { if left > -5000 { tell(used("copycat", by: s, at: p.catAt > 0 ? p.catAt - Game.fuse : nil), p.catAt > 0 ? "heard too late" : "put out") }; return }
             let i = used("copycat", by: s, at: p.catAt - Game.fuse)
             guard fighting else { return tell(i, "out") }
             lit(s, Fizz(n: p.cat, end: clockMs() + left, use: i), 0.5)
         }
         guard let f = fizz[s], f.n == p.cat else { return }
-        if p.dead > 0 || p.catAt == 0 { fizz[s] = nil; tell(f.use, "put out"); if fizz.isEmpty { sound.fizz(0); sign = nil }; return }          // they were knocked out first
+        if p.catAt == 0 { fizz[s] = nil; tell(f.use, "put out"); if fizz.isEmpty { sound.fizz(0) }; if sign?.low == nil { sign = nextSign }; return }          // they were knocked out first. Later than that it has been decided, for everyone alike
         guard p.catLow > 0, f.mine > 0 else { return }
         fizz[s] = nil; if f.use >= 0, f.use < uses.count { uses[f.use].theirs = p.catLow }
         guard !f.safe, fighting, clockMs() - f.end < 1000 else { return tell(f.use, "safe or out") }
         guard p.catLow == f.mine else { return tell(f.use, "other way") }
+        if f.mine == 1, fading { return tell(f.use, "white was just over") }
         me.same[s] += 1
         if f.mine == 1 { tell(f.use, "white"); dazzled("COPYCAT"); show("Same as them.", law.blind / 1000 + 1); return publish() }
         if me.life > Game.catFloor { tell(f.use, "life"); let had = me.life; me.life = max(Game.catFloor, had - 50); badge("-\(had - me.life) life", false); sting(s) } else if law.bullets > 0 {

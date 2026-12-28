@@ -200,9 +200,9 @@ enum Rehearsal {
         check(await until(30) { !g.others.isEmpty }, "the guest is in the lobby"); await pause(1); g.begin()
         check(await until(15) { g.table.ph == .play }, "the match began"); let from = clockMs(), life = { g.me.life }
         check(!g.armed, "nobody has earned a flashbang yet")
-        check(await until(25) { g.bangSky != nil }, "a circle came"); let late = (clockMs() - from) / 1000
+        check(await until(25) { g.bangSky?.at != nil }, "a circle came"); let late = (clockMs() - from) / 1000
         check(g.skyCat && late > 9.5 && late < 21.5, String(format: "the first one is a Copycat, after %.1f s", late)); await picture("find-copycat", still: true)
-        if g.bangSky == nil { g.hurry(); _ = await until(3) { g.bangSky != nil } }          // the picture took too long
+        if g.bangSky == nil { g.hurry(); _ = await until(3) { g.bangSky?.at != nil } }          // the picture took too long
         g.tap(radius: 60); check(g.held && g.cat, "it is in the pocket"); await pause(1); check(g.ready, "its button listens"); await picture("have-copycat")
         g.pretend(false); await picture("fizz-up"); tilt = -1; await pause(0.3); await picture("fizz-down"); g.pretend(nil); tilt = 0
         // This phone throws. Both up: they are blind. Then the other way round: nothing.
@@ -234,7 +234,7 @@ enum Rehearsal {
         check(await until(15) { g.radar.onShake?(); return g.me.dead == 0 }, "up again")
         // Out once: from now on the two take turns.
         check(g.armed, "one time out is enough for a flashbang"); await pause(2.5)
-        for want in [false, true] { g.hurry(); check(await until(3) { g.bangSky != nil }, "a circle"); check(g.skyCat == want, want ? "then a Copycat again" : "now a flashbang"); g.tap(radius: 60); await pause(0.9); q.pose = 1; had = q.blinded + q.caught; g.useBang(); check(await until(3) { q.blinded + q.caught == had + 1 }, "used"); await pause(1) }
+        for want in [false, true] { g.hurry(); check(await until(3) { g.bangSky?.at != nil }, "a circle"); check(g.skyCat == want, want ? "then a Copycat again" : "now a flashbang"); g.tap(radius: 60); await pause(0.9); q.pose = 1; had = q.blinded + q.caught; g.useBang(); check(await until(3) { q.blinded + q.caught == had + 1 }, "used"); await pause(1) }
         // Loud means close.
         heard = []; for m in [1.8, 5, 12, nil] as [Double?] { metres = m; q.fire(); await pause(0.6) }
         check(heard == [1, 2, 3, 0], "shots from 1.8, 5 and 12 metres and one that can't be measured: \(heard)"); metres = nil
@@ -315,7 +315,7 @@ final class Partner {
     func fall(_ ms: Double) { p.life = 0; p.dead = link.time + ms; p.catAt = 0; light(false); link.tell(p) }
     private func answer() {
         guard var f = fizzes else { return }
-        if host.dead > 0 || host.cat != f.n || host.catAt == 0 { fizzes = nil; return }
+        if host.cat != f.n || host.catAt == 0 { fizzes = nil; return }
         if f.mine == 0, link.time >= f.at { f.mine = pose; fizzes = f }
         guard f.mine > 0, host.catLow > 0 else { return }
         fizzes = nil; if p.dead == 0, link.time > p.prot, f.mine == host.catLow { caught += 1; p.same[0] += 1; if f.mine == 1 { blindTo = link.time + table.rules.blind }; link.tell(p); Rehearsal.note("PARTNER held it the same way") }
