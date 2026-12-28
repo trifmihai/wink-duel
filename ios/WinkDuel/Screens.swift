@@ -1,6 +1,7 @@
 import SwiftUI
 
 extension Color {
+    static let copy = Color(red: 0.42, green: 0.78, blue: 1)          // the Copycat, the same blue as its circle
     static let ink = Color(red: 0.945, green: 0.945, blue: 0.953), dim = Color(red: 0.635, green: 0.64, blue: 0.663), hot = Color(red: 1, green: 0.26, blue: 0.27), edge = Color.white.opacity(0.25), life = Color(red: 0.33, green: 0.88, blue: 0.5), bang = Color(red: 1, green: 0.8, blue: 0.25)
 }
 extension Font { static func mono(_ size: CGFloat, _ weight: String = "Regular") -> Font { .custom("WinkMono-\(weight)", fixedSize: size) } }
@@ -117,7 +118,7 @@ struct Home: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Each phone flashes just under 3 times a second. With three or four players the flashes add up to many more in the room, most of all in the dark: then keep the room lights on. Don’t play if flashing lights can affect you or anyone near you.")
             Text("Stay at least a metre apart, and don’t stare into a flash up close.")
-            Text("A flashbang turns your screen white once, for a second. Reduce Motion makes it softer, and the Lab can switch it off.")
+            Text("A flashbang turns your screen white once, for a second. Reduce Motion makes it softer, and the Lab can switch it off. One idea in the Lab keeps it white, without blinking, until you hold the phone up: 6 seconds at most.")
             Text("With the Monster switched on, something can appear and scream at you. Stand still when it comes. Leave it off for anyone who is easily frightened or has a weak heart.")
             Text("Watch your step, and grip the phone when you shake it.")
         }.lineSpacing(5).fixedSize(horizontal: false, vertical: true)
@@ -138,8 +139,8 @@ struct Play: View {
             Hud(game: game).allowsHitTesting(false)
             if game.held, game.fighting {
                 Button { game.useBang() } label: {
-                    Image(systemName: "bolt.fill").font(.system(size: 25, weight: .bold)).foregroundStyle(Color.bang).frame(width: 62, height: 62).background(.black.opacity(0.4), in: Circle()).overlay(Circle().strokeBorder(Color.bang, lineWidth: 2.5)).contentShape(Circle())
-                }.buttonStyle(.plain).opacity(game.ready ? 1 : 0.45).allowsHitTesting(game.ready).accessibilityLabel("Use the flashbang")
+                    Group { if game.cat { PhoneSign(low: game.low45) } else { Image(systemName: "bolt.fill").font(.system(size: 25, weight: .bold)) } }.foregroundStyle(game.cat ? Color.copy : .bang).frame(width: 62, height: 62).background(.black.opacity(0.4), in: Circle()).overlay(Circle().strokeBorder(game.cat ? Color.copy : .bang, lineWidth: 2.5)).contentShape(Circle())
+                }.buttonStyle(.plain).opacity(game.ready ? 1 : 0.45).allowsHitTesting(game.ready).accessibilityLabel(game.cat ? "Use the Copycat" : "Use the flashbang")
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.leading, 20).padding(.bottom, 74)
             }
             if !game.practice, game.table.ph == .lobby { lobby }
@@ -248,6 +249,17 @@ struct Play: View {
     /// Who hasn't chosen to play again yet.
     private var missing: String { let m = game.others.filter { $0.value.again != game.table.rd || game.silent.contains($0.key) }.keys.sorted(); if m.count > 1, game.on(.more) { return game.list(m) }; return m.count == 1 && game.nameOf(m[0]) != "Them" ? game.nameOf(m[0]) : "the others" }
 }
+/// A small phone that stands or lies like yours, with an arrow the way it points.
+struct PhoneSign: View {
+    let low: Bool
+    var body: some View {
+        VStack(spacing: 2) {
+            Image(systemName: "chevron.up").opacity(low ? 0 : 1)
+            RoundedRectangle(cornerRadius: 3).strokeBorder(lineWidth: 2.5).frame(width: 13, height: 22).rotationEffect(.degrees(low ? 90 : 0)).frame(height: 22)
+            Image(systemName: "chevron.down").opacity(low ? 1 : 0)
+        }.font(.system(size: 10, weight: .black)).frame(width: 40, height: 50)
+    }
+}
 /// A number that went up jumps once, very short. Nothing moves with Reduce Motion, or when it goes down.
 struct Pop: ViewModifier {
     let on: Int
@@ -281,7 +293,13 @@ struct Hud: View {
                 HStack(alignment: .bottom) { life; Spacer(); ammo }.frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 16)
                 if let t = game.tag { Text(t.text).font(.mono(15 * k, "SemiBold")).padding(.horizontal, 8).padding(.vertical, 4).background(t.good ? Color(red: 0.06, green: 0.29, blue: 0.14).opacity(0.8) : Color(red: 0.35, green: 0.06, blue: 0.07).opacity(0.8)).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(t.good ? Color.life.opacity(0.6) : Color.hot.opacity(0.6))).id(t.id).transition(.opacity).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.leading, game.held ? 72 : 0).padding(.bottom, 74 + 12 * k) }
             }
-            if game.blind, on, !out { Text("FLASHBANG").font(.mono(34 * k, "Bold")).leaning().foregroundStyle(.black).shadow(color: .white, radius: 3) }
+            if game.blind, on, !out {
+                VStack(spacing: 14) {
+                    Text(game.waitsUp ? "PHONE UP" : game.whiteWord).font(.mono(34 * k, "Bold")).leaning()
+                    if game.waitsUp { Image(systemName: "arrow.up").font(.system(size: 44, weight: .bold)) }
+                }.foregroundStyle(.black).shadow(color: .white, radius: 3)
+            }
+            if let s = game.sign, on, !out { fizzing(s).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.bottom, 176 + 24 * k) }
             let alone = game.link?.host == true && !game.silent.isEmpty && game.others.keys.allSatisfy { game.silent.contains($0) }
             if game.quiet || alone, !game.practice, game.table.ph != .end || game.falling { Text((game.link?.wifi == false && game.link?.hadWifi == true ? "YOUR WI-FI IS OFF. " : game.away ? "THE HOST CAN’T BE REACHED. " : "CONNECTION LOST. ") + (game.away ? "STILL TRYING. TAP X TO STOP." : "RECONNECTING…")).multilineTextAlignment(.center).lineSpacing(4).font(.mono(15 * k, "Bold")).padding(10).background(.black.opacity(0.75)).foregroundStyle(Color.hot).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 120) }
             if on { Text(game.say).font(.mono(16 * k, "SemiBold")).multilineTextAlignment(.center).lineSpacing(5).padding(.horizontal, 10).padding(.vertical, 5).background(.black.opacity(game.say.isEmpty || out ? 0 : 0.55), in: RoundedRectangle(cornerRadius: 3)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.horizontal, 6).padding(.bottom, 116 + 24 * k) }
@@ -291,6 +309,16 @@ struct Hud: View {
         }
         .padding(.horizontal, 24).shadow(color: out ? .clear : .black, radius: 2).shadow(color: out ? .clear : .black.opacity(0.6), radius: 4)
         .animation(.easeOut(duration: 0.15), value: game.tag)
+    }
+    /// A Copycat fizzes: the ring runs out, and the small phone in it is held like yours. At the end it stays for a moment as it was then.
+    private func fizzing(_ s: Game.Sign) -> some View {
+        ZStack {
+            Circle().fill(.black.opacity(0.5))
+            if s.low == nil {
+                TimelineView(.animation) { _ in Circle().trim(from: 0, to: max(0, min(1, (s.end - clockMs()) / Game.fuse))).stroke(Color.copy, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90)) }
+            } else { Circle().stroke(Color.ink, lineWidth: 5) }
+            PhoneSign(low: s.low ?? game.low45).foregroundStyle(s.low == nil ? Color.copy : .ink).scaleEffect(1.25)
+        }.frame(width: 84, height: 84).accessibilityElement(children: .ignore).accessibilityLabel((s.low ?? game.low45) ? "Phone down" : "Phone up")
     }
     /// Out: the ring fills as you shake. Full means you can't get up any faster.
     private var revive: some View {

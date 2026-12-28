@@ -162,6 +162,9 @@ struct TryView: View {
             case .heart: return (v == 1 ? (at.truncatingRemainder(dividingBy: 0.9) < 0.25 ? "♥" : "♡") : "—", 40)
             case .more: return (v == 1 && at > 0.3 ? "Sam wants\none more.\nI’m in" : "play\nagain", 18)
             case .sense: return (v == 1 ? "tick" : "—", 30)
+            case .loud: let n = v == 0 ? 0 : min(3, 1 + Int(at / 0.93)); return (["bang\nbang\nbang", "BANG", "bang", "bang"][n], [18, 38, 24, 12][n])
+            case .clear: return (v == 0 ? "white\n1 s" : at < 1.4 ? "phone ▼\nwhite" : at < 2.1 ? "phone ▲\nwhite" : "phone ▲\nyou see", 20)
+            case .cat: return (v == 0 ? "—" : at < 1.5 ? "fssss" : "▲▲ hit\n▼▼ hit\n▲▼ safe", 20)
             default: return nil
             }
         }
@@ -194,6 +197,9 @@ extension Opt {
         case .revenge: return v == 1 ? "Your first hit back: 50 life." : "Every hit is the same."
         case .steal: return v == 1 ? "You get 10 life for each hit." : "Hits don’t heal you."
         case .sense: return v == 1 ? "You feel it when you’re on them." : "Only the dot shows it."
+        case .loud: return v == 1 ? "Here, next room, far away." : "Every shot sounds the same."
+        case .clear: return v == 1 ? "Hiding your phone doesn’t end it." : "It ends by itself."
+        case .cat: return v == 1 ? "Same as them: hit. The other way: safe." : "Only flashbangs."
         case .finale: return v == 1 ? "One hit knocks out at the end." : "Always the same."
         default: return ""
         }
@@ -231,6 +237,9 @@ extension Game {
         case .voice: if v > 0 { sound.speak(v == 2 ? "You died. Empty." : "You died.") }
         case .heart: if v == 1 { for i in 0..<3 { sing("heart", 1, Double(i) * 0.9); feel(.beat, Double(i) * 0.9) } }
         case .sense: if v == 1 { feel(.tick, 0.3); feel(.tick, 1.3) }
+        case .loud: sing(v == 1 ? "near" : "far", 1, 0.1); sing("far", v == 1 ? 0.55 : 1, 1); sing(v == 1 ? "away" : "far", 1, 1.9)
+        case .clear: sing("flashbang", 0.6, 0.3); sing("ringing", 0.6, 0.42); feel(.bang, 0.3)
+        case .cat: if v == 1 { sound.fizz(1); for i in 0..<7 { feel(.fizz, Double(i) * 0.2) }; sing("flashbang", 0.5, 1.5) }
         default: sound.play("tick", 1); feel(.tick)
         }
     }

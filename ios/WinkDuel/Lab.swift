@@ -3,7 +3,7 @@ import SwiftUI
 /// Everything about the game that can be switched, for trying out different ways of doing it. The first version of each choice is what the game normally does.
 enum Opt: String, CaseIterable, Identifiable {
     // the match: the host decides for everyone
-    case more, fall, last, revenge, steal, sense, finale          // ideas: all off unless you want them. The page "New"
+    case loud, clear, cat, more, fall, last, revenge, steal, sense, finale          // ideas: all off unless you want them. The page "New"
     case end, hits, bullets, reload, rate, size, help, middle, out, up, safe, life, bang, blind, monster, heal, prize, start, secret, arrow, titles, range
     // seeing each other: only this phone
     case proof, early, flash, sun, day, speed, smooth, mirror, eyes, record
@@ -16,7 +16,7 @@ enum Opt: String, CaseIterable, Identifiable {
     var group: Group {
         switch self {
         case .end, .hits, .bullets, .reload, .rate, .size, .help, .middle, .out, .up, .safe, .life, .bang, .blind, .monster, .heal, .prize, .start, .secret, .arrow, .titles, .range: return .match
-        case .more, .fall, .last, .revenge, .steal, .sense, .finale: return .new
+        case .loud, .clear, .cat, .more, .fall, .last, .revenge, .steal, .sense, .finale: return .new
         case .proof, .early, .flash, .sun, .day, .speed, .smooth, .mirror, .eyes, .record: return .seeing
         default: return .feel
         }
@@ -31,6 +31,9 @@ enum Opt: String, CaseIterable, Identifiable {
     var info: Info {
         func box(_ t: String, _ on: Bool, _ note: String = "") -> Info { Info(title: t, names: Opt.offOn, normal: on ? 1 : 0, note: note) }
         switch self {
+        case .loud: return box("Loud means close", false, "When someone fires, you hear how near they are: loud and sharp in your room, softer from the next one, faint and dull from far away. Fun because every shot gives away where you are. The iPhones measure it by radio: 11 or later on both sides, but not SE or 16e. When they can’t, shots sound as always.")
+        case .clear: return box("Flashbang: the white only clears while you hold your phone up", false, "Fun because hiding your light no longer saves you. After 6 seconds it clears in any case. Flashbangs also come after 1 kill or death, not 2.")
+        case .cat: return box("Copycat", false, "A blue circle comes in the first 20 seconds. Shoot it, then press its button whenever you like. Every phone fizzes for 1.5 seconds. Whoever then holds their phone like you is hit: pointed ahead goes white, pointed at the floor loses 50 life, but never the last 25. Fun because you have to guess their arm, and they yours.")
         case .more: return box("One more? Ask everyone once", false, "When someone taps Play again, every other phone ticks once and its key says who wants another round. Fun because the next one starts while everyone is still laughing. Doing nothing means no.")
         case .fall: return box("Last fall", false, "After the deciding knockout: 4 seconds of red for whoever fell, and a clear view of it for everyone else. Then the result. Fun because the end is a moment, not a list. Only when the match ends by kills.")
         case .last: return box("The last bullet counts double", false, "Fun because an almost empty gun becomes a choice: reload now, or risk the big one.")

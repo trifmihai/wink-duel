@@ -36,7 +36,13 @@ final class Distance: NSObject, NISessionDelegate {
     }
     func stop() { for p in pairs.values { p.session.invalidate() }; pairs = [:] }
     /// In metres, the middle of the last three readings. nil: not known right now.
-    func metres(_ s: Int) -> Double? { pairs[s].flatMap { clockMs() - $0.at < 1000 ? $0.last.sorted()[$0.last.count / 2] : nil } }
+    /// age: how old the last reading may be, in ms.
+    func metres(_ s: Int, age: Double = 1000) -> Double? {
+        #if targetEnvironment(simulator)
+        if let m = Rehearsal.metres { return m }
+        #endif
+        return pairs[s].flatMap { clockMs() - $0.at < age && !$0.last.isEmpty ? $0.last.sorted()[$0.last.count / 2] : nil }
+    }
 
     private func who(_ n: NISession) -> Int? { pairs.first { $0.value.session === n }?.key }
     func session(_ session: NISession, didUpdate nearbyObjects: [NINearbyObject]) {

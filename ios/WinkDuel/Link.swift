@@ -13,6 +13,10 @@ struct Player: Codable, Equatable {
     var shot = 0, hit = 0, spare = 0, dry = 0, rel = 0, pick = 0, shake = 0, got = 0, claimN = 0, claimMs = 0.0
     /// How many flashbangs this player set off.
     var bang = 0
+    /// The Lab's idea "Copycat": how many this player used, when the newest one decides, on the host's clock (0: it was put out), and how they held their phone at that moment: 0 not known yet, 1 up, 2 down.
+    var cat = 0, catAt = 0.0, catLow = 0
+    /// How often each player's Copycat found this one holding the phone the same way.
+    var same = [0, 0, 0, 0]
 
     /// Never trust numbers from another phone.
     func clean() -> Player {
@@ -20,7 +24,7 @@ struct Player: Codable, Equatable {
         func n(_ v: Int) -> Int { min(100_000, max(-1, v)) }
         func four(_ a: [Int]) -> [Int] { (0..<4).map { $0 < a.count ? max(0, n(a[$0])) : 0 } }
         p.trouble = min(2, max(0, trouble)); p.name = Player.tidy(name); p.rd = n(rd); p.life = min(100, max(0, life)); p.again = n(again)
-        p.dmg = four(dmg); p.kod = four(kod); p.near = four(near)
+        p.dmg = four(dmg); p.kod = four(kod); p.near = four(near); p.same = four(same); p.cat = max(0, n(cat)); p.catLow = min(2, max(0, catLow)); if !p.catAt.isFinite { p.catAt = 0 }
         p.shot = n(shot); p.hit = n(hit); p.spare = n(spare); p.dry = n(dry); p.rel = n(rel); p.pick = n(pick); p.shake = n(shake); p.got = n(got); p.claimN = n(claimN); p.bang = n(bang)
         return p
     }
@@ -47,7 +51,7 @@ struct Rules: Codable, Equatable {
     var reach: Double { [1, 1.35, 1.8][pick(.help)] }
     var range: Bool { pick(.range) == 1 }
     /// Knockouts, or times knocked out, before you can find flashbangs. nil: never.
-    var bangAfter: Int? { [nil, 2, 0][pick(.bang)] }
+    var bangAfter: Int? { [nil, pick(.clear) == 1 ? 1 : 2, 0][pick(.bang)] }
     var blind: Double { [1000, 2000, 3000][pick(.blind)] }
 }
 /// What the host decides for everyone.
@@ -70,7 +74,7 @@ private struct Message: Codable {
     var player: Player? = nil, table: Table? = nil, changes: [Change]? = nil, delay: [Double]? = nil
     /// Half of the key for measuring the distance to player `to`, see Distance.swift.
     var key: Data? = nil, to: Int? = nil
-    static let version = 7
+    static let version = 8
 }
 private struct Version: Decodable { var v: Int }
 
@@ -293,7 +297,7 @@ final class Link {
     func clearChanges() { queue.async { self.recent = []; self.coming = [] } }
     func tell(_ p: Player) {
         queue.async {
-            let news = p.shot != self.mine.shot || p.dmg != self.mine.dmg || p.dead != self.mine.dead || p.bang != self.mine.bang
+            let news = p.shot != self.mine.shot || p.dmg != self.mine.dmg || p.dead != self.mine.dead || p.bang != self.mine.bang || p.cat != self.mine.cat || p.catAt != self.mine.catAt || p.catLow != self.mine.catLow || p.same != self.mine.same
             self.mine = p; self.sendMine()
             // A lost message would tell someone a quarter of a second late that they were hit.
             if news { for wait in [0.04, 0.1] { self.queue.asyncAfter(deadline: .now() + wait) { if !self.closed { self.sendMine() } } } }

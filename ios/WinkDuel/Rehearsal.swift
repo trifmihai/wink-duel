@@ -12,6 +12,12 @@ enum Rehearsal {
     static var labShown = false
     /// With "-story result" or "-story away" a fixed sequence is played instead of an ordinary match.
     static let story = value("-story"), press = Notification.Name("rehearsal.press")
+    /// How this phone is held, and how far away the others are, as if its sensors said so. nil: like a simulated phone, which has none.
+    static var tilt: Double?, metres: Double?, heard: [Int] = []
+    /// How often the screen turned white. One flashbang may never do it twice.
+    private(set) static var whites = 0
+    private static var dimmed = true
+    static func whiter(_ w: Double) { if w > 0.9, dimmed { dimmed = false; whites += 1 } else if w < 0.8 { dimmed = true } }
     static var held = 0.0, asks = false, calm = false          // held: how long a picture kept the end of "Last fall" waiting. calm: this phone doesn't fire
     static func file(_ who: String) -> String { "\(folder)/flash-\(who)" }
     static func flash(_ on: Bool) { if isOn { changes.append((clockMs(), on)); FileManager.default.createFile(atPath: file(me), contents: Data((on ? "1" : "0").utf8)) } }
@@ -76,7 +82,7 @@ enum Rehearsal {
                 if let d = finder.duels.first { once("in") { note("SHOT join"); note("CHECK found nearby: \(d.name)"); DispatchQueue.main.asyncAfter(deadline: .now() + 2) { g.start(join: d) } } } else if searching > 30 { once("in") { note("NOTE nearby search found nothing here, connecting directly"); g.start(here: true) } }
             }
             guard g.screen == .game else { return }
-            if let s = story { once("story") { Task { @MainActor in if s == "result" { await result(g) } else if me == "a" { await kept(g) } else { await away(g) }; note(failed ? "FAIL see above" : "PASS"); note("DONE") } }; return }
+            if let s = story { once("story") { Task { @MainActor in if s == "result" { await result(g) } else if s == "new" { await moves(g) } else if me == "a" { await kept(g) } else { await away(g) }; note(failed ? "FAIL see above" : "PASS"); note("DONE") } }; return }
             if g.me.dead > 0, g.table.ph == .play { for _ in 0..<2 { g.radar.onShake?() }; if g.shaken >= 0.3 { shoot("revive") } }
             if g.table.ph == .lobby, me == "a" {
                 once("lobby") { note("SHOT lobby"); if hasPartner { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { partner = Partner() } } }
@@ -98,7 +104,11 @@ enum Rehearsal {
                 if value("-hide") != nil { note(saw.count == Game.Fright.allCases.count ? "CHECK all \(saw.count) monsters came, never together with a circle" : "FAIL only these monsters came: \(saw.sorted().joined(separator: ", "))") }
                 note((value("-day") != nil) == g.radar.isDay ? "CHECK \(g.radar.isDay ? "daylight, seen as day" : "no daylight, seen as dark")" : "FAIL day and dark mixed up")
                 if g.births > 60 { note("FAIL the circle was new again and again: \(g.births) times") }
-                let bangs = g.me.bang, taken = g.shots.filter { $0.result == "flashbang" }.count
+                let bangs = g.me.bang + g.me.cat, taken = g.shots.filter { $0.result == "flashbang" || $0.result == "copycat" }.count
+                if g.on(.cat) || g.on(.loud) || g.on(.clear) {
+                    var sorts: [String: Int] = [:]; for u in g.uses { sorts[u.what + (u.by == g.slot ? " by me" : "") + (u.end.isEmpty ? "" : ", " + u.end), default: 0] += 1 }
+                    note((g.on(.cat) && !g.uses.contains { $0.what == "copycat" } ? "FAIL no Copycat: " : "CHECK used: ") + sorts.sorted { $0.key < $1.key }.map { "\($0.value)x \($0.key)" }.joined(separator: "; "))
+                }
                 if bangs > taken { note("FAIL \(bangs) flashbangs set off, only \(taken) taken") }
                 note("CHECK flashbangs: taken \(taken), set off \(bangs), blinded by \(g.blinds.count). reloads \(g.me.rel)")
                 // With the opponent hidden for the monster there is less time to find a flashbang: the other matches check that.
@@ -184,6 +194,59 @@ enum Rehearsal {
         for q in [third, fourth, new] { q.leave() }; await pause(1); g.leave()
         note("FLASH " + pattern)
     }
+    /// The three new moves, one case after the other, each with a known right answer. Two players, and the second one lives in this phone.
+    @MainActor private static func moves(_ g: Game) async {
+        calm = true; tilt = 0; let q = Partner(); partner = q; q.calm = true
+        check(await until(30) { !g.others.isEmpty }, "the guest is in the lobby"); await pause(1); g.begin()
+        check(await until(15) { g.table.ph == .play }, "the match began"); let from = clockMs(), life = { g.me.life }
+        check(!g.armed, "nobody has earned a flashbang yet")
+        check(await until(25) { g.bangSky != nil }, "a circle came"); let late = (clockMs() - from) / 1000
+        check(g.skyCat && late > 9.5 && late < 21.5, String(format: "the first one is a Copycat, after %.1f s", late)); await picture("find-copycat", still: true)
+        if g.bangSky == nil { g.hurry(); _ = await until(3) { g.bangSky != nil } }          // the picture took too long
+        g.tap(radius: 60); check(g.held && g.cat, "it is in the pocket"); await pause(1); check(g.ready, "its button listens"); await picture("have-copycat")
+        g.pretend(false); await picture("fizz-up"); tilt = -1; await pause(0.3); await picture("fizz-down"); g.pretend(nil); tilt = 0
+        // This phone throws. Both up: they are blind. Then the other way round: nothing.
+        q.pose = 1; var had = q.caught; g.useBang(); g.hurry(600); check(!g.held && g.me.cat == 1, "pressed")
+        await pause(1.2); check(q.caught == had && g.sign != nil, "nothing happens while it fizzes")
+        check(await until(2) { q.caught == had + 1 }, "both up: it got them"); check(await until(1) { g.say.contains("blind") }, "and says so: \(g.say)"); check(!g.blind && life() == 100, "never the one who threw it")
+        q.pose = 2; had = q.caught; g.give(true); g.useBang(); g.hurry(600); await pause(1.8); check(await until(1.5) { g.say.contains("other way") }, "up against down: \(g.say)"); check(q.caught == had, "nobody was hit")
+        // The other one throws. Both down: half the life, but never the last 25. Then the bullets.
+        tilt = -1; q.copy(); check(await until(3) { life() == 50 }, "both down: 50 life"); check(!g.blind && g.say == "Same as them.", "and it says why")
+        await pause(0.5); q.copy(); check(await until(3) { life() == 25 }, "again: 25 is left"); await pause(0.5)
+        q.copy(); check(await until(3) { g.ammo == 0 }, "again: the bullets instead"); check(life() == 25 && g.me.dead == 0, "nobody is knocked out by it"); tilt = 0; check(await until(8) { g.ammo == g.full }, "reloaded")
+        tilt = -1; q.pose = 1; q.copy(); await pause(2.4); check(life() == 25 && !g.blind && g.ammo == g.full, "the other way: nothing"); check(g.uses.last { $0.what == "copycat" }?.end == "other way", "and the log says so")
+        // Both up: white. It clears by itself while the phone is up, waits while it is down, and never longer than 6 seconds.
+        tilt = 0; var white = whites
+        for (name, down) in [("the phone stays up", 0.0), ("down for 2 seconds", 2.0), ("down all the time", 20.0)] {
+            q.copy(); check(await until(3) { g.blind }, "both up: white"); let t = clockMs(); if down > 0 { await pause(0.2); tilt = -1 }
+            if down > 5 { shoot("white-down", after: 0.4) }
+            if down > 0, down < 5 { await pause(down); check(g.blind && g.waitsUp, "it waits for the phone"); tilt = 0 }
+            check(await until(8) { !g.blind }, "it cleared"); let long = (clockMs() - t) / 1000
+            check(down == 0 ? long > 0.8 && long < 1.5 : down < 5 ? long > 2.7 && long < 4 : long > 5.5 && long < 6.8, String(format: "%@: white for %.1f s", name, long)); tilt = 0; await pause(1)
+        }
+        check(whites - white == 3, "3 flashbangs, and the screen turned white \(whites - white) times"); white = whites
+        // Who can't be hit.
+        g.me.prot = (g.link?.time ?? 0) + 4000; q.copy(); await pause(2.4); check(!g.blind && whites == white, "safe is safe"); g.me.prot = 0
+        q.copy(400); await pause(1.5); check(!g.blind && g.uses.last?.end == "heard too late", "no hit without a warning")
+        q.copy(); await pause(0.6); q.fall(1500); await pause(2); check(!g.blind && whites == white && g.uses.last { $0.what == "copycat" }?.end == "put out" && g.sign == nil, "they were knocked out first: nothing happens"); await pause(2.5)
+        had = q.caught; g.give(true); g.useBang(); g.hurry(600); await pause(0.5); q.score(); check(await until(2) { g.me.dead > 0 }, "this phone is knocked out while it fizzes"); check(g.me.catAt == 0, "so it is put out")
+        await pause(2); check(q.caught == had, "and hits nobody")
+        check(await until(15) { g.radar.onShake?(); return g.me.dead == 0 }, "up again")
+        // Out once: from now on the two take turns.
+        check(g.armed, "one time out is enough for a flashbang"); await pause(2.5)
+        for want in [false, true] { g.hurry(); check(await until(3) { g.bangSky != nil }, "a circle"); check(g.skyCat == want, want ? "then a Copycat again" : "now a flashbang"); g.tap(radius: 60); await pause(0.9); q.pose = 1; had = q.blinded + q.caught; g.useBang(); check(await until(3) { q.blinded + q.caught == had + 1 }, "used"); await pause(1) }
+        // Loud means close.
+        heard = []; for m in [1.8, 5, 12, nil] as [Double?] { metres = m; q.fire(); await pause(0.6) }
+        check(heard == [1, 2, 3, 0], "shots from 1.8, 5 and 12 metres and one that can't be measured: \(heard)"); metres = nil
+        await pause(10.5)
+        check(g.uses.contains { $0.what == "copycat" && $0.by == 0 && $0.end.isEmpty == false || $0.what == "flashbang" && $0.by == 0 }, "the log has what this phone threw")
+        let done = g.uses.filter { $0.long >= 10000 }; check(!done.isEmpty && done.allSatisfy { $0.tilt.count >= 9 && $0.life.count == 2 }, "\(done.count) of \(g.uses.count) uses were followed for 10 seconds")
+        g.leave(); check(await until(15) { g.saved != nil }, "leaving wrote a log")
+        let log = g.saved.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "", head = log.split(separator: "\n").first.map(String.init) ?? ""
+        try? log.write(toFile: "\(folder)/log-\(me).txt", atomically: true, encoding: .utf8)
+        check(["\"uses\":[{", "copycat", "flashbang", "shot heard", "other way", "bullets", "put out"].allSatisfy { head.contains($0) } && !head.contains("Guest"), "all of it is in the log, and no name")
+        note("FLASH " + pattern); note("NUMBERS none"); note("NUMBERS none"); await pause(1)
+    }
     /// Three players. The host: one of them disappears for 32 seconds, and comes back into the same match.
     @MainActor private static func kept(_ g: Game) async {
         calm = true; partner = Partner()
@@ -211,6 +274,8 @@ enum Rehearsal {
             guard !calm, g.fighting, playFrom > 0, clockMs() > playFrom, clockMs() - lastTap > 900, !g.circles.isEmpty else { return }
             lastTap = clockMs(); return g.tap(radius: g.aimRadius(UIScreen.main.bounds.width, UIScreen.main.bounds.height))
         }
+        if g.on(.cat) || g.on(.clear) { tilt = Int(clockMs() / 2300 + (me == "a" ? 0 : 1)) % 3 == 0 ? -1 : 0 }          // now and then the phone points at the floor
+        if g.on(.loud) { metres = [1.8, 5, 12][Int(clockMs() / 9000) % 3] }
         // One picture of everything that can be found or can happen.
         if let b = g.beast {
             if b.worst { saw.insert("\(b.kind)") }
@@ -220,9 +285,9 @@ enum Rehearsal {
         if g.blind { shoot("flashbang", after: 0.15, still: true) } else if g.reloadSky?.spoken == true { shoot("reload", still: true) } else if g.bangSky != nil { shoot("find-flashbang", still: true) } else if g.lifeSky != nil { shoot("life", still: true) }
         // A flashbang that was taken: nothing may happen by itself. After 3 seconds the button is pressed.
         if g.held {
-            if keptFrom == 0 { keptFrom = clockMs(); bangsBefore = g.me.bang }
-            if g.me.bang != bangsBefore { note("FAIL the flashbang went off by itself") }
-            if g.ready, g.fighting { shoot("have-flashbang", still: true); if !frozen, clockMs() - keptFrom > 3000 { g.useBang(); if !g.held { note("CHECK kept a flashbang \(Int((clockMs() - keptFrom) / 1000)) s, then used it"); keptFrom = 0; if g.me.bang != bangsBefore + 1 { note("FAIL the button didn't set it off") } } } }
+            if keptFrom == 0 { keptFrom = clockMs(); bangsBefore = g.me.bang + g.me.cat }
+            if g.me.bang + g.me.cat != bangsBefore { note("FAIL the flashbang went off by itself") }
+            if g.ready, g.fighting { shoot("have-flashbang", still: true); if !frozen, clockMs() - keptFrom > 3000 { g.useBang(); if !g.held { note("CHECK kept a flashbang \(Int((clockMs() - keptFrom) / 1000)) s, then used it"); keptFrom = 0; if g.me.bang + g.me.cat != bangsBefore + 1 { note("FAIL the button didn't set it off") } } } }
         } else { keptFrom = 0 }
         guard isOn, g.fighting, playFrom > 0, clockMs() > playFrom, clockMs() - lastTap > (me == "a" ? 900 : 700), !frozen, !g.circles.isEmpty else { return }
         lastTap = clockMs(); g.tap(radius: g.aimRadius(UIScreen.main.bounds.width, UIScreen.main.bounds.height))
@@ -241,6 +306,20 @@ final class Partner {
     /// Three hits on the host, and once knocked out by the host.
     func score() { p.dmg[0] += 3; p.kod[0] += 1; link.tell(p) }
     func leave() { timer?.invalidate(); link.close() }
+    // For the new moves: how it holds its phone, how often a Copycat or a flashbang got it, and its own Copycat.
+    var pose = 1
+    private(set) var caught = 0, blinded = 0
+    private var fizzes: (n: Int, at: Double, mine: Int)?, seenCat = 0
+    func copy(_ fuse: Double = Game.fuse) { p.cat += 1; p.catAt = link.time + fuse; p.catLow = 0; link.tell(p) }
+    func fire() { p.shot += 1; link.tell(p) }
+    func fall(_ ms: Double) { p.life = 0; p.dead = link.time + ms; p.catAt = 0; light(false); link.tell(p) }
+    private func answer() {
+        guard var f = fizzes else { return }
+        if host.dead > 0 || host.cat != f.n || host.catAt == 0 { fizzes = nil; return }
+        if f.mine == 0, link.time >= f.at { f.mine = pose; fizzes = f }
+        guard f.mine > 0, host.catLow > 0 else { return }
+        fizzes = nil; if p.dead == 0, link.time > p.prot, f.mine == host.catLow { caught += 1; p.same[0] += 1; if f.mine == 1 { blindTo = link.time + table.rules.blind }; link.tell(p); Rehearsal.note("PARTNER held it the same way") }
+    }
     init(id: Int = 7) {
         ident = id; p.name = "Guest"; p.id = id
         link.onTable = { [weak self] t in self?.on(t) }
@@ -251,7 +330,7 @@ final class Partner {
     }
     private func on(_ t: Table) {
         table = t
-        if t.ph == .count || t.ph == .play, p.rd != t.rd { p = Player(); p.name = "Guest"; p.id = ident; p.rd = t.rd; taken = 0; seenBang = 0; light(true); link.tell(p) }
+        if t.ph == .count || t.ph == .play, p.rd != t.rd { p = Player(); p.name = "Guest"; p.id = ident; p.rd = t.rd; taken = 0; seenBang = 0; seenCat = 0; fizzes = nil; light(true); link.tell(p) }
         if t.ph == .end || t.ph == .lobby, flashing { light(false) }
         if t.ph == .end, !told { told = true; Rehearsal.note("NUMBERS " + t.stats.enumerated().map { "\($0.offset):" + $0.element.map(String.init).joined(separator: "/") }.joined(separator: " ")); Rehearsal.note(t.stats[link.slot] == [t.ko[link.slot], p.hit, p.miss] ? "PARTNER counted the same itself" : "FAIL partner counted \(p.hit) hits and \(p.miss) misses itself") }
     }
@@ -263,7 +342,8 @@ final class Partner {
     private func felt(_ h: Player) {
         host = h
         guard table.ph == .play, h.rd == table.rd else { return }
-        if h.bang > seenBang { seenBang = h.bang; blindTo = link.time + table.rules.blind; Rehearsal.note("PARTNER blinded") }
+        if h.bang > seenBang { seenBang = h.bang; blindTo = link.time + table.rules.blind; blinded += 1; Rehearsal.note("PARTNER blinded") }
+        if h.cat > seenCat { seenCat = h.cat; if h.catAt > 0 { fizzes = (h.cat, h.catAt, 0) } }
         while taken < h.dmg[link.slot] {
             taken += 1
             guard p.dead == 0, link.time > p.prot else { continue }
@@ -277,6 +357,8 @@ final class Partner {
         if flashing, now >= bc_when(Int32(table.place(link.slot)), Int32(table.count4), 0, k) { let on = k % 2 == 1; Rehearsal.partnerLit = on; link.changed(k, clockMs(), on, nil); k += 1 }
         guard table.ph == .play else { return }
         if p.dead > 0, now > p.dead { p.dead = 0; p.life = 100; p.prot = now + table.rules.safe; light(true); link.tell(p) }
+        answer()
+        if p.catAt > 0, p.catLow == 0, now >= p.catAt { p.catLow = pose; link.tell(p) }
         // A minute in, the connection breaks for 9 seconds. The match has to go on afterwards.
         if Rehearsal.story == nil, table.rules.minutes > 1, Rehearsal.playFrom > 0 {
             if deafAt == 0, clockMs() > Rehearsal.playFrom + 60000 { deafAt = clockMs(); link.deaf = true; Rehearsal.note("PARTNER connection broken") }
@@ -284,7 +366,7 @@ final class Partner {
         }
         guard !calm else { return }
         if Rehearsal.story == nil, bangAt == 0, Rehearsal.playFrom > 0 { bangAt = clockMs() + 25000 }
-        if bangAt > 0, clockMs() > bangAt, !link.deaf, p.dead == 0, host.dead == 0, now > host.prot, table.stop == 0 || now < table.stop { bangAt = clockMs() + 40000; p.bang += 1; link.tell(p) }
+        if bangAt > 0, clockMs() > bangAt, !link.deaf, p.dead == 0, host.dead == 0, now > host.prot, table.stop == 0 || now < table.stop { bangAt = clockMs() + 40000; if table.rules.pick(.cat) == 1, p.cat <= p.bang { pose = 3 - pose; copy() } else { p.bang += 1; link.tell(p) } }
         if now > blindTo, !Rehearsal.hidden, Rehearsal.playFrom > 0, clockMs() > Rehearsal.playFrom, p.dead == 0, host.dead == 0, now > host.prot, now - firedAt > 1600, table.stop == 0 || now < table.stop { firedAt = now; p.shot += 1; if p.shot % 4 != 0 { p.hit += 1; p.dmg[0] += 1 } else { p.near[0] += 1 }; link.tell(p) }
     }
 }

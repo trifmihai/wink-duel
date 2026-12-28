@@ -153,6 +153,9 @@ final class Field: UIView {
         if holding > 0, g.on(.hold), g.fighting, g.ammo > 0, now - tappedAt > max(0.16, g.law.gap / 1000) { fire() }
 
         CATransaction.begin(); CATransaction.setDisableActions(true); defer { CATransaction.commit() }
+        #if targetEnvironment(simulator)
+        Rehearsal.whiter(whiteness)
+        #endif
         let cover = g.pick(.dead) == 0 ? 1.0 : 0.55
         let turn = g.radar.turning, size = 1 + (calm ? 0 : min(0.06, hypot(x, y) / 260 + abs(a) / 50) + max(0, z)), tilt = calm ? 0 : a * .pi / 180
         func f(_ v: Double) -> Float { Float(v) }
@@ -214,11 +217,11 @@ final class Field: UIView {
                 ring("p\(who)", .player).set(c.at, c.r, on: c.d < c.r * g.law.reach, sure: c.light.state == 2 || g.pick(.early) == 1, shield: (o?.prot ?? 0) > (g.link?.time ?? 0), life: g.law.range || g.on(.secret) ? nil : Double(o?.life ?? 100) / 100, label: !g.practice && many ? g.nameOf(who) : "", style: g.pick(.ring), glide: g.pick(.smooth), now: now, calm: calm)
             }
             if let p = g.target, p.at == nil || abs(p.at!.x) > w / 2 - 20 || abs(p.at!.y) > h / 2 - 20 { pointer = p.at ?? p.side }
-            let marks: [(String, Ring.Kind, Game.Sky?, Double, String)] = [("life", .life, g.lifeSky, Game.lifeStays, "+25 life"), ("bang", .bang, g.bangSky, Game.bangStays, "Flashbang"), ("reload", .reload, g.reloadSky, 0, "Reload")]
+            let marks: [(String, Ring.Kind, Game.Sky?, Double, String)] = [("life", .life, g.lifeSky, Game.lifeStays, "+25 life"), (g.skyCat ? "cat" : "bang", g.skyCat ? .cat : .bang, g.bangSky, Game.bangStays, g.skyCat ? "Copycat" : "Flashbang"), ("reload", .reload, g.reloadSky, 0, "Reload")]
             for (key, kind, s, stays, name) in marks {
                 guard let s else { continue }
                 if let p = s.at { let size = r * Game.sky * (kind == .reload ? 1.25 : 1); ring(key, kind).set(p, size, on: hypot(p.x, p.y) < size, life: stays > 0 ? max(0, 1 - (clockMs() - s.born) / stays) : nil, label: name, now: now, calm: calm) }
-                if s.at == nil || abs(s.at!.x) > w / 2 - 20 || abs(s.at!.y) > h / 2 - 20 { if !s.spoken { continue }; pointer = s.at ?? s.side; tint = kind == .life ? Ring.green : kind == .bang ? Ring.amber : UIColor.white.cgColor }
+                if s.at == nil || abs(s.at!.x) > w / 2 - 20 || abs(s.at!.y) > h / 2 - 20 { if !s.spoken { continue }; pointer = s.at ?? s.side; tint = kind == .life ? Ring.green : kind == .bang ? Ring.amber : kind == .cat ? Ring.blue : UIColor.white.cgColor }
             }
         }
         if let p = g.target?.at, g.fighting { bulb.isHidden = g.target?.lit != true; bulb.position = p } else { bulb.isHidden = true }
@@ -230,7 +233,7 @@ final class Field: UIView {
 
     /// One circle. Opponents get a glowing ring, reload and life a dark scope to look through. Nothing else gets one.
     final class Ring {
-        enum Kind { case player, reload, life, bang }
+        enum Kind { case player, reload, life, bang, cat }
         let root = CALayer()
         var missed = 0.0
         private var struck = 0.0, first = 0.0, taken = 0
@@ -240,7 +243,7 @@ final class Field: UIView {
         static func write(_ t: CATextLayer, _ size: CGFloat) { t.font = UIFont(name: "WinkMono-Bold", size: size) ?? UIFont.monospacedSystemFont(ofSize: size, weight: .bold); t.fontSize = size; t.alignmentMode = .center; t.contentsScale = 3; t.foregroundColor = UIColor(white: 0.95, alpha: 1).cgColor; t.shadowOpacity = 1; t.shadowRadius = 2; t.shadowOffset = .zero }
         private let kind: Kind, dark = CAShapeLayer(), main = CAShapeLayer(), back = CAShapeLayer(), left = CAShapeLayer(), icon = CAShapeLayer(), text = CATextLayer(), box = CALayer()
         private var at = CGPoint.zero, r = 0.0, fresh = true, shown = ""
-        static let hot = UIColor(red: 1, green: 0.18, blue: 0.2, alpha: 1).cgColor, ink = UIColor(white: 0.95, alpha: 1).cgColor, green = UIColor(red: 0.33, green: 0.88, blue: 0.5, alpha: 1).cgColor, amber = UIColor(red: 1, green: 0.8, blue: 0.25, alpha: 1).cgColor
+        static let hot = UIColor(red: 1, green: 0.18, blue: 0.2, alpha: 1).cgColor, ink = UIColor(white: 0.95, alpha: 1).cgColor, green = UIColor(red: 0.33, green: 0.88, blue: 0.5, alpha: 1).cgColor, amber = UIColor(red: 1, green: 0.8, blue: 0.25, alpha: 1).cgColor, blue = UIColor(red: 0.42, green: 0.78, blue: 1, alpha: 1).cgColor
         init(_ kind: Kind) {
             self.kind = kind
             for l in [dark, main, back, left, icon] { l.fillColor = nil; root.addSublayer(l) }
@@ -249,7 +252,7 @@ final class Field: UIView {
             if scope { dark.fillColor = UIColor(white: 0, alpha: 0.18).cgColor }
             main.strokeColor = kind == .player ? Self.hot : Self.ink; main.lineWidth = kind == .player ? 4.5 : 1.3
             if kind == .player { main.shadowColor = Self.hot; main.shadowRadius = 7; main.shadowOpacity = 0.9; main.shadowOffset = .zero }
-            back.strokeColor = UIColor(white: 1, alpha: 0.33).cgColor; back.lineWidth = 4; left.strokeColor = kind == .life ? Self.green : kind == .bang ? Self.amber : Self.ink; left.lineWidth = 4
+            back.strokeColor = UIColor(white: 1, alpha: 0.33).cgColor; back.lineWidth = 4; left.strokeColor = kind == .life ? Self.green : kind == .bang ? Self.amber : kind == .cat ? Self.blue : Self.ink; left.lineWidth = 4
             icon.lineWidth = 2; icon.lineJoin = .round; icon.strokeColor = Self.ink
             box.backgroundColor = UIColor(red: 0.04, green: 0.04, blue: 0.05, alpha: 0.8).cgColor; box.borderColor = UIColor(white: 1, alpha: 0.35).cgColor; box.borderWidth = 1; box.cornerRadius = 3; box.isHidden = true
             text.font = UIFont(name: "WinkMono-SemiBold", size: 13) ?? UIFont.monospacedSystemFont(ofSize: 13, weight: .semibold); text.fontSize = 13; text.alignmentMode = .center; text.contentsScale = 3; text.foregroundColor = Self.ink; text.isHidden = true
@@ -296,9 +299,9 @@ final class Field: UIView {
                 back.path = arcs(1); left.path = arcs(life)
             }
             if scope {
-                let k = r / 46, p = UIBezierPath(), tint = kind == .life ? Self.green : kind == .bang ? Self.amber : on ? Self.hot : Self.ink
+                let k = r / 46, p = UIBezierPath(), tint = kind == .life ? Self.green : kind == .bang ? Self.amber : kind == .cat ? Self.blue : on ? Self.hot : Self.ink
                 func go(_ pts: [(Double, Double)], _ close: Bool) { for (i, q) in pts.enumerated() { let c = CGPoint(x: q.0 * k, y: q.1 * k); i == 0 ? p.move(to: c) : p.addLine(to: c) }; if close { p.close() } }
-                if kind == .life { go([(-5, -16), (5, -16), (5, -5), (16, -5), (16, 5), (5, 5), (5, 16), (-5, 16), (-5, 5), (-16, 5), (-16, -5), (-5, -5)], true) } else if kind == .bang { go([(4, -20), (-11, 3), (-2, 3), (-4, 20), (11, -3), (2, -3)], true) } else { go([(-9, 15), (-9, -5), (-8, -13), (-5, -19), (5, -19), (8, -13), (9, -5), (9, 15)], true); for y in [8.0, 1, -6] { go([(-9, y), (9, y)], false) } }
+                if kind == .life { go([(-5, -16), (5, -16), (5, -5), (16, -5), (16, 5), (5, 5), (5, 16), (-5, 16), (-5, 5), (-16, 5), (-16, -5), (-5, -5)], true) } else if kind == .bang { go([(4, -20), (-11, 3), (-2, 3), (-4, 20), (11, -3), (2, -3)], true) } else if kind == .cat { go([(-17, -14), (-3, -14), (-3, 14), (-17, 14)], true); go([(3, -14), (17, -14), (17, 14), (3, 14)], true); go([(-12, 9), (-8, 9)], false); go([(8, 9), (12, 9)], false) } else { go([(-9, 15), (-9, -5), (-8, -13), (-5, -19), (5, -19), (8, -13), (9, -5), (9, 15)], true); for y in [8.0, 1, -6] { go([(-9, y), (9, y)], false) } }
                 icon.path = p.cgPath; icon.strokeColor = tint; main.strokeColor = tint
             }
             box.isHidden = label.isEmpty; text.isHidden = label.isEmpty

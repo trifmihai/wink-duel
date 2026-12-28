@@ -40,8 +40,10 @@ if [ "$3" = one ]; then
   play lab 300 0 "Look and feel" end=3,hits=1,bullets=1,reload=2,middle=1,help=1,life=2,heal=1,prize=2,proof=2,early=1,sun=2,speed=2,smooth=2,eyes=1,hold=1,ring=2,dot=2,view=2,dead=1,text=1,voice=2 "$A:a"; Q=$?; say "one phone with many choices changed: $([ $Q = 0 ] && echo PASSED || echo FAILED)"
   # "One more?", "Last fall", phones that go silent, the X on the result, and a log without a shot.
   MORE="-story result"; play story 480 0 New end=0,more=1,fall=1 "$A:a"; W=$?; say "one phone, the ends of two matches: $([ $W = 0 ] && echo PASSED || echo FAILED)"
+  # The three new moves of the Lab, each case with a known right answer.
+  MORE="-story new"; play new 330 0 New end=6,life=0,loud=1,clear=1,cat=1 "$A:a"; N=$?; say "one phone, the new moves: $([ $N = 0 ] && echo PASSED || echo FAILED)"
   MORE=""
-  exit $(( R + Q + W ))
+  exit $(( R + Q + W + N ))
 elif [ "$3" = monsters ]; then      # the small phone alone on its own Mac, so that the five monsters get a fair match
   ready "$B" a || exit 1; sim 240 launch "$B" $ID >/dev/null 2>&1; sleep 8; sim 60 terminate "$B" $ID >/dev/null 2>&1
   MORE="-dark 1 -hide 1"      # as dark as a home in the evening, and nobody in sight for a while
@@ -60,5 +62,9 @@ else
   keep(){ [ -z "$KEEP" ] || "$HERE/keep.sh" "$KEEP" shots="$OUT" >/dev/null 2>&1 || echo "results not kept"; }
   MORE="-day 1"; play two 330 2 Match "" "$A:a" "$B:b"; Q=$?; say "two phones: $([ $Q = 0 ] && echo PASSED || echo FAILED)"; keep
   calm 300; MORE="-partner 1 -story away"; play away 260 0 New end=6 "$A:a" "$B:b"; W=$?; say "three players, one loses the host and comes back: $([ $W = 0 ] && echo PASSED || echo FAILED)"; keep
-  exit $(( Q + W ))
+  calm 300; MORE="-try cat=1"; play moves 330 2 New loud=1,clear=1,cat=1 "$A:a" "$B:b"; N=$?
+  # Both logs tell of the same uses, seen from both sides, and every hit has to follow from the rules.
+  python3 "$HERE/tests/uses.py" "$OUT/moves/log-a.txt" "$OUT/moves/log-b.txt" > "$OUT/moves/uses.txt" 2>&1 || N=1; while read -r line; do say "$line"; done < "$OUT/moves/uses.txt"
+  say "two phones, the new moves on: $([ $N = 0 ] && echo PASSED || echo FAILED)"; keep
+  exit $(( Q + W + N ))
 fi

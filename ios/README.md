@@ -46,6 +46,16 @@ Do this in a lit room first. Stand 3 metres apart.
 
 Then play again at 1 metre, at 8 metres, in the dark, and outside. For sunlight, choose a brighter flash in the **Lab**, page Seeing.
 
+## Three new things to try
+
+They are in the **Lab**, page **New**, and all off at first. The phone that starts the duel switches them on for everyone. Nobody knows yet whether they make the game better: try one at a time.
+
+- **Loud means close.** When someone fires, you hear how near they are: loud and sharp in your room, softer from the next one, faint and dull from far away. Both iPhones have to be able to measure the distance by radio: 11 or later, but not SE or 16e.
+- **Flashbang: the white only clears while you hold your phone up.** Pointed at the floor, the white stays, for 6 seconds at most. Flashbangs also come after 1 kill or death instead of 2.
+- **Copycat.** A blue circle comes in the first 20 seconds. Shoot it, then press its button whenever you like. Every phone fizzes for 1.5 seconds. Whoever then holds their phone like you is hit: pointed ahead goes white, pointed at the floor loses 50 life, but never the last 25. The other way is safe.
+
+The match log notes each use, and what this phone's player did in the 10 seconds after it. Two logs of the same match show both sides: `python3 tests/uses.py log-a.txt log-b.txt` compares them.
+
 ## Choose the sounds
 
 Tap **Sounds** on the first screen, or the loudspeaker in the lobby. Tap a sound to hear it and pick it. The buttons at the bottom play your picks together, as in a match. Picks count at once, on that phone only. **Send my picks** shares the list.

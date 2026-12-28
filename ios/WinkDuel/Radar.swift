@@ -130,7 +130,12 @@ final class Radar {
     var spots: [(x: Double, y: Double, r: Double)] { locked { newestLights } }
     var careful: Double { locked { bc_careful(b, newest) / 1000 } }
     /// Up (1), level (0) or down (-1). nil: no motion sensors.
-    var tilt: Double? { locked { axes?.forward[2] } }
+    var tilt: Double? {
+        #if targetEnvironment(simulator)
+        if Rehearsal.isOn { return Rehearsal.tilt }
+        #endif
+        return locked { axes?.forward[2] }
+    }
     /// How bright the room is on average, 0 to 255, over the last seconds.
     var daylight: Double { locked { byDay ? max(gloom, 110) : gloom } }          // by day the camera may be darkened, and it is still day
     /// 1 normal, less while the camera is darkened because of bright windows.
