@@ -1,0 +1,1 @@
+com.apple.CoreSimulator.SimRuntime.iOS-26-5     booth (F68EF263-7D84-4180-8187-F8F5E3C9A087) (Booted) 
