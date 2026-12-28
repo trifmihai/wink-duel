@@ -12,29 +12,38 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        phone: [pro]
-        part: [game]
+        list: [pro-first, pro-game1, pro-game2, pro-game3, pro-lab1, pro-lab2, pro-lab3, se-lab1, se-lab2]
     runs-on: macos-26-intel
-    timeout-minutes: 75
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - run: mkdir -p out; ios/measure/measure.sh boot out ${{ matrix.phone }}
+      - run: mkdir -p out; L=${{ matrix.list }}; ios/measure/measure.sh boot out ${L%%-*}
+      - uses: actions/cache/restore@v4
+        id: app
+        with:
+          path: booth.zip
+          key: booth-${{ hashFiles('ios/WinkDuel/**', 'ios/measure/*.swift', 'ios/measure/patch.py', 'ios/project.yml') }}
       - name: Build the measuring copy
+        if: steps.app.outputs.cache-hit != 'true'
         run: |
           set -o pipefail; python3 ios/measure/patch.py ios
           curl -sSfL --retry 6 --retry-all-errors --retry-delay 5 -o $RUNNER_TEMP/x.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip && unzip -qo $RUNNER_TEMP/x.zip -d $RUNNER_TEMP
           cd ios && node sounds.js build/sounds && $RUNNER_TEMP/xcodegen/bin/xcodegen
           xcodebuild -project WinkDuel.xcodeproj -scheme WinkDuel -configuration Release -sdk iphonesimulator -derivedDataPath build/dd ARCHS=$(uname -m) CURRENT_PROJECT_VERSION=$(cat version.txt) CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD" | tee ../out/build.txt
+          grep -q SUCCEEDED ../out/build.txt && cd build/dd/Build/Products/Release-iphonesimulator && zip -qry $GITHUB_WORKSPACE/booth.zip WinkDuel.app
+      - uses: actions/cache/save@v4
+        if: steps.app.outputs.cache-hit != 'true'
+        continue-on-error: true
+        with:
+          path: booth.zip
+          key: ${{ steps.app.outputs.cache-primary-key }}
       - name: Measure
-        if: always()
-        env:
-          ONLY: ${{ matrix.part == 'game' && 'home,seek,lobby,count,match,practice' || 'result,lab,sounds' }}
-        run: grep -q SUCCEEDED out/build.txt && ios/measure/measure.sh ios/build/dd/Build/Products/Release-iphonesimulator/WinkDuel.app out ${{ matrix.phone }} 2>&1 | tee out/log.txt
+        run: L=${{ matrix.list }}; mkdir -p app && unzip -qo booth.zip -d app && ONLY=$(cat ios/measure/lists/$L.txt) ios/measure/measure.sh app/WinkDuel.app out ${L%%-*} 2>&1 | tee out/log.txt
       - name: Keep
         if: always() && !cancelled()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ios/measure/keep.sh measured-${{ matrix.phone }}-${{ matrix.part }} out
+        run: ios/measure/keep.sh measured-${{ matrix.list }} out
   sound:
     if: contains(github.event.head_commit.message, '[sound]')
     runs-on: macos-26-intel

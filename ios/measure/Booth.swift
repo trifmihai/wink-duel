@@ -67,7 +67,7 @@ final class Booth: ObservableObject {
     @MainActor static func rest(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
     @MainActor static func picture(_ name: String) async {
         try? name.write(toFile: "\(folder)/ask", atomically: true, encoding: .utf8)
-        let end = clockMs() + 30000
+        let end = clockMs() + 300000
         while clockMs() < end, (try? String(contentsOfFile: "\(folder)/got", encoding: .utf8)) != name { await rest(0.03) }
         if clockMs() >= end { say("FAIL no picture of \(name)") }
     }
@@ -77,7 +77,7 @@ final class Booth: ObservableObject {
         UIView.setAnimationsEnabled(false)
         let cam = PretendCamera { p, _ in g.lens.show(p, 1000, 100) }; cam.start(); await rest(1); cam.stop(); await rest(0.2)
         var done = 0
-        for s in g.stages where only == nil || only!.split(separator: ",").contains(where: { s.name.hasPrefix($0) }) {
+        for s in g.stages where only == nil || only!.split(separator: ",").contains(where: { $0.hasSuffix(".") ? s.name == String($0.dropLast()) : s.name.hasPrefix($0) }) {
             reset(g); s.set(); let covers = s.name.hasPrefix("lab") || s.name.hasPrefix("sounds")
             if model.cover != covers { model.cover = covers; await rest(1) }
             model.n += 1; await rest(s.wait)

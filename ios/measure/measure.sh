@@ -9,7 +9,7 @@ xcrun simctl install "$P" "$APP" || { sleep 20; xcrun simctl install "$P" "$APP"
 echo "$RT $(xcrun simctl list devices | grep "$P")" | tee "$OUT/phone.txt"
 pass(){ T=$(mktemp -d /tmp/booth.XXXX); chmod 777 "$T"; xcrun simctl terminate "$P" $ID 2>/dev/null; xcrun simctl launch "$P" $ID -stage 1 -folder "$T" -probe $1 ${ONLY:+-only $ONLY}; END=$(( $(date +%s) + $2 )); last=""
   while [ $(date +%s) -lt $END ] && ! grep -q "^DONE" "$T/notes" 2>/dev/null; do
-    n=$(cat "$T/ask" 2>/dev/null); if [ -n "$n" ] && [ "$n" != "$last" ]; then xcrun simctl io "$P" screenshot --type=png --mask=ignored "$OUT/pictures/$n.png" >/dev/null 2>&1; last=$n; printf %s "$n" > "$T/got"; else sleep 0.05; fi; done
+    n=$(cat "$T/ask" 2>/dev/null); if [ -n "$n" ] && [ "$n" != "$last" ]; then xcrun simctl io "$P" screenshot --type=png --mask=ignored "$OUT/pictures/$n.png" >/dev/null 2>&1; last=$n; [ "$(cat "$T/ask")" = "$n" ] || { rm -f "$OUT/pictures/$n.png"; echo "FAIL late picture of $n" | tee -a "$OUT/notes.txt"; }; echo "$(date +%T) $n"; printf %s "$n" > "$T/got"; else sleep 0.05; fi; done
   cat "$T/notes" 2>/dev/null | tee -a "$OUT/notes.txt"; grep -q "^DONE" "$T/notes" 2>/dev/null || { echo "never finished, last: $last"; xcrun simctl spawn "$P" log show --last 2m --predicate 'process == "WinkDuel"' 2>/dev/null | tail -40; ls ~/Library/Logs/DiagnosticReports 2>/dev/null | tail -3; for f in $(ls -t ~/Library/Logs/DiagnosticReports/WinkDuel* 2>/dev/null | head -1); do head -c 6000 "$f"; done; }
   [ $1 = 1 ] && { mkdir -p "$OUT/where"; cp "$T"/*.json "$OUT/where/" 2>/dev/null; ls "$OUT/where" | wc -l; }; }
-mkdir -p "$OUT/pictures"; pass 1 900; pass 0 1500; ls "$OUT/pictures" | wc -l; du -sh "$OUT"
+mkdir -p "$OUT/pictures"; pass 1 900; pass 0 4200; ls "$OUT/pictures" | wc -l; du -sh "$OUT"
