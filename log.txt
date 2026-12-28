@@ -1,0 +1,47 @@
+ios/measure/measure.sh: line 7:  1956 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' 20 xcrun simctl bootstatus "$P" > /dev/null 2>&1
+ios/measure/measure.sh: line 7:  2489 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' 20 xcrun simctl bootstatus "$P" > /dev/null 2>&1
+ios/measure/measure.sh: line 7:  2919 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' 20 xcrun simctl bootstatus "$P" > /dev/null 2>&1
+ios/measure/measure.sh: line 7:  3216 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' 20 xcrun simctl bootstatus "$P" > /dev/null 2>&1
+ios/measure/measure.sh: line 7:  3605 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' 20 xcrun simctl bootstatus "$P" > /dev/null 2>&1
+com.apple.CoreSimulator.SimRuntime.iOS-26-5     booth (F9CF285B-80BA-48ED-B3E0-6B57DD7B1E0B) (Booted) 
+com.trifmihai.winkduel: 5254
+DONE 34
+      34
+com.trifmihai.winkduel: 6292
+16:11:36 lobby-two
+16:12:26 lobby-four
+16:13:26 lobby-unheard-wifi
+16:14:06 lobby-pressed
+16:14:47 count-3
+16:15:21 match-miss
+16:15:58 match-time
+16:16:35 match-time-up
+16:17:12 match-tag-good
+16:17:53 match-half-empty
+16:18:23 match-empty
+16:18:49 match-reload-self
+16:19:23 match-life-arrow
+16:20:06 match-flashbang-arrow
+16:20:38 match-flashbang-used
+16:20:52 match-white
+16:21:40 match-copycat-arrow
+16:22:21 match-copycat-held-up
+16:22:56 match-copycat-fizz-down
+16:23:06 match-out
+16:23:30 match-out-fastest
+16:23:33 match-out-time
+16:24:04 match-reconnecting
+16:24:14 match-host-away
+16:24:19 match-player-no-flash
+16:24:26 match-large-text
+16:24:32 match-look-secret
+16:24:38 match-look-large
+16:24:42 match-look-view-clear
+16:24:48 match-look-corners-unproven
+16:24:52 match-monster-face
+16:24:58 match-monster-still
+16:25:03 match-leave
+16:25:09 practice
+DONE 34
+      34
+102M	out
