@@ -1,0 +1,5 @@
+DONE 135
+FAIL no picture of lab-try-prize-2
+FAIL no picture of lab-try-start-1
+FAIL no picture of lab-try-start-2
+FAIL no picture of lab-try-secret-1

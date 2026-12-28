@@ -1,0 +1,55 @@
+com.apple.CoreSimulator.SimRuntime.iOS-26-5     booth (0D3BAE30-1FD1-405D-AF5D-5784C918F33E) (Booted) 
+com.trifmihai.winkduel: 22278
+DONE 135
+     184
+com.trifmihai.winkduel: 31845
+FAIL no picture of lab-try-prize-2
+FAIL no picture of lab-try-start-1
+FAIL no picture of lab-try-start-2
+FAIL no picture of lab-try-secret-1
+never finished, last: lab-try-proof-0
+2026-12-28 13:38:33.101786+0000 0x23ff4    Default     0x0                  31845  0    WinkDuel: (AudioToolbox) [com.apple.coreaudio:aurios]        RemoteIOServer.cpp:1888  rio@0x10b845618 spatialization disabled.  layout = tag=0x650002, format =  2 ch,  44100 Hz, Float32, deinterleaved
+2026-12-28 13:38:33.101849+0000 0x23ff4    Default     0x0                  31845  0    WinkDuel: (AudioToolbox) [com.apple.coreaudio:aqme]          RemoteIOServer.h:101   rio@0x10b845400 Got output layout from io node or spatialized client: tag=0x0, 2 channel descriptions [L, R]
+2026-12-28 13:38:33.101993+0000 0x23ff4    Default     0x0                  31845  0    WinkDuel: (AudioToolbox) [com.apple.coreaudio:aurios]        RemoteIOServer.cpp:1597  SetLoudnessFromLM(): ->
+2026-12-28 13:38:33.102045+0000 0x23ff4    Default     0x0                  31845  0    WinkDuel: (AudioToolbox) [com.apple.coreaudio:aurios]        RemoteIOServer.cpp:1636  SetLoudnessFromLM(): is CoreAudioServices/LoudnessManager enabled? yes
+2026-12-28 13:38:33.102075+0000 0x23ff4    Default     0x0                  31845  0    WinkDuel: (AudioToolbox) [com.apple.coreaudio:aurios]        RemoteIOServer.cpp:1639  SetLoudnessFromLM(): is CoreAudioServices/LoudnessManagerV2 enabled? yes
+2026-12-28 13:38:33.102106+0000 0x23ff4    Default     0x0                  31845  0    WinkDuel: (AudioToolbox) [com.apple.coreaudio:aurios]        RemoteIOServer.cpp:1642  SetLoudnessFromLM(): is CoreAudioServices/lm-disable-hardware-check on? no
+2026-12-28 13:38:33.102137+0000 0x23ff4    Default     0x0                  31845  0    WinkDuel: (AudioToolbox) [com.apple.coreaudio:aurios]        RemoteIOServer.cpp:1645  SetLoudnessFromLM(): is hardware supported? no
+2026-12-28 13:38:33.102160+0000 0x158c2    Default     0x0                  31845  0    WinkDuel: (FrontBoardServices) [com.apple.FrontBoard:SceneClient] [(FBSceneManager):sceneID:com.trifmihai.winkduel-default] Sending action(s): BLSInvalidateFrameSpecifiersAction
+2026-12-28 13:38:33.102167+0000 0x23ff4    Default     0x0                  31845  0    WinkDuel: (AudioToolbox) [com.apple.coreaudio:aurios]        RemoteIOServer.cpp:1657  SetLoudnessFromLM(): hardware not supported, Loudness Manager disabled
+2026-12-28 13:38:33.102643+0000 0x254b0    Default     0x0                  31845  0    WinkDuel: (libEmbeddedSystemAUs.dylib) [com.apple.coreaudio:aurioc]            AURemoteIO.cpp:1741  Stopping AURemoteIO(0x10b844e40)
+2026-12-28 13:38:33.103381+0000 0x254b0    Default     0x0                  31845  0    WinkDuel: (libEmbeddedSystemAUs.dylib) [com.apple.coreaudio:aurioc]            AURemoteIO.cpp:1130  AURemoteIO@0x10b844e40: set kAudioOutputUnitProperty_OutputChannelLayout.  Layout = tag=0x650002, err = 0
+2026-12-28 13:38:33.103734+0000 0x23ff4    Default     0x0                  31845  0    WinkDuel: (AudioToolbox) [com.apple.coreaudio:aqme]              AQIONode.cpp:744   client <RemoteIOClient@0x10b845400(@0x10b845618); output; [31845]> is NOT Now Playing eligible
+2026-12-28 13:38:33.103789+0000 0x23ff4    Default     0x0                  31845  0    WinkDuel: (AudioToolbox) [com.apple.coreaudio:aurios]        RemoteIOServer.cpp:1888  rio@0x10b845618 spatialization disabled.  layout = tag=0x650002, format =  2 ch,  44100 Hz, Float32, deinterleaved
+2026-12-28 13:38:33.103847+0000 0x23ff4    Default     0x0                  31845  0    WinkDuel: (AudioToolbox) [com.apple.coreaudio:aqme]          RemoteIOServer.h:101   rio@0x10b845400 Got output layout from io node or spatialized client: tag=0x0, 2 channel descriptions [L, R]
+2026-12-28 13:38:33.103978+0000 0x23ff4    Default     0x0                  31845  0    WinkDuel: (AudioToolbox) [com.apple.coreaudio:aurios]        RemoteIOServer.cpp:1597  SetLoudnessFromLM(): ->
+2026-12-28 13:38:33.104030+0000 0x23ff4    Default     0x0                  31845  0    WinkDuel: (AudioToolbox) [com.apple.coreaudio:aurios]        RemoteIOServer.cpp:1636  SetLoudnessFromLM(): is CoreAudioServices/LoudnessManager enabled? yes
+2026-12-28 13:38:33.104061+0000 0x23ff4    Default     0x0                  31845  0    WinkDuel: (AudioToolbox) [com.apple.coreaudio:aurios]        RemoteIOServer.cpp:1639  SetLoudnessFromLM(): is CoreAudioServices/LoudnessManagerV2 enabled? yes
+2026-12-28 13:38:33.104096+0000 0x23ff4    Default     0x0                  31845  0    WinkDuel: (AudioToolbox) [com.apple.coreaudio:aurios]        RemoteIOServer.cpp:1642  SetLoudnessFromLM(): is CoreAudioServices/lm-disable-hardware-check on? no
+2026-12-28 13:38:33.104394+0000 0x23ff4    Default     0x0                  31845  0    WinkDuel: (AudioToolbox) [com.apple.coreaudio:aurios]        RemoteIOServer.cpp:1645  SetLoudnessFromLM(): is hardware supported? no
+2026-12-28 13:38:33.104734+0000 0x23ff4    Default     0x0                  31845  0    WinkDuel: (AudioToolbox) [com.apple.coreaudio:aurios]        RemoteIOServer.cpp:1657  SetLoudnessFromLM(): hardware not supported, Loudness Manager disabled
+2026-12-28 13:38:33.109141+0000 0x254b0    Default     0x0                  31845  0    WinkDuel: (AVFAudio) [com.apple.avfaudio:avae]          AVAudioEngine.mm:1182  Engine@0x600000010940: start, was running 0
+2026-12-28 13:38:33.109362+0000 0x254b0    Default     0x0                  31845  0    WinkDuel: (libEmbeddedSystemAUs.dylib) [com.apple.coreaudio:aurioc]            AURemoteIO.cpp:1666  Starting AURemoteIO(0x10b844e40)
+output client:  2 ch,  44100 Hz, Float32, deinterleaved, output HW:  2 ch,  44100 Hz, Float32, deinterleaved
+input client:   2 ch,      0 Hz, Int16, interleaved, input HW:   2 ch,      0 Hz, Int16, interleaved
+2026-12-28 13:38:33.109690+0000 0x23ff4    Default     0x0                  31845  0    WinkDuel: (AudioToolboxCore) [com.apple.coreaudio:auext]        AUOOPWorkgroups.mm:30    AUOOPWorkgroupManager: AddRemoteIOWorkgroup called with token 130437223.
+2026-12-28 13:38:33.109812+0000 0x23ff4    Default     0x0                  31845  0    WinkDuel: (AudioToolboxCore) [com.apple.coreaudio:auext]        AUOOPWorkgroups.mm:66    AUOOPWorkgroupManager: mutating workgroups.
+2026-12-28 13:38:33.110024+0000 0x254b0    Default     0x0                  31845  0    WinkDuel: (libEmbeddedSystemAUs.dylib) [com.apple.coreaudio:aurioc]            AURemoteIO.cpp:1727  workgroup port 0xd603
+2026-12-28 13:38:33.110359+0000 0x27a27    Default     0x0                  31845  0    WinkDuel: (AudioToolboxCore) [com.apple.coreaudio:auext]        AUOOPWorkgroups.mm:30    AUOOPWorkgroupManager: AddRemoteIOWorkgroup called with token 130437222.
+2026-12-28 13:38:33.110454+0000 0x27a27    Default     0x0                  31845  0    WinkDuel: (AudioToolboxCore) [com.apple.coreaudio:auext]        AUOOPWorkgroups.mm:66    AUOOPWorkgroupManager: mutating workgroups.
+2026-12-28 13:38:33.110670+0000 0x23ff4    Default     0x0                  31845  0    WinkDuel: (AudioToolbox) [com.apple.coreaudio:aqme]              AQIONode.cpp:744   client <RemoteIOClient@0x10b845400(@0x10b845618); output; [31845]> is NOT Now Playing eligible
+2026-12-28 13:38:33.111272+0000 0x23ff4    Default     0x0                  31845  0    WinkDuel: (AudioToolbox) [com.apple.coreaudio:aqme]  MEDeviceStreamClient.cpp:245   AQME Default-InputOutput: client starting: <RemoteIOClient@0x10b845400(@0x10b845618); output; [31845]>; running count now 2
+2026-12-28 13:38:34.907332+0000 0x21034    Default     0x0                  31845  0    WinkDuel: (AVFAudio) [com.apple.avfaudio:avae]          AVAudioEngine.mm:1220  Engine@0x600000010940: pause, was running 1
+2026-12-28 13:38:34.907426+0000 0x21034    Default     0x0                  31845  0    WinkDuel: (libEmbeddedSystemAUs.dylib) [com.apple.coreaudio:aurioc]            AURemoteIO.cpp:1741  Stopping AURemoteIO(0x10b844e40)
+2026-12-28 13:38:34.909366+0000 0x26ac0    Default     0x0                  31845  0    WinkDuel: (AudioToolbox) [com.apple.coreaudio:aqme]            AQMEIO_HAL.cpp:2857  FetchAndLogFrameSize GetCurrentIOBufferFrameSize deviceID=96, frame size is 512
+2026-12-28 13:38:34.911700+0000 0x26ac0    Default     0x0                  31845  0    WinkDuel: (AudioToolbox) [com.apple.coreaudio:aqme]              AQIONode.cpp:744   client <RemoteIOClient@0x10b845400(@0x10b845618); output; [31845]> is NOT Now Playing eligible
+2026-12-28 13:38:34.911827+0000 0x26ac0    Default     0x0                  31845  0    WinkDuel: (AudioToolbox) [com.apple.coreaudio:aqme]  MEDeviceStreamClient.cpp:459   AQME Default-InputOutput: client stopping: <RemoteIOClient@0x10b845400(@0x10b845618); output; [31845]>; running count now 1
+2026-12-28 13:38:34.911865+0000 0x26ac0    Default     0x0                  31845  0    WinkDuel: (AudioToolboxCore) [com.apple.coreaudio:auext]        AUOOPWorkgroups.mm:38    AUOOPWorkgroupManager: RemoveRemoteIOWorkgroup called with token 130437223.
+2026-12-28 13:38:34.912033+0000 0x26ac0    Default     0x0                  31845  0    WinkDuel: (AudioToolboxCore) [com.apple.coreaudio:auext]        AUOOPWorkgroups.mm:66    AUOOPWorkgroupManager: mutating workgroups.
+2026-12-28 13:38:34.913347+0000 0x27a27    Default     0x0                  31845  0    WinkDuel: (AudioToolboxCore) [com.apple.coreaudio:auext]        AUOOPWorkgroups.mm:38    AUOOPWorkgroupManager: RemoveRemoteIOWorkgroup called with token 130437222.
+2026-12-28 13:38:34.913762+0000 0x27a27    Default     0x0                  31845  0    WinkDuel: (AudioToolboxCore) [com.apple.coreaudio:auext]        AUOOPWorkgroups.mm:66    AUOOPWorkgroupManager: mutating workgroups.
+Spotlight-2026-12-28-130537.ips
+Spotlight-2026-12-28-131628.ips
+Spotlight-2026-12-28-133753.ips
+     131
+ 31M	out
