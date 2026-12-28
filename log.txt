@@ -1,0 +1,22 @@
+ios/measure/measure.sh: line 7:  2239 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' 20 xcrun simctl bootstatus "$P" > /dev/null 2>&1
+ios/measure/measure.sh: line 7:  2662 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' 20 xcrun simctl bootstatus "$P" > /dev/null 2>&1
+ios/measure/measure.sh: line 7:  3080 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' 20 xcrun simctl bootstatus "$P" > /dev/null 2>&1
+ios/measure/measure.sh: line 7:  3341 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' 20 xcrun simctl bootstatus "$P" > /dev/null 2>&1
+ios/measure/measure.sh: line 7:  3684 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' 20 xcrun simctl bootstatus "$P" > /dev/null 2>&1
+ios/measure/measure.sh: line 7:  3985 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' 20 xcrun simctl bootstatus "$P" > /dev/null 2>&1
+ios/measure/measure.sh: line 7:  4262 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' 20 xcrun simctl bootstatus "$P" > /dev/null 2>&1
+ios/measure/measure.sh: line 7:  4326 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' 20 xcrun simctl bootstatus "$P" > /dev/null 2>&1
+ios/measure/measure.sh: line 7:  4392 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' 20 xcrun simctl bootstatus "$P" > /dev/null 2>&1
+ios/measure/measure.sh: line 7:  4527 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' 20 xcrun simctl bootstatus "$P" > /dev/null 2>&1
+ios/measure/measure.sh: line 7:  5087 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' 20 xcrun simctl bootstatus "$P" > /dev/null 2>&1
+ios/measure/measure.sh: line 7:  5252 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' 20 xcrun simctl bootstatus "$P" > /dev/null 2>&1
+com.apple.CoreSimulator.SimRuntime.iOS-26-5     booth (AB8BBE40-B116-4476-B581-8B403549ADA9) (Booted) 
+com.trifmihai.winkduel: 6847
+DONE 2
+       2
+com.trifmihai.winkduel: 7808
+16:27:00 count-1
+16:28:24 match-picture
+DONE 2
+       2
+3.8M	out
