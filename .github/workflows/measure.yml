@@ -5,7 +5,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: measure-screens
+  group: measure-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   screens:
