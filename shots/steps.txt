@@ -1,0 +1,40 @@
+10:30:45 com.apple.CoreSimulator.SimRuntime.iOS-26-5, starting the monsters phone
+10:30:49 asked it to start
+10:40:27 a is on
+10:40:47 a has the app
+10:55:17 the Mac's load is 5 on 3 processors
+10:55:28 /Users/runner/work/wink-duel/wink-duel/shots/small: go, load { 14.38 50.91 102.06 }
+10:55:28 a: READY
+10:55:28 a: LAB The match ends: 2 minutes. Bullets: 6. Monster: a different one every time
+10:55:28 a: CHECK tried 51 sounds for 17 moments
+10:55:31 a: SHOT lobby
+10:55:36 a: CHECK joined: Guest
+10:55:39 a: SHOT count
+10:55:41 a: SHOT circle
+10:55:49 a: SHOT hit
+10:55:50 a: SHOT miss
+10:55:53 a: SHOT hurt
+10:56:05 a: SHOT dead
+10:56:07 a: SHOT revive
+10:56:08 a: CHECK sound back after 315, 315, 313, 301, 301 ms
+10:56:09 a: SHOT flashbang
+10:56:17 a: SHOT monster-flash
+10:56:23 a: SHOT monster-crawler
+10:56:27 a: SHOT monster-screamer
+10:56:34 a: SHOT monster-behind
+10:56:40 a: SHOT monster-still
+10:56:48 a: PARTNER connection broken
+10:56:57 a: PARTNER connection back
+10:57:38 a: SHOT life
+10:57:41 a: NUMBERS 0:1/4/6 1:1/6/2 2: 3:
+10:57:41 a: PARTNER counted the same itself
+10:57:42 a: SHOT result
+10:57:42 a: FLASH 344 flashes, lit 175 ms, dark 175 ms, most in one second: 3. camera at its darkest 1.0
+10:57:42 a: CHECK Guest wins. shots 10, landed 4. Circle after 0.62 s, middle of 3. frames 3997, sound: ok
+10:57:42 a: CHECK all 5 monsters came, never together with a circle
+10:57:42 a: CHECK no daylight, seen as dark
+10:57:42 a: CHECK flashbangs: taken 0, set off 0, blinded by 3. reloads 2
+10:57:42 a: PASS
+10:57:46 a: DONE
+10:57:47 final numbers, knockouts/hits/misses: NUMBERS 0:1/4/6 1:1/6/2 2: 3: NUMBERS 0:1/4/6 1:1/6/2 2: 3: 
+10:57:47 small phone, all five monsters, try 60: PASSED
