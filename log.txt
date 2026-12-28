@@ -1,0 +1,68 @@
+com.apple.CoreSimulator.SimRuntime.iOS-26-5     booth (3A10AB75-BE4F-4E0B-9A60-F7BFD77F8182) (Booted) 
+com.trifmihai.winkduel: 24399
+DONE 124
+     124
+com.trifmihai.winkduel: 27988
+FAIL no picture of lobby-left
+FAIL no picture of lobby-two
+FAIL no picture of lobby-two-noname
+FAIL no picture of lobby-three
+FAIL no picture of lobby-four
+FAIL no picture of lobby-guest
+FAIL no picture of lobby-time-monster-changed
+FAIL no picture of lobby-battery
+FAIL no picture of lobby-unheard
+FAIL no picture of lobby-unheard-wifi
+FAIL no picture of lobby-pressed
+FAIL no picture of count-spread
+FAIL no picture of count-3
+FAIL no picture of count-2
+FAIL no picture of count-1
+FAIL no picture of match-picture
+FAIL no picture of match-begin
+FAIL no picture of match
+FAIL no picture of match-noname
+FAIL no picture of match-off-aim
+FAIL no picture of match-unproven
+FAIL no picture of match-protected
+FAIL no picture of match-hit
+FAIL no picture of match-knockout
+FAIL no picture of match-miss
+FAIL no picture of match-three
+FAIL no picture of match-four-longest
+FAIL no picture of match-guest
+FAIL no picture of match-time
+FAIL no picture of match-time-four
+FAIL no picture of match-time-last-ten
+FAIL no picture of match-time-up
+FAIL no picture of match-hurt
+FAIL no picture of match-low
+FAIL no picture of match-tag-good
+FAIL no picture of match-tag-with-button
+FAIL no picture of match-half-empty
+FAIL no picture of match-empty
+FAIL no picture of match-reload
+FAIL no picture of match-reload-floor
+FAIL no picture of match-reload-self
+FAIL no picture of match-endless
+FAIL no picture of match-six-bullets
+FAIL no picture of match-first-to-one
+FAIL no picture of match-life
+never finished, last: match-first-to-one
+Timestamp                       Thread     Type        Activity             PID    TTL  
+2026-12-28 14:50:21.089490+0000 0x13e8b    Default     0x0                  27988  0    WinkDuel: (Network) [com.apple.network:path] nw_path_evaluator_cancel [00000000-0000-0000-0000-000000000000] cancel
+2026-12-28 14:50:21.172897+0000 0x13e8b    Default     0x0                  27988  0    WinkDuel: (FrontBoardServices) [com.apple.FrontBoard:SceneClient] [(FBSceneManager):sceneID:com.trifmihai.winkduel-default] Sending action(s): BLSInvalidateFrameSpecifiersAction
+2026-12-28 14:50:37.921336+0000 0x13ee1    Error       0x0                  27988  0    WinkDuel: (CoreAudio) [com.apple.coreaudio:AMCP]          HALC_ProxyIOContext.cpp:1623  HALC_ProxyIOContext::IOWorkLoop: skipping cycle due to overload
+2026-12-28 14:50:51.838351+0000 0x13e8b    Default     0x0                  27988  0    WinkDuel: (Network) [com.apple.network:path] nw_path_evaluator_cancel [00000000-0000-0000-0000-000000000000] cancel
+2026-12-28 14:50:51.938744+0000 0x13e8b    Default     0x0                  27988  0    WinkDuel: (FrontBoardServices) [com.apple.FrontBoard:SceneClient] [(FBSceneManager):sceneID:com.trifmihai.winkduel-default] Sending action(s): BLSInvalidateFrameSpecifiersAction
+2026-12-28 14:50:52.327755+0000 0x13ee1    Error       0x0                  27988  0    WinkDuel: (CoreAudio) [com.apple.coreaudio:AMCP]          HALC_ProxyIOContext.cpp:1623  HALC_ProxyIOContext::IOWorkLoop: skipping cycle due to overload
+2026-12-28 14:50:52.431804+0000 0x13ee1    Error       0x0                  27988  0    WinkDuel: (CoreAudio) [com.apple.coreaudio:AMCP]          HALC_ProxyIOContext.cpp:1623  HALC_ProxyIOContext::IOWorkLoop: skipping cycle due to overload
+2026-12-28 14:51:22.584436+0000 0x13e8b    Default     0x0                  27988  0    WinkDuel: (Network) [com.apple.network:path] nw_path_evaluator_cancel [00000000-0000-0000-0000-000000000000] cancel
+2026-12-28 14:51:22.661001+0000 0x13e8b    Default     0x0                  27988  0    WinkDuel: (FrontBoardServices) [com.apple.FrontBoard:SceneClient] [(FBSceneManager):sceneID:com.trifmihai.winkduel-default] Sending action(s): BLSInvalidateFrameSpecifiersAction
+2026-12-28 14:51:53.330411+0000 0x13e8b    Default     0x0                  27988  0    WinkDuel: (Network) [com.apple.network:path] nw_path_evaluator_cancel [00000000-0000-0000-0000-000000000000] cancel
+2026-12-28 14:51:53.411439+0000 0x13e8b    Default     0x0                  27988  0    WinkDuel: (FrontBoardServices) [com.apple.FrontBoard:SceneClient] [(FBSceneManager):sceneID:com.trifmihai.winkduel-default] Sending action(s): BLSInvalidateFrameSpecifiersAction
+Spotlight-2026-12-28-141132.ips
+Spotlight-2026-12-28-142352.ips
+Spotlight-2026-12-28-144854.ips
+      49
+160M	out
