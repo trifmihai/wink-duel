@@ -1,0 +1,8 @@
+com.apple.CoreSimulator.SimRuntime.iOS-26-5     booth (E6FB09F9-6EE5-48A2-8E58-BDEEBC4E5F66) (Booted) 
+com.trifmihai.winkduel: 23038
+DONE 124
+     124
+com.trifmihai.winkduel: 29179
+DONE 124
+     124
+141M	out
