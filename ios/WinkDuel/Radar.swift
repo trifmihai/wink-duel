@@ -76,6 +76,14 @@ final class Radar {
         }
     }
 
+    /// The direction in the room of a place in the picture taken at `t`, measured from its middle in picture points.
+    func direction(_ x: Double, _ y: Double, at t: Double) -> [Double] { locked { var d = [0.0, 0.0, 0.0]; bc_dir(b, t, Float(x + 360), Float(y + 640), &d); return d } }
+
+    /// With three or more players: can nobody else be nearer to the dot (picture points from the middle) than this circle? since: when the shot was fired, if it had to wait. Always true with two.
+    func only(_ l: Light, _ dot: CGPoint, at t: Double, since: Double) -> Bool {
+        locked { bc_only(b, t, Float(dot.x + 360), Float(dot.y + 640), Int32(l.who + (l.state < 2 ? 8 : 0)), Float(l.x + 360), Float(l.y + 640), since) != 0 }
+    }
+
     // ---- pictures and flashes
     /// Returns how much light the camera should let in, from 1 down to 0.15: less when bright windows would hide a flash in front of them.
     func picture(_ p: CVPixelBuffer, _ t: Double, _ focal: Double) -> Double {

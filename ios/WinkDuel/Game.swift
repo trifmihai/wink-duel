@@ -116,8 +116,16 @@ final class Game: ObservableObject {
     private var ticker: Timer?, beatAt = 0.0, clothAt = 0.0, paceAt = 0.0, seenAt = 0.0, hintAt = 0.0, sayTurn = 0
     private static let finaleFrom = 30000.0
     private var wasEmpty = false, reloadedAt = 0.0, crowdAt = 0.0, senseAt = 0.0, sensed = false, grudge: Int?          // who knocked you out last
-    private struct Late { var born: Double, at: Double, note: Int, who = -1, points = 1 }
+    private struct Late { var born: Double, at: Double, note: Int, who = -1, points = 1, dir: [Double] = [], seen = 0.0 }          // dir: where in the room the shot went. seen: when the picture was taken it was aimed at
     private var late: [Late] = []
+    private var looked = 0.0, scale = 1.0, dot = CGPoint.zero            // when the newest picture was taken, screen points per picture point, and where in the picture the dot was
+    private var faded: [(c: Circle, t: Double)] = []                 // the circles of the last 0.3 s: one that is gone in just this picture can still be shot at
+    /// With three or more players a shot that waited only counts if the circle that proves it is still where the shot went, seen in the room. Otherwise it could be someone who has walked there since.
+    private func there(_ l: Late, _ c: Circle) -> Bool {
+        guard others.count > 1 else { return true }
+        guard !l.dir.isEmpty, let p = radar.find(l.dir, at: looked).point else { return false }
+        return hypot(p.x - c.light.x, p.y - c.light.y) < c.r / scale + 17 && radar.only(c.light, p, at: looked, since: l.seen)          // 17 picture points: one degree
+    }
     struct Shot: Codable { var n: Int, at: Double, result: String, who: Int? = nil, off: Double? = nil, size: Double? = nil, far: Double? = nil, waited: Double? = nil, metres: Int? = nil, asked: String? = nil }
     private(set) var shots: [Shot] = []
     /// A lost connection, for the log. who: the player who couldn't be heard. ms: until they were back, or until their place was given up.
@@ -285,11 +293,12 @@ final class Game: ObservableObject {
 
     // ---- the picture: called for every picture on the screen, with the moment it was taken
     func look(_ t: Double, width w: Double, height h: Double, place: (Double, Double) -> CGPoint) {
-        let k = max(w / 720, h / 1280), r = aimRadius(w, h)
+        let k = max(w / 720, h / 1280), r = aimRadius(w, h), o = place(0, 0); looked = t
+        scale = max(0.1, (place(8, 0).x - o.x) / 8); dot = CGPoint(x: -o.x / scale, y: -o.y / scale)          // the picture sways a little under the dot
         // As large as a body at that distance, never smaller than the normal circle, and never so large that you can't miss. Only once it's proven who it is.
         func circle(_ l: Radar.Light, _ at: CGPoint) -> Circle { Circle(light: l, at: at, r: r * (l.who >= 0 && !l.mirrored ? grown[l.who]?.k ?? 1 : 1)) }
         func grow(_ l: Radar.Light) {
-            let want: Double = l.state == 2 && !l.crowd ? bc_grow(distance.metres(l.who) ?? 0, l.r) : 1
+            let want: Double = l.state == 2 && !l.crowd && others.count < 2 ? bc_grow(distance.metres(l.who) ?? 0, l.r) : 1
             var k = 1.0, dt = 16.0
             if let g = grown[l.who], t - g.t < 1500 { k = g.k; dt = max(0, min(200, t - g.t)) }
             let part: Double = 1 - exp(-dt / (want > k ? 90 : 180))
@@ -308,6 +317,7 @@ final class Game: ObservableObject {
             circles = known.filter { !$0.light.mirrored && !(shy && $0.light.state < 2) }
             glass = known.filter { $0.light.mirrored ? mirrors : shy && $0.light.state < 2 }                       // no circle, but a shot at it can still count
             maybe = all.filter { $0.light.who < 0 && $0.d < w * 0.5 }.min { $0.d < $1.d }
+            faded.removeAll { t - $0.t > 300 }; faded += circles.map { ($0, t) }
             if !circles.isEmpty { seenAt = clockMs(); if say == Game.turn { say = "" } }
             steady(known, t)
             // The Lab's idea "feel it when you're on them": one soft tick when a proven circle comes into your aim.
@@ -399,20 +409,25 @@ final class Game: ObservableObject {
         func shown(_ c: Circle) -> Double { let p = c.at.applying(moved); return Double(hypot(p.x, p.y)) / Double(zoomed) }
         func under(_ a: [Circle]) -> Circle? { a.filter { shown($0) < $0.r * law.reach }.min { shown($0) < shown($1) } ?? a.filter { off($0) < law.reach }.min { $0.d < $1.d } }
         let c: Circle? = under(circles) ?? under(glass) ?? seen.min { $0.d < $1.d }
+        // Where in the picture the dot is while the picture shakes, as you see it. Both places have to agree before a shot counts with three or more players.
+        let back = CGPoint.zero.applying(moved.inverted()), aim = CGPoint(x: dot.x + back.x / scale, y: dot.y + back.y / scale)
         var e = Shot(n: me.shot, at: t.rounded(), result: "miss")
         if grab {
             e.result = "life pickup"; me.spare += 1
             if practice { gain() } else { me.claimN = seenLife; me.claimMs = (t - lifeSky!.born).rounded(); lifeSky = nil }
-        } else if bang { e.result = "flashbang"; me.spare += 1; pocket() } else if let c, off(c) < law.reach {
+        } else if bang { e.result = "flashbang"; me.spare += 1; pocket() } else if !practice, let c, off(c) < law.reach, !(radar.only(c.light, dot, at: looked, since: looked) && radar.only(c.light, aim, at: looked, since: looked)) {
+                // Three or more players: another light, or another player, may be nearer to the dot. A shot must never count for the wrong one.
+                e.result = "too close to tell"; me.spare += 1; refund(); if t - crowdAt > 2500 { crowdAt = t; show("Too close together.", 1.6) }
+        } else if let c, off(c) < law.reach {
             let points = (on(.middle) && off(c) < 0.35 ? 2 : 1) * (lastOne ? 2 : 1)
             e.off = (off(c) * 100).rounded() / 100; e.size = c.light.r.rounded(); e.who = c.light.who; e.far = distance.metres(c.light.who).map { ($0 * 10).rounded() / 10 }
             if practice { e.result = "hit"; landed(1, points); strike(points) } else if (others[c.light.who]?.prot ?? 0) > time { e.result = "protected"; me.spare += 1; if t - protectedAt > 2500 { protectedAt = t; show(theyAre(c.light.who, "They", "").trimmingCharacters(in: .whitespaces) + " just got up. Wait.", 1.8) } } else if c.light.state < 2, c.light.crowd {
                 // Two players right beside each other and this circle not proven yet: nobody could tell afterwards which of them this shot was meant for.
                 e.result = "too close to tell"; me.spare += 1; refund(); if t - crowdAt > 2500 { crowdAt = t; show("Too close together.", 1.6) }
             } else if c.light.state < 2 {
-                e.result = "waiting"; late.append(Late(born: c.light.born, at: t, note: shots.count, who: c.light.who, points: points))        // not proven yet: their next flash decides
+                e.result = "waiting"; late.append(Late(born: c.light.born, at: t, note: shots.count, who: c.light.who, points: points, dir: radar.direction(aim.x, aim.y, at: looked), seen: looked))        // not proven yet: their next flash decides
             } else { e.result = "hit"; landed(c.light.who, points) }
-        } else if let m = maybe, m.light.crowd, m.d < m.r * law.reach { e.result = "too close to tell"; me.spare += 1; refund() } else if let m = maybe, m.d < m.r * law.reach { e.result = "waiting"; late.append(Late(born: m.light.born, at: t, note: shots.count, who: m.light.hint)) }      // it may be a player who hasn't flashed yet
+        } else if let m = maybe, m.light.crowd, m.d < m.r * law.reach { e.result = "too close to tell"; me.spare += 1; refund() } else if let m = maybe, m.d < m.r * law.reach { e.result = "waiting"; late.append(Late(born: m.light.born, at: t, note: shots.count, who: m.light.hint, dir: radar.direction(aim.x, aim.y, at: looked), seen: looked)) } else if !practice, let f = faded.last(where: { p in others[p.c.light.who].map { $0.dead == 0 && $0.rd == table.rd } == true && !p.c.light.crowd && p.c.d < p.c.r * law.reach }) { e.result = "waiting"; late.append(Late(born: f.c.light.born, at: t, note: shots.count, who: f.c.light.who, dir: radar.direction(aim.x, aim.y, at: looked), seen: looked)) }      // it may be a player who hasn't flashed yet
         if e.result == "miss", let b = beast, b.shot == 0, b.over { e.result = "monster"; me.spare += 1; beast!.shot = t; screamed = 0; sound.cut() }          // it goes. No points, and no miss either
         if e.result == "miss", c == nil, !practice, fellAt.contains(where: { who, at in t - at < 1200 && ringAt[who].map { $0.inside && at - $0.t < 1500 } ?? false }) { e.result = "already out"; me.spare += 1 }
         if e.result == "miss" || e.result == "waiting", !practice, let c, c.d < c.r * 3.2 { me.near[c.light.who] += 1 }                   // close enough for them to hear it go past
@@ -430,12 +445,13 @@ final class Game: ObservableObject {
         late.removeAll { l in
             func done(_ r: String) -> Bool { if l.note < shots.count { shots[l.note].result = r; shots[l.note].waited = (t - l.at).rounded(); test?.shot(r == "hit", &shots[l.note]) }; if r == "protected" || r == "too late" { me.spare += 1 } else if r != "hit", me.dead == 0, table.ph == .play, t - l.at < 450 || l.note == shots.count - 1 && t - landedAt > 1500 { field?.miss(nil) }; publish(); return true }          // later than that nobody knows which shot it belongs to, so only the last one still gets its answer: no shot may end in silence
             guard table.ph == .play else { return done("too late") }          // fired in time: it still counts when you go down or time runs out meanwhile
-            if let c = all.first(where: { $0.light.born == l.born }) ?? all.first(where: { l.who >= 0 && $0.light.who == l.who && t - l.at < 700 }), c.light.state == 2, c.light.who >= 0, let o = others[c.light.who] {
+            if let c = all.first(where: { $0.light.born == l.born }) ?? all.first(where: { l.who >= 0 && $0.light.who == l.who && t - l.at < (others.count > 1 ? 600 : 700) }), c.light.state == 2, c.light.who >= 0, let o = others[c.light.who] {
                 if l.who >= 0, l.who != c.light.who { return done("someone else after all") }
+                if others.count > 1 && l.who < 0 || !there(l, c) { return done("someone else after all") }
                 if o.dead > 0 || o.prot > time { return done("protected") }
                 shots[l.note].who = c.light.who; landed(c.light.who, l.points); return done("hit")
             }
-            return t - l.at < 1300 ? false : done("light not confirmed")
+            return t - l.at < (others.count > 1 ? 450 : 1300) ? false : done("light not confirmed")
         }
     }
     /// points 2: the middle of the circle, if that counts double.

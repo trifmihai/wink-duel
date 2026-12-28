@@ -56,6 +56,8 @@ double bc_careful(const Beacon *, double t);                          // how muc
 int bc_targets(Beacon *, double t, BCTarget *out);                 // where every light is at time t, out holds 2 * BC_LIGHTS
 double bc_grow(double metres, double light);                          // how much larger than normal the circle of a proven opponent is: metres away, 0 if not known, and the radius of their light in the picture
 int bc_place(Beacon *, double t, const double dir[3], float *x, float *y);     // where a direction in the room is in the picture, 0 if behind you
+int bc_only(Beacon *, double t, float x, float y, int who, float cx, float cy, double since);      // three or more players: can nobody else be nearer to the dot at x, y than this player's circle at cx, cy? Otherwise the shot is too close to tell
+void bc_dir(Beacon *, double t, float x, float y, double d[3]);      // the other way round: the direction of a place in the picture
 void bc_lag(Beacon *, int who, double *off, double *on, int *n);    // learned delay between a switch and seeing it
 // Measures this phone's own flash: how long after a switch the room really gets darker or brighter. Give it every picture's average brightness.
 typedef struct { double t[8], v[8], at[2][9]; int n, got[2]; } BCOwn;
