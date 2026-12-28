@@ -1,0 +1,2 @@
+/Users/runner/work/wink-duel/wink-duel/ios/WinkDuel/Sound.swift:247:289: error: cannot find 'up' in scope
+** BUILD FAILED **
