@@ -1,0 +1,41 @@
+ios/measure/measure.sh: line 7:  2868 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' 20 xcrun simctl bootstatus "$P" > /dev/null 2>&1
+ios/measure/measure.sh: line 7:  3159 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' 20 xcrun simctl bootstatus "$P" > /dev/null 2>&1
+ios/measure/measure.sh: line 7:  3665 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' 20 xcrun simctl bootstatus "$P" > /dev/null 2>&1
+ios/measure/measure.sh: line 7:  3889 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' 20 xcrun simctl bootstatus "$P" > /dev/null 2>&1
+com.apple.CoreSimulator.SimRuntime.iOS-26-5     booth (E4D2E71F-2310-410E-B68C-33D880028266) (Booted) 
+com.trifmihai.winkduel: 5098
+DONE 25
+      29
+com.trifmihai.winkduel: 6466
+15:57:28 lab-try-start-2
+15:58:04 lab-try-secret-1
+15:59:48 lab-try-proof-2
+16:00:21 lab-try-early-2
+16:00:57 lab-try-flash-0
+16:01:28 lab-try-flash-3
+16:01:54 lab-try-sun-2
+16:02:10 lab-try-day-2
+16:02:43 lab-try-speed-2
+16:03:21 lab-try-smooth-2
+16:04:17 lab-try-hold-1
+16:04:59 lab-try-ring-1
+16:05:21 lab-try-dot-1
+16:05:43 lab-try-dot-3
+16:06:02 lab-try-hit-1
+16:06:39 lab-try-miss-1
+16:07:17 lab-try-recoil-1
+16:07:32 lab-try-view-2
+16:08:10 lab-try-night-0
+16:08:56 lab-try-hurt-2
+16:09:31 lab-try-touch-0
+16:10:27 lab-try-touch-2
+16:11:09 lab-try-voice-2
+16:11:23 sounds-gun
+16:11:36 sounds-gun~1
+16:11:52 sounds-gun~2
+16:11:59 sounds-people
+16:12:11 sounds-people~1
+16:12:24 sounds-people~2
+DONE 25
+      29
+4.7M	out
