@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        list: [pro-first, pro-game1, pro-game2, pro-game3, pro-lab1, pro-lab2, pro-lab3, se-lab1, se-lab2]
+        list: [pro-camera]
     runs-on: macos-26-intel
     timeout-minutes: 120
     steps:
