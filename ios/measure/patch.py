@@ -59,10 +59,10 @@ for n in ("Lab.swift", "Sounds.swift"): sub(n, 'Button("Done", action: close)', 
 sub("Lab.swift", "@State private var group = Opt.Group.match", "@State private var group = Booth.group"); sub("Lab.swift", "@State private var tried: Try?", "@State private var tried: Try? = Booth.tried")
 sub("Sounds.swift", "@State private var part = Sounds.Part.gun", "@State private var part = Booth.part")
 # how long a restart of the sound really took, and whether the Mac itself was late
-sub("Sound.swift", "for i in 0..<12 { self.play(", "let up = (CACurrentMediaTime() - from) * 1000; for i in 0..<12 { let due = CACurrentMediaTime() + Double(i) * 0.05; self.queue.asyncAfter(deadline: .now() + Double(i) * 0.05) { late = max(late, (CACurrentMediaTime() - due) * 1000) }; self.play(")
-sub("Sound.swift", "var heard = -1.0", "var heard = -1.0, late = 0.0")
+sub("Sound.swift", "for i in 0..<12 { self.play(", "up = (CACurrentMediaTime() - from) * 1000; for i in 0..<12 { let due = CACurrentMediaTime() + Double(i) * 0.05; self.queue.asyncAfter(deadline: .now() + Double(i) * 0.05) { late = max(late, (CACurrentMediaTime() - due) * 1000) }; self.play(")
+sub("Sound.swift", "var heard = -1.0", "var heard = -1.0, late = 0.0, up = 0.0")
 sub("Sound.swift", "let h = heard; DispatchQueue.main", 'let h = heard; Rehearsal.note(String(format: "PLUG heard %.0f, engine %@ after %.0f, sound queue late by up to %.0f, now %.0f, dull %.0f Hz", h, self.engine.isRunning ? "on" : "off", up, late, (CACurrentMediaTime() - from) * 1000, self.dull.bands[0].frequency)); DispatchQueue.main')
-if "--sound" in sys.argv: files = {"Sound.swift": files["Sound.swift"]}
+files = {n: s for n, s in files.items() if (n == "Sound.swift") == ("--sound" in sys.argv)}
 for n, s in files.items(): (src / n).write_text(s)
 if "--sound" not in sys.argv: shutil.copy(here / "Booth.swift", src / "Booth.swift")
 print("changed:", ", ".join(sorted(files)))
