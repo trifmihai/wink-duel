@@ -1,0 +1,52 @@
+name: Measure every screen
+on:
+  push:
+    branches: [measure]
+permissions:
+  contents: write
+concurrency:
+  group: measure
+  cancel-in-progress: true
+jobs:
+  screens:
+    strategy:
+      fail-fast: false
+      matrix:
+        phone: [pro, se]
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p out; ios/measure/measure.sh boot out ${{ matrix.phone }}
+      - name: Build the measuring copy
+        run: |
+          set -o pipefail; python3 ios/measure/patch.py ios
+          curl -sSfL --retry 6 --retry-all-errors --retry-delay 5 -o $RUNNER_TEMP/x.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip && unzip -qo $RUNNER_TEMP/x.zip -d $RUNNER_TEMP
+          cd ios && node sounds.js build/sounds && $RUNNER_TEMP/xcodegen/bin/xcodegen
+          xcodebuild -project WinkDuel.xcodeproj -scheme WinkDuel -configuration Release -sdk iphonesimulator -derivedDataPath build/dd ARCHS=$(uname -m) CURRENT_PROJECT_VERSION=$(cat version.txt) CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD" | tee ../out/build.txt
+      - name: Measure
+        if: always()
+        run: grep -q SUCCEEDED out/build.txt && ios/measure/measure.sh ios/build/dd/Build/Products/Release-iphonesimulator/WinkDuel.app out ${{ matrix.phone }} 2>&1 | tee out/log.txt
+      - name: Keep
+        if: always() && !cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ios/measure/keep.sh measured-${{ matrix.phone }} out
+  sound:
+    runs-on: macos-26-intel
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - run: ios/rehearse.sh boot out one > /dev/null 2>&1 &
+      - name: Build
+        run: |
+          mkdir -p out; python3 ios/measure/patch.py ios --sound
+          curl -sSfL --retry 6 --retry-all-errors --retry-delay 5 -o $RUNNER_TEMP/x.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip && unzip -qo $RUNNER_TEMP/x.zip -d $RUNNER_TEMP
+          cd ios && node sounds.js build/sounds && $RUNNER_TEMP/xcodegen/bin/xcodegen
+          xcodebuild -project WinkDuel.xcodeproj -scheme WinkDuel -configuration Release -sdk iphonesimulator -derivedDataPath build/dd ARCHS=$(uname -m) CURRENT_PROJECT_VERSION=$(cat version.txt) CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD"
+      - run: ios/rehearse.sh ios/build/dd/Build/Products/Release-iphonesimulator/WinkDuel.app out one
+      - name: Keep
+        if: always() && !cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: rm -f out/*/*.png; ios/measure/keep.sh measured-sound out
