@@ -258,7 +258,7 @@ final class Lens: NSObject, MTKViewDelegate {
       c += float3(-.012, .002, .02) * (1. - l) + float3(.022, .012, -.014) * l; if (u.clear > 0.) { float3 raw = cam.at(q) * even; raw = raw * (1. + u.lift) / (1. + u.lift * raw); c = mix(c, min(raw * u.expo * 1.18, 1.), u.clear); } c = mix(c, float3(l * 1.05 + .05, l * .42, l * .27), u.low * .62);
       c = c * (1. - k.g * .7 * u.crack) + k.r * u.crack * (.1 + .5 * l);                                         // cracks catch the light
       c = max(c, float3(.018, .022, .026));
-      if (u.haze > .01) { float f = noise(p * 2.3 + float2(u.t * .13, -u.t * .35), .017); c = mix(c, float3(.52, .5, .47), u.haze * (1. - u.clear) * (.25 + .5 * f) * smoothstep(1.3, -.9, p.y) * .55); }
+      if (u.haze > .01) { float f = noise(p * 2.3 + float2(u.t * .13, -u.t * .35), .017); c = mix(c, max(c, float3(.52, .5, .47)), u.haze * (1. - u.clear) * (.25 + .5 * f) * smoothstep(1.3, -.9, p.y) * .55); }      // smoke only shows on what is darker: over a bright wall every shot would darken the screen, and that is a flash too
       float m = length((p - float2(.1, -.95)) * float2(1., .8)); float mz = u.glow * exp(-m * m * 3.2), lz = min(1., dot(c, float3(.3, .59, .11)));
       c = mix(c, c * float3(1.25, .86, .5), mz * lz) + float3(1., .66, .3) * mz * (1. - lz);                      // your shot lights the room: adds light where it is dark, colours what is bright already
       float band = max(smoothstep(.62, .78, v.y), smoothstep(-.70, -.80, v.y)) * (1. - u.clear * .5); c *= 1. - .62 * band * smoothstep(.35, .8, dot(c, float3(.3, .59, .11)));      // white behind the white text is held back. Dark pictures stay as they are
