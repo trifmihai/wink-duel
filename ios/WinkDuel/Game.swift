@@ -119,7 +119,7 @@ final class Game: ObservableObject {
     struct Target { var h = 0.0, u = 0.0, real = false, born = 0.0, at: CGPoint?, side = CGPoint.zero, lit = false }
     private(set) var target: Target?
     private(set) var spots: [CGRect] = []                             // every bright spot, only for the view that shows what the game sees
-    private var targetAt = 0.0, targets = 0
+    private var targetAt = 0.0, targets = 0, waitedFrom = 0.0          // waitedFrom: since when practice waits for the motion sensors
     struct Sky { var dir: [Double], born: Double, at: CGPoint? = nil, side = CGPoint.zero, spoken = true }          // spoken: announced with words and an arrow
     private(set) var reloadSky: Sky?, lifeSky: Sky?, bangSky: Sky?
     private var whiteTo = 0.0, whiteMost = 0.0, whiteAt = 0.0          // when the white ends, when it ends at the latest, and when that was last looked at
@@ -242,7 +242,7 @@ final class Game: ObservableObject {
                 if host { kod = .init(repeating: 0, count: 16); var t = Table(); t.rules = Rules(lab: Lab.shared(lab)); table = t; l.open(name: name); l.tell(me); l.share(t); enter() } else { message = "Connecting…"; l.tell(me); if let join { l.join(join) } else { l.joinHere() } }
             } else {
                 practice = true; table = Table(); table.rd = 0; me.life = 50; ammo = full
-                radar.reset(players: 2, me: 0); seenLife = 0; targets = 0; target = nil; targetAt = 0; enter()
+                radar.reset(players: 2, me: 0); seenLife = 0; targets = 0; target = nil; targetAt = 0; waitedFrom = 0; enter()
                 show("Shoot the flashing target. Follow the arrow when you can’t see it.", 4)
             }
         }
@@ -357,10 +357,13 @@ final class Game: ObservableObject {
         let now = clockMs()
         if target == nil {
             guard now > targetAt else { return }
+            // The motion sensors answer a moment after the start. A target made before that has no place in the room: it would stay glued to the screen, and turning the phone could never bring it under the dot.
+            if !radar.hasMotion, radar.canMove { if waitedFrom == 0 { waitedFrom = now }; if now - waitedFrom < 3000 { return } }
             var g = Target(born: now)
             if let d = radar.direction(up: targets == 0 ? 0 : .random(in: -8...14), away: targets == 0 ? 10 : .random(in: 18...55)) { g.h = atan2(d[1], d[0]); g.u = asin(max(-1, min(1, d[2]))); g.real = true }
             targets += 1; others[1] = Player(); target = g
         }
+        if target?.real == false, radar.hasMotion { target = nil; return }          // the sensors came later still: put it in the room after all
         guard var g = target else { return }
         let s = (now - g.born) / 1000
         g.lit = Int(now / BC_HALF) % 2 == 1
