@@ -121,7 +121,7 @@ final class Game: ObservableObject {
     private func moved() {
         let hid = kindOf(slot).move == .hide; me.moveTo = 0
         guard fighting else { return }
-        if hid { ambush = true; flash(); show("Your next shot counts double.", 2) } else { show("Shield down.", 1.2) }
+        if hid { ambush = true; flash(); show(Game.double, 2) } else { show("Shield down.", 1.2) }
         sound.play("tick", 1.2); haptics.play(.tick); publish()
     }
 
@@ -344,6 +344,7 @@ final class Game: ObservableObject {
 
     // ---- messages
     var demos = 0          // which try-out of the Lab is playing
+    private static let double = "Your next shot counts double."
     private static let turn = "Turn until you see their flash."
     func show(_ s: String, _ seconds: Double = 1.6) { sayTurn += 1; let n = sayTurn; say = s; if seconds > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { if n == self.sayTurn { self.say = "" } } } }
     private func badge(_ s: String, _ good: Bool) { let t = Tag(text: s, good: good); tag = t; DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) { if self.tag == t { self.tag = nil } } }
@@ -462,7 +463,7 @@ final class Game: ObservableObject {
         var lastOne = false
         if !law.range, law.bullets > 0, ammo > 0 { ammo -= 1; lastOne = ammo == 0 && on(.last) }
         if me.prot > time, pick(.safe) == 3 { me.prot = 0 }
-        sneaked = ambush && !grab && !bang; if sneaked { ambush = false }
+        sneaked = ambush && !grab && !bang; if sneaked { ambush = false; if say == Game.double { say = "" } }
         me.shot += 1; rush(0.05)
         sound.play("shot"); sound.play("kick"); sound.play("casing", 1, after: 0.36 + .random(in: 0...0.2), side: 0.35); haptics.play(.shot); field?.kick(.shot)
         let t = clockMs(), seen = circles + glass, zoomed = hypot(moved.a, moved.b)

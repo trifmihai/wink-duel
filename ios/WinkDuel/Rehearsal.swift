@@ -276,8 +276,7 @@ enum Rehearsal {
         q.hit(1); had = g.shots.count; g.tap(radius: r); await pause(0.3); check(life() == 117, "a hit on the shield takes nothing"); check(g.shots.count == had, "no shot leaves while it is up"); shoot("shield")
         check(await until(4) { !g.moving }, "it went down by itself"); check(g.recover > 15 && g.recover < 25, "the button recovers: \(g.recover) s left"); g.useBang(); check(!g.moving, "and doesn't work before that")
         await pause(0.3); q.hit(1); check(await until(3) { life() == 89 }, "without the shield a hit counts again: \(life()) life")
-        q.shield(); check(await until(2) { g.shielded(1) }, "their shield is seen here"); if await until(2.5, { on() }) { had = q.life; g.tap(radius: r); await pause(0.2); check(g.shots.last?.result == "protected" && q.life == had, "a shot at a shield: \(g.shots.last?.result ?? "none")"); shoot("their-shield") } else { check(false, "no circle on them while their shield was up") }
-        await pause(3); q.hide(); check(await until(1.5) { g.circles.isEmpty && g.hiding(1) }, "they went dark: no circle"); await pause(1.5); check(g.circles.isEmpty, "still none"); await pause(2); check(await until(4) { !g.circles.isEmpty }, "they are back, and so is the circle")
+        await pause(1); q.hide(); check(await until(1.5) { g.circles.isEmpty && g.hiding(1) }, "they went dark: no circle"); await pause(1.5); check(g.circles.isEmpty, "still none"); await pause(2); check(await until(4) { !g.circles.isEmpty }, "they are back, and so is the circle")
         // Knock them out: it counts for the menu.
         for _ in 0..<12 where g.kills == kills { _ = await until(3) { on() }; g.tap(radius: r); await pause(0.6) }
         check(await until(3) { g.kills == kills + 1 }, "one kill more on the menu: \(g.kills)"); check(g.ammo > 0, "without reloading")
@@ -292,6 +291,7 @@ enum Rehearsal {
         check(await until(2) { !g.moving && changes.last?.on == true }, String(format: "and came back after %.1f s", (clockMs() - off) / 1000 + 0.8))
         check(await until(6) { on() }, "a circle is on them"); g.tap(radius: r); check(await until(3) { p.life == 145 - 56 }, "the first shot afterwards took 56: \(p.life) left")
         await pause(0.8); _ = await until(4) { on() }; g.tap(radius: r); check(await until(3) { p.life == 145 - 84 }, "the next one 28: \(p.life) left")
+        await pause(0.7); p.shield(); check(await until(2) { g.shielded(1) }, "their shield is seen here"); if await until(2.5, { on() }) { had = p.life; g.tap(radius: r); await pause(0.2); check(g.shots.last?.result == "protected" && p.life == had, "a shot at a shield: \(g.shots.last?.result ?? "none")"); shoot("their-shield") } else { check(false, "no circle on them while their shield was up") }
         g.leave(); await pause(1); partner = nil; p.leave(); await pause(3)
         // Soldier: the flashbang.
         g.choose(0); g.start(host: true); check(await until(20) { g.screen == .game }, "a new duel is open"); let s = Partner(id: 9); partner = s; s.calm = true; s.kind = 0
