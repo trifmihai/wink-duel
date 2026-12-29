@@ -1,0 +1,2 @@
+19:44:50 com.apple.CoreSimulator.SimRuntime.iOS-26-5, starting the more phone
+19:45:01 asked it to start
