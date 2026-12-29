@@ -1,0 +1,182 @@
+20:14:20 com.apple.CoreSimulator.SimRuntime.iOS-26-5, starting the one phone
+20:14:28 asked it to start
+20:38:03 app is ready, waiting for the first phone
+20:38:04 a is on
+20:38:39 a has the app
+20:39:00 /Users/runner/work/wink-duel/wink-duel/shots/one: go, load { 102.98 108.88 169.57 }
+20:39:00 a: READY
+20:39:00 a: LAB The match ends: 2 minutes
+20:39:25 a: SHOT lobby
+20:39:26 a: CHECK joined: Guest
+20:39:34 a: SHOT count
+20:39:37 a: SHOT circle
+20:39:39 a: SHOT miss
+20:39:44 a: SHOT life
+20:39:44 a: CHECK sound back after 363, 354, 351, 342, 346 ms
+20:39:45 a: SHOT revive
+20:40:11 a: SHOT dead
+20:40:16 a: CHECK kept a flashbang 3 s, then used it
+20:40:16 a: PARTNER blinded
+20:40:26 a: SHOT hurt
+20:40:27 a: SHOT flashbang
+20:40:27 a: PARTNER connection broken
+20:40:32 a: PARTNER connection back
+20:40:41 a: SHOT hit
+20:41:04 a: SHOT find-flashbang
+20:41:09 a: SHOT have-flashbang
+20:41:11 a: CHECK kept a flashbang 6 s, then used it
+20:41:16 a: NUMBERS 0:3/14/21 1:6/29/9 2: 3:
+20:41:17 a: PARTNER counted the same itself
+20:41:38 a: SHOT result
+20:41:38 a: FLASH 285 flashes, lit 175 ms, dark 175 ms, most in one second: 3. camera at its darkest 1.0
+20:41:38 a: CHECK Guest wins. shots 39, landed 14. Circle after 0.23 s, middle of 3. frames 3978, sound: ok
+20:41:38 a: CHECK no daylight, seen as dark
+20:41:38 a: CHECK flashbangs: taken 2, set off 2, blinded by 3. reloads 1
+20:41:38 a: PASS
+20:41:58 a, read at the end: DONE
+20:42:00 final numbers, knockouts/hits/misses: NUMBERS 0:3/14/21 1:6/29/9 2: 3: NUMBERS 0:3/14/21 1:6/29/9 2: 3: 
+20:42:01 one phone, a 2-minute match with a simulated opponent: PASSED
+20:42:32 /Users/runner/work/wink-duel/wink-duel/shots/lab: go, load { 208.72 152.47 174.46 }
+20:42:33 a: READY
+20:42:33 a: LAB The match ends: 1 minute. Hits to knock someone out: 2. Bullets: 10. Reload: by itself, 3 s. Shots just beside the circle: count if close. The middle of the circle counts double: on. Life circles: often. Life slowly returns if nobody hits you: on. A knockout gives you: full bullets. Proof before a circle shows: careful. A circle that isn’t proven yet: same as proven. Camera facing bright light: always dark. Pictures a second: 120. How the circle moves: smoother. Show what the game sees: on. Hold your finger down to keep firing: on. Circle: corners. Aim mark: cross. Camera picture: clear. While you’re out: dark red camera. Text during a match: large. Voice: more
+20:43:01 a: SHOT lobby
+20:43:03 a: CHECK joined: Guest
+20:43:24 a: SHOT count
+20:43:28 a: SHOT revive
+20:43:31 a: SHOT circle
+20:43:31 a: CHECK sound back after 385, 352, 1270, 386, 361 ms
+20:43:31 a: FAIL sound took too long to come back
+20:43:33 a: SHOT life
+20:43:36 a: SHOT hit
+20:44:05 a: SHOT hurt
+20:44:27 a, read at the end: NUMBERS 0:2/4/5 1:4/10/3 2: 3:
+20:44:28 a, read at the end: PARTNER counted the same itself
+20:44:28 a, read at the end: SHOT result
+20:44:28 a, read at the end: NUMBERS 0:2/4/5 1:4/10/3 2: 3:
+20:44:28 a, read at the end: FLASH 139 flashes, lit 175 ms, dark 175 ms, most in one second: 3. camera at its darkest 1.0
+20:44:28 a, read at the end: CHECK Guest wins. shots 13, landed 4. Circle after 0.26 s, middle of 4. frames 2169, sound: ok
+20:44:28 a, read at the end: CHECK no daylight, seen as dark
+20:44:29 a, read at the end: CHECK flashbangs: taken 1, set off 0, blinded by 1. reloads 0
+20:44:29 a, read at the end: PASS
+20:44:29 a, read at the end: DONE
+20:44:41 final numbers, knockouts/hits/misses: NUMBERS 0:2/4/5 1:4/10/3 2: 3: NUMBERS 0:2/4/5 1:4/10/3 2: 3: 
+20:44:41 one phone with many choices changed: FAILED
+20:44:51 /Users/runner/work/wink-duel/wink-duel/shots/story: go, load { 214.87 174.02 179.89 }
+20:44:51 a: READY
+20:44:51 a: LAB One more? Ask everyone once: on. Last fall: on. The match ends: first to 1
+20:44:56 a: CHECK the guest is in the lobby
+20:44:57 a: PARTNER connection broken
+20:45:06 a: CHECK the lobby says: Guest’s phone can’t be heard right now.
+20:45:31 a: SHOT lobby-silent
+20:45:32 a: PARTNER connection back
+20:45:32 a: CHECK the guest can be heard again
+20:45:32 a: CHECK the match began
+20:45:32 a: CHECK the deciding knockout was followed by the last fall
+20:45:32 a: CHECK whoever fell sees only red
+20:45:32 a: CHECK taps and shaking did nothing
+20:45:33 a: SHOT fall-lost
+20:45:33 a: NUMBERS 0:0/0/0 1:1/4/1 2: 3:
+20:45:33 a: PARTNER counted the same itself
+20:45:37 a: CHECK the last fall ended
+20:45:37 a: CHECK then came the result, 4059 ms after the knockout
+20:45:37 a: CHECK the result says: Guest wins
+20:46:15 a: SHOT result-silent
+20:46:16 a: CHECK a phone that was silent for 14 s kept its place, and nothing began without it
+20:46:16 a: CHECK it is back
+20:46:16 a: CHECK the key says: Guest wants one more. I’m in
+20:46:16 a: CHECK asked 1 time, not again and again
+20:46:39 a: SHOT one-more
+20:46:40 a: CHECK the X asks before it ends the duel
+20:46:59 a: SHOT leave-result
+20:47:00 a: CHECK staying keeps the duel
+20:47:15 a: SHOT lab-one-more
+20:47:15 a: CHECK nothing began by itself
+20:47:15 a: CHECK one tap, and the next match began
+20:47:15 a: CHECK the winner sees the room, not red
+20:47:18 a: SHOT fall-won
+20:47:21 a: CHECK then came the result, 4101 ms after the knockout
+20:47:22 a: CHECK the result says: You win
+20:47:42 a: SHOT result-new
+20:47:42 a: PARTNER The host ended the duel.
+20:47:45 a: SAYS Starting the camera…
+20:47:45 a: CHECK a new duel is open
+20:47:46 a: CHECK the guest joined it
+20:47:57 a: CHECK the connection broke for 5 s
+20:47:57 a: CHECK nobody fired
+20:47:58 a: CHECK leaving wrote a log
+20:47:58 a: CHECK the log has the lost connection, and no name
+20:48:10 a: CHECK a match of four
+20:48:14 a: CHECK hits and a knockout of the third arrived
+20:48:40 a: CHECK its place was given up
+20:48:41 a: CHECK someone new came in
+20:48:42 a: CHECK the lost phone is back
+20:48:58 a, read at the end: CHECK nothing was counted twice: life 25, knockouts [1, 0, 0, 0]
+20:48:58 a, read at the end: FLASH 197 flashes, lit 175 ms, dark 175 ms, most in one second: 3
+20:48:58 a, read at the end: PASS
+20:48:58 a, read at the end: DONE
+20:49:02 final numbers, knockouts/hits/misses: NUMBERS 0:0/0/0 1:1/4/1 2: 3: NUMBERS 0:0/0/0 1:1/4/1 2: 3: 
+20:49:02 one phone, the ends of two matches: PASSED
+20:49:24 /Users/runner/work/wink-duel/wink-duel/shots/new: go, load { 209.33 192.18 186.17 }
+20:49:24 a: READY
+20:49:24 a: LAB Loud means close: on. Flashbang: the white only clears while you hold your phone up: on. Copycat: on. The match ends: 5 minutes. Life circles: never
+20:49:30 a: CHECK the guest is in the lobby
+20:49:35 a: CHECK the match began
+20:49:36 a: CHECK nobody has earned a flashbang yet
+20:49:46 a: CHECK a circle came
+20:49:46 a: CHECK the first one is a Copycat, after 11.2 s
+20:49:52 a: SHOT find-copycat
+20:49:53 a: CHECK it is in the pocket
+20:49:54 a: CHECK its button listens
+20:50:18 a: SHOT have-copycat
+20:50:42 a: SHOT fizz-up
+20:51:08 a: SHOT fizz-down
+20:51:08 a: CHECK pressed
+20:51:08 a: CHECK nothing happens while it fizzes
+20:51:08 a: PARTNER held it the same way
+20:51:08 a: CHECK both up: it got them
+20:51:08 a: CHECK and says so: They’re blind. Go!
+20:51:08 a: CHECK never the one who threw it
+20:51:08 a: CHECK up against down: They held it the other way.
+20:51:08 a: CHECK nobody was hit
+20:51:08 a: CHECK both down: 50 life
+20:51:08 a: CHECK and it says why
+20:51:08 a: CHECK again: 25 is left
+20:51:08 a: CHECK again: the bullets instead
+20:51:08 a: CHECK nobody is knocked out by it
+20:51:08 a: CHECK reloaded
+20:51:09 a: CHECK the other way: nothing
+20:51:09 a: CHECK and the log says so
+20:51:09 a: CHECK both up: white
+20:51:09 a: CHECK it cleared
+20:51:09 a: CHECK the phone stays up: white for 1.0 s
+20:51:09 a: CHECK it waits for the phone
+20:51:09 a: CHECK down for 2 seconds: white for 3.1 s
+20:51:29 a: SHOT white-down
+20:51:31 a: CHECK down all the time: white for 6.1 s
+20:51:31 a: CHECK 3 flashbangs, and the screen turned white 3 times
+20:51:32 a: CHECK safe is safe
+20:51:32 a: CHECK no hit without a warning
+20:51:32 a: CHECK they were knocked out first: nothing happens
+20:51:33 a: CHECK this phone is knocked out while it fizzes
+20:51:33 a: CHECK so it is put out
+20:51:34 a: CHECK and hits nobody
+20:51:34 a: CHECK up again
+20:51:34 a: CHECK one time out is enough for a flashbang
+20:51:34 a: CHECK a circle
+20:51:35 a: CHECK now a flashbang
+20:51:35 a: PARTNER blinded
+20:51:35 a: CHECK used
+20:51:35 a: CHECK then a Copycat again
+20:51:38 a: CHECK shots from 1.8, 5 and 12 metres and one that can't be measured: [1, 2, 3, 0]
+20:51:46 a: CHECK the log has what this phone threw
+20:51:47 a: CHECK 16 of 16 uses were followed for 10 seconds
+20:51:49 a: PARTNER The host ended the duel.
+20:52:06 a, read at the end: CHECK leaving wrote a log
+20:52:06 a, read at the end: CHECK all of it is in the log, and no name
+20:52:06 a, read at the end: FLASH 372 flashes, lit 175 ms, dark 175 ms, most in one second: 3
+20:52:06 a, read at the end: NUMBERS none
+20:52:06 a, read at the end: NUMBERS none
+20:52:06 a, read at the end: PASS
+20:52:06 a, read at the end: DONE
+20:52:08 final numbers, knockouts/hits/misses: NUMBERS none NUMBERS none 
+20:52:08 one phone, the new moves: PASSED
