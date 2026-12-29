@@ -142,7 +142,7 @@ final class Field: UIView {
         func go(_ v: inout Double, _ to: Double, _ s: Double) { v += (to - v) * (1 - exp(-dt / s)) }
         go(&shade, g.shade, 0.2); go(&expo, 1, 0.28); go(&glow, 0, 0.075); go(&haze, 0, 0.9); go(&redness, 0, 0.7); go(&beatness, 0, 0.13); go(&punch, 0, 0.075); go(&daze, 0, 0.75); go(&crack, out ? 0 : 1, 0.12); go(&hurtness, 0, 0.45)
         go(&dead, out ? 1 : 0, out ? 0.2 : 0.25); go(&fall, out && !calm ? 1 : 0, out ? 0.22 : 0.3); go(&low, g.low && g.table.ph == .play && !g.falling ? 1 : 0, 0.6)
-        if g.playing { let rest = g.low && !g.practice ? 0.75 : Double(100 - g.me.life) / 220; g.adrenaline += (rest - g.adrenaline) * (1 - exp(-dt / (g.adrenaline > rest ? 5 : 1.5))); breath += dt * 6.283 * (0.26 + 0.34 * g.adrenaline) } else { g.adrenaline = 0 }
+        if g.playing { let rest = g.low && !g.practice ? 0.75 : 100 * (1 - Double(g.me.life) / Double(g.fullLife(g.slot))) / 220; g.adrenaline += (rest - g.adrenaline) * (1 - exp(-dt / (g.adrenaline > rest ? 5 : 1.5))); breath += dt * 6.283 * (0.26 + 0.34 * g.adrenaline) } else { g.adrenaline = 0 }
         sway = calm ? (0, 0) : (sin(breath * 0.5) * (0.003 + 0.006 * g.adrenaline), sin(breath) * (0.004 + 0.009 * g.adrenaline))
         // Your screen goes to full brightness while you're out, so that your face lights up red.
         // The same for a flashbang.
@@ -150,7 +150,7 @@ final class Field: UIView {
         go(&whiteness, dazzled ? 1 : 0, dazzled ? (calm ? 0.2 : 0.03) : out ? 0.05 : 0.35); if dazzled, !calm { daze = 1 }
         if (out && g.pick(.dead) == 0) || (dazzled && !calm) { if brightness == nil { brightness = UIScreen.main.brightness; UIScreen.main.brightness = 1 } } else if whiteness < 0.1 { normalBrightness() }
         // Holding a finger down keeps firing, 6 shots a second at most.
-        if holding > 0, g.on(.hold), g.fighting, g.ammo > 0, now - tappedAt > max(0.16, g.law.gap / 1000) { fire() }
+        if holding > 0, g.on(.hold), g.fighting, g.ammo > 0, now - tappedAt > max(0.16, g.pace / 1000) { fire() }
 
         CATransaction.begin(); CATransaction.setDisableActions(true); defer { CATransaction.commit() }
         #if targetEnvironment(simulator)
@@ -173,7 +173,7 @@ final class Field: UIView {
             if (dead < 0.985 || cover < 1) && whiteness < 0.98 || t - drawn > 300 { drawn = t; g.lens.view.draw() }
             moved = calm ? .identity : CGAffineTransform(translationX: x, y: y).rotated(by: tilt).scaledBy(x: size, y: size); rings.setAffineTransform(moved)          // only together with a new picture, or the circles would jump off the lights
         }
-        red.opacity = Float((out ? min(1, dead * 1.1) : dead * dead) * cover); safe.isHidden = !(g.fighting && !g.practice && g.me.prot > (g.link?.time ?? 0)); hurtLayer.opacity = Float(hurtness); white.opacity = Float(min(1, whiteness * 1.03) * (calm ? 0.8 : 1))
+        red.opacity = Float((out ? min(1, dead * 1.1) : dead * dead) * cover); safe.isHidden = !(g.fighting && (g.moving || !g.practice && g.me.prot > (g.link?.time ?? 0))); safe.borderColor = g.moving ? (g.kindOf(g.slot).move == .shield ? Ring.blue : UIColor(white: 0.45, alpha: 0.85).cgColor) : UIColor(white: 0.95, alpha: 0.85).cgColor; hurtLayer.opacity = Float(hurtness); white.opacity = Float(min(1, whiteness * 1.03) * (calm ? 0.8 : 1))
         dot.isHidden = !g.fighting || dazzled; dotEdge.isHidden = dot.isHidden
         let since = now - markAt, hold = markBig ? 0.5 : 0.09
         cross.opacity = Float(max(0, min(1, 1 - (since - hold) / 0.3))); cross.strokeColor = markBig ? UIColor(red: 1, green: 0.26, blue: 0.27, alpha: 1).cgColor : UIColor.white.cgColor; cross.lineWidth = markBig ? 4 : 2.5
@@ -213,8 +213,10 @@ final class Field: UIView {
         func ring(_ key: String, _ kind: Ring.Kind) -> Ring { used.insert(key); if let r = pool[key] { return r }; let n = Ring(kind); rings.addSublayer(n.root); pool[key] = n; return n }
         if g.fighting, !g.blind {
             for c in g.circles {
-                let who = c.light.who, o = g.others[who], many = g.others.count > 1 || !(o?.name.isEmpty ?? true)
-                ring("p\(who)", .player).set(c.at, c.r, on: c.d < c.r * g.law.reach, sure: c.light.state == 2 || g.pick(.early) == 1, shield: (o?.prot ?? 0) > (g.link?.time ?? 0), life: g.law.range || g.on(.secret) ? nil : Double(o?.life ?? 100) / 100, label: !g.practice && many ? g.nameOf(who) : "", style: g.pick(.ring), glide: g.pick(.smooth), now: now, calm: calm)
+                let who = c.light.who, o = g.others[who], many = g.others.count > 1 || !(o?.name.isEmpty ?? true), all = Double(g.fullLife(who))
+                var label = many && !g.practice ? g.nameOf(who) : ""
+                if g.classes, !g.practice { label += (label.isEmpty ? "" : ", ") + g.kindOf(who).name }
+                ring("p\(who)", .player).set(c.at, c.r, on: c.d < c.r * g.law.reach, sure: c.light.state == 2 || g.pick(.early) == 1, shield: (o?.prot ?? 0) > (g.link?.time ?? 0), wall: g.shielded(who), life: g.law.range || g.on(.secret) ? nil : Double(o?.life ?? 100) / all, label: label, style: g.pick(.ring), glide: g.pick(.smooth), now: now, calm: calm)
             }
             if let p = g.target, p.at == nil || abs(p.at!.x) > w / 2 - 20 || abs(p.at!.y) > h / 2 - 20 { pointer = p.at ?? p.side }
             let marks: [(String, Ring.Kind, Game.Sky?, Double, String)] = [("life", .life, g.lifeSky, Game.lifeStays, "+25 life"), (g.skyCat ? "cat" : "bang", g.skyCat ? .cat : .bang, g.bangSky, Game.bangStays, g.skyCat ? "Copycat" : "Flashbang"), ("reload", .reload, g.reloadSky, 0, "Reload")]
@@ -239,7 +241,7 @@ final class Field: UIView {
         private var struck = 0.0, first = 0.0, taken = 0
         private let disk = CAShapeLayer(), harm = CATextLayer()
         /// A hit. However fast you hit, the disk inside lights up at most 3 times a second; the number keeps counting.
-        func strike(_ now: Double, _ n: Int, fill: Bool) { if now - struck > 0.6 { taken = 0 }; taken += n; harm.string = "-\(min(100, taken))"; if fill, now - first > 0.36 { first = now }; struck = now }
+        func strike(_ now: Double, _ n: Int, fill: Bool) { if now - struck > 0.6 { taken = 0 }; taken += n; harm.string = "-\(min(200, taken))"; if fill, now - first > 0.36 { first = now }; struck = now }
         static func write(_ t: CATextLayer, _ size: CGFloat) { t.font = UIFont(name: "WinkMono-Bold", size: size) ?? UIFont.monospacedSystemFont(ofSize: size, weight: .bold); t.fontSize = size; t.alignmentMode = .center; t.contentsScale = 3; t.foregroundColor = UIColor(white: 0.95, alpha: 1).cgColor; t.shadowOpacity = 1; t.shadowRadius = 2; t.shadowOffset = .zero }
         private let kind: Kind, dark = CAShapeLayer(), main = CAShapeLayer(), back = CAShapeLayer(), left = CAShapeLayer(), icon = CAShapeLayer(), text = CATextLayer(), box = CALayer()
         private var at = CGPoint.zero, r = 0.0, fresh = true, shown = ""
@@ -260,7 +262,7 @@ final class Field: UIView {
             root.addSublayer(box); root.addSublayer(text)
         }
         /// life: how much is left, 0 to 1. Opponents show it in 4 pieces.
-        func set(_ to: CGPoint, _ size: Double, on: Bool, sure: Bool = true, shield: Bool = false, life: Double? = nil, label: String = "", style: Int = 0, glide: Int = 1, now: Double, calm: Bool) {
+        func set(_ to: CGPoint, _ size: Double, on: Bool, sure: Bool = true, shield: Bool = false, wall: Bool = false, life: Double? = nil, label: String = "", style: Int = 0, glide: Int = 1, now: Double, calm: Bool) {
             if fresh { fresh = false; at = to; r = calm || kind == .player ? size : size * 1.25 }          // new circles close in. Not an opponent's: that one is always exactly as large as what you can hit
             // Only trembles of a pixel or two are smoothed: anything more, and the circle is on the light in the same picture.
             let f = kind == .player && !calm && glide > 0 ? min(1, (glide == 2 ? 0.18 : 0.4) + hypot(to.x - at.x, to.y - at.y) / (glide == 2 ? 40 : 6)) : 1
@@ -271,9 +273,9 @@ final class Field: UIView {
             dark.path = circle; main.path = circle
             let scope = kind != .player, outer = scope ? r * 0.72 : r + 9
             if kind == .player {
-                main.lineWidth = hit < 0.13 ? 9 : shield ? 3 : on ? 7 : 4.5
-                main.strokeColor = shield ? Self.ink : Self.hot; main.shadowOpacity = shield ? 0 : 0.9
-                main.lineDashPattern = shield ? [3, 7] : sure ? nil : [NSNumber(value: r * 1.2), NSNumber(value: r * 0.37)]          // four strokes until the next flash proves it, then closed
+                main.lineWidth = hit < 0.13 ? 9 : wall ? 6 : shield ? 3 : on ? 7 : 4.5
+                main.strokeColor = wall ? Self.blue : shield ? Self.ink : Self.hot; main.shadowOpacity = shield ? 0 : 0.9
+                main.lineDashPattern = wall ? nil : shield ? [3, 7] : sure ? nil : [NSNumber(value: r * 1.2), NSNumber(value: r * 0.37)]          // four strokes until the next flash proves it, then closed
                 if style == 1 { main.lineWidth = hit < 0.13 ? 5 : on ? 3.5 : 2; main.shadowOpacity = 0; dark.lineWidth = main.lineWidth + 2.5 } else { dark.lineWidth = 9 }
                 if style == 2, !shield {                                                       // four corners instead of a ring
                     let q = CGMutablePath(), l = r * 0.5

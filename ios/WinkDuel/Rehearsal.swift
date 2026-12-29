@@ -25,9 +25,13 @@ enum Rehearsal {
     /// What this phone's flash really did: how often it lit up, and the most times it did so within any one second.
     private static var pattern: String {
         let ups = changes.filter { $0.on }.map { $0.t }, downs = changes.filter { !$0.on }.map { $0.t }
-        func most(_ a: [Double]) -> Int { a.map { t in a.filter { $0 >= t && $0 < t + 1000 }.count }.max() ?? 0 }
         func middle(_ from: [Double], _ to: [Double]) -> Double { let d = from.compactMap { t in to.first { $0 > t }.map { $0 - t } }.sorted(); return d.isEmpty ? 0 : d[d.count / 2] }
-        return String(format: "%d flashes, lit %.0f ms, dark %.0f ms, most in one second: %d", ups.count, middle(ups, downs), middle(downs, ups), max(most(ups), most(downs)))
+        return String(format: "%d flashes, lit %.0f ms, dark %.0f ms, most in one second: %d", ups.count, middle(ups, downs), middle(downs, ups), most)
+    }
+    /// The most times it lit up, or went dark, within any one second.
+    private static var most: Int {
+        func count(_ a: [Double]) -> Int { a.map { t in a.filter { $0 >= t && $0 < t + 1000 }.count }.max() ?? 0 }
+        return max(count(changes.filter { $0.on }.map { $0.t }), count(changes.filter { !$0.on }.map { $0.t }))
     }
     /// Pictures are taken one at a time, from outside, and that can take seconds. `still`: the screen stands still until its picture is taken.
     private static var asked = "", askedAt = 0.0, standing = false
@@ -70,6 +74,10 @@ enum Rehearsal {
         // "-lab hits=1,view=2" tries the choices of the Lab.
         var picks = Int(value("-minutes") ?? "") == 2 ? ["end": 4] : [:]
         for p in (value("-lab") ?? "").split(separator: ",") { let q = p.split(separator: "="); if q.count == 2, let n = Int(q[1]) { picks[String(q[0])] = n } }
+        // The older checks count with 25 life for every hit, so classes are off in them. "-kinds 0,2": classes on, the first phone plays class 0 and the second one class 2.
+        let kinds = (value("-kinds") ?? "").split(separator: ",").compactMap { Int($0) }
+        if picks["kinds"] == nil { picks["kinds"] = kinds.isEmpty ? 0 : 1 }
+        if kinds.count == 2 { g.choose(kinds[me == "a" ? 0 : 1]) }
         g.lab = Lab.clean(picks); note("LAB " + (Lab.words(g.lab).joined(separator: ". ")))
         var searching = 0
         Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
@@ -82,7 +90,7 @@ enum Rehearsal {
                 if let d = finder.duels.first { once("in") { note("SHOT join"); note("CHECK found nearby: \(d.name)"); DispatchQueue.main.asyncAfter(deadline: .now() + 2) { g.start(join: d) } } } else if searching > 30 { once("in") { note("NOTE nearby search found nothing here, connecting directly"); g.start(here: true) } }
             }
             guard g.screen == .game else { return }
-            if let s = story { once("story") { Task { @MainActor in if s == "result" { await result(g) } else if s == "new" { await moves(g) } else if me == "a" { await kept(g) } else { await away(g) }; note(failed ? "FAIL see above" : "PASS"); note("DONE") } }; return }
+            if let s = story { once("story") { Task { @MainActor in if s == "result" { await result(g) } else if s == "new" { await moves(g) } else if s == "classes" { await classes(g) } else if me == "a" { await kept(g) } else { await away(g) }; note(failed ? "FAIL see above" : "PASS"); note("DONE") } }; return }
             if g.me.dead > 0, g.table.ph == .play { for _ in 0..<2 { g.radar.onShake?() }; if g.shaken >= 0.3 { shoot("revive") } }
             if g.table.ph == .lobby, me == "a" {
                 once("lobby") { note("SHOT lobby"); if hasPartner { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { partner = Partner() } } }
@@ -104,7 +112,8 @@ enum Rehearsal {
                 if value("-hide") != nil { note(saw.count == Game.Fright.allCases.count ? "CHECK all \(saw.count) monsters came, never together with a circle" : "FAIL only these monsters came: \(saw.sorted().joined(separator: ", "))") }
                 note((value("-day") != nil) == g.radar.isDay ? "CHECK \(g.radar.isDay ? "daylight, seen as day" : "no daylight, seen as dark")" : "FAIL day and dark mixed up")
                 if g.births > 60 { note("FAIL the circle was new again and again: \(g.births) times") }
-                let bangs = g.me.bang + g.me.cat, taken = g.shots.filter { $0.result == "flashbang" || $0.result == "copycat" }.count
+                let bangs = g.me.bang + g.me.cat, taken = g.classes ? bangs : g.shots.filter { $0.result == "flashbang" || $0.result == "copycat" }.count
+                if g.classes { note((g.uses.contains { $0.by == g.slot && ["flashbang", "shield", "hide"].contains($0.what) } ? "CHECK " : "FAIL ") + "as \(g.kindOf(g.slot).name) against \(g.kindOf(g.slot == 0 ? 1 : 0).name): used \(g.uses.map { $0.what + ($0.by == g.slot ? " by me" : "") }.joined(separator: ", "))"); note(most > 3 ? "FAIL the flash lit up or went dark \(most) times within one second" : "CHECK the flash never changed the same way more than \(most) times in one second") }
                 if g.on(.cat) || g.on(.loud) || g.on(.clear) {
                     var sorts: [String: Int] = [:]; for u in g.uses { sorts[u.what + (u.by == g.slot ? " by me" : "") + (u.end.isEmpty ? "" : ", " + u.end), default: 0] += 1 }
                     note((g.on(.cat) && !g.uses.contains { $0.what == "copycat" } ? "FAIL no Copycat: " : "CHECK used: ") + sorts.sorted { $0.key < $1.key }.map { "\($0.value)x \($0.key)" }.joined(separator: "; "))
@@ -247,6 +256,57 @@ enum Rehearsal {
         check(["\"uses\":[{", "copycat", "flashbang", "shot heard", "other way", "bullets", "put out"].allSatisfy { head.contains($0) } && !head.contains("Guest"), "all of it is in the log, and no name")
         note("FLASH " + pattern); note("NUMBERS none"); note("NUMBERS none"); await pause(1)
     }
+    /// The classes, one after the other, each rule with a known right answer. The second player lives in this phone.
+    @MainActor private static func classes(_ g: Game) async {
+        calm = true; let q = Partner(); partner = q; q.calm = true; q.kind = 2
+        let r = g.aimRadius(UIScreen.main.bounds.width, UIScreen.main.bounds.height), life = { g.me.life }
+        let on: () -> Bool = { g.circles.contains { $0.d < $0.r * 0.6 && $0.light.state == 2 } }          // the light wanders: tap when it is in the middle
+        check(Kind.all.map(\.kills) == [0, 25, 75] && Kind.all.allSatisfy { $0.open(0) }, "the menu says 0, 25 and 75 kills, and all are open")
+        check(await until(30) { !g.others.isEmpty }, "the guest is in the lobby"); await pause(1)
+        // Tank against Assassin.
+        g.choose(1); check(g.me.kind == 1, "Tank is picked"); await push("classes"); await picture("classes-lobby"); await push("close"); await picture("lobby-class")
+        g.begin(); check(await until(15) { g.table.ph == .play }, "the match began"); await pause(0.5)
+        check(life() == 145 && g.kindOf(1).name == "Assassin" && g.others[1]?.life == 80, "Tank has \(life()) life, their Assassin \(g.others[1]?.life ?? 0)")
+        let kills = g.kills
+        q.hit(1); check(await until(3) { life() == 117 }, "their hit took 28: \(life()) life")
+        check(await until(15) { on() }, "a circle is on them, in the middle"); var had = g.shots.count
+        g.tap(radius: r); await pause(0.15); g.tap(radius: r); check(g.shots.count == had + 1, "a second tap after 0.15 s is too early to fire")
+        check(await until(3) { q.life == 67 }, "the Tank's hit took 13: \(q.life) left")
+        check(await until(2) { g.ready }, "the button works"); await picture("tank-button"); g.useBang(); check(g.moving && !g.held, "the shield is up"); await pause(0.4)
+        q.hit(1); had = g.shots.count; g.tap(radius: r); await pause(0.3); check(life() == 117, "a hit on the shield takes nothing"); check(g.shots.count == had, "no shot leaves while it is up"); shoot("shield")
+        check(await until(4) { !g.moving }, "it went down by itself"); check(g.recover > 15 && g.recover < 25, "the button recovers: \(g.recover) s left"); g.useBang(); check(!g.moving, "and doesn't work before that")
+        await pause(0.3); q.hit(1); check(await until(3) { life() == 89 }, "without the shield a hit counts again: \(life()) life")
+        q.shield(); check(await until(2) { g.shielded(1) }, "their shield is seen here"); if await until(2.5, { on() }) { had = q.life; g.tap(radius: r); await pause(0.2); check(g.shots.last?.result == "protected" && q.life == had, "a shot at a shield: \(g.shots.last?.result ?? "none")"); shoot("their-shield") } else { check(false, "no circle on them while their shield was up") }
+        await pause(3); q.hide(); check(await until(1.5) { g.circles.isEmpty && g.hiding(1) }, "they went dark: no circle"); await pause(1.5); check(g.circles.isEmpty, "still none"); await pause(2); check(await until(4) { !g.circles.isEmpty }, "they are back, and so is the circle")
+        // Knock them out: it counts for the menu.
+        for _ in 0..<12 where g.kills == kills { _ = await until(3) { on() }; g.tap(radius: r); await pause(0.6) }
+        check(await until(3) { g.kills == kills + 1 }, "one kill more on the menu: \(g.kills)"); check(g.ammo > 0, "without reloading")
+        check(await until(30) { g.ready }, "the button is back"); g.leave(); await pause(1); partner = nil; q.leave(); await pause(3)
+        // Assassin against Tank: dark once for 3 seconds, and the first shot afterwards counts double.
+        g.choose(2); g.start(host: true); check(await until(20) { g.screen == .game }, "a new duel is open"); let p = Partner(id: 8); partner = p; p.calm = true; p.kind = 1
+        check(await until(30) { !g.others.isEmpty }, "the guest joined"); await pause(1); g.begin(); check(await until(15) { g.table.ph == .play }, "the match began"); await pause(2)
+        check(life() == 80 && p.life == 145, "Assassin has \(life()) life, their Tank \(p.life)")
+        check(await until(3) { g.ready }, "the button works"); g.useBang(); await pause(0.8); let dark = changes.count, off = clockMs(); shoot("hidden")
+        had = g.shots.count; g.tap(radius: r); check(g.shots.count == had, "no shot leaves while hidden")
+        await pause(1.7); check(changes.count == dark && changes.last?.on == false && g.moving, "the flash stayed dark")
+        check(await until(2) { !g.moving && changes.last?.on == true }, String(format: "and came back after %.1f s", (clockMs() - off) / 1000 + 0.8))
+        check(await until(6) { on() }, "a circle is on them"); g.tap(radius: r); check(await until(3) { p.life == 145 - 56 }, "the first shot afterwards took 56: \(p.life) left")
+        await pause(0.8); _ = await until(4) { on() }; g.tap(radius: r); check(await until(3) { p.life == 145 - 84 }, "the next one 28: \(p.life) left")
+        g.leave(); await pause(1); partner = nil; p.leave(); await pause(3)
+        // Soldier: the flashbang.
+        g.choose(0); g.start(host: true); check(await until(20) { g.screen == .game }, "a new duel is open"); let s = Partner(id: 9); partner = s; s.calm = true; s.kind = 0
+        check(await until(30) { !g.others.isEmpty }, "the guest joined"); await pause(1); g.begin(); check(await until(15) { g.table.ph == .play }, "the match began"); await pause(1)
+        check(life() == 100 && g.ready, "Soldier has \(life()) life and a flashbang"); had = s.blinded; g.useBang(); check(await until(3) { s.blinded == had + 1 }, "it went off, once"); check(!g.blind && !g.ready, "not for the one who used it"); await pause(1); shoot("soldier")
+        await pause(1); g.leave(); check(await until(15) { g.saved != nil }, "leaving wrote a log")
+        let log = g.saved.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "", head = log.split(separator: "\n").first.map(String.init) ?? ""
+        try? log.write(toFile: "\(folder)/log-\(me).txt", atomically: true, encoding: .utf8)
+        check(head.contains("\"kinds\":[0,0,-1,-1]") && !head.contains("Guest"), "the log has the classes, and no name")
+        // Practice: another class at once.
+        await pause(1); partner = nil; s.leave(); await pause(1); g.choose(1); g.start(); check(await until(20) { g.practice && g.screen == .game }, "practice"); await pause(1.5); check(life() == 72, "Tank starts practice with half: \(life())")
+        g.choose(2); check(await until(2) { life() == 40 && g.ready }, "Assassin at once: \(life())"); g.useBang(); check(g.moving, "and hides"); check(await until(4) { !g.moving }, "3 seconds later that is over"); shoot("practice-class"); await pause(1); g.leave()
+        check(most <= 3, "the flash never changed the same way more than \(most) times in one second")
+        note("FLASH " + pattern); note("NUMBERS none"); note("NUMBERS none"); await pause(1)
+    }
     /// Three players. The host: one of them disappears for 32 seconds, and comes back into the same match.
     @MainActor private static func kept(_ g: Game) async {
         calm = true; partner = Partner()
@@ -283,6 +343,10 @@ enum Rehearsal {
             if b.worst, b.shown > 0.9 { shoot("monster-\(b.kind)", still: true) }
         }
         if g.blind { shoot("flashbang", after: 0.15, still: true) } else if g.reloadSky?.spoken == true { shoot("reload", still: true) } else if g.bangSky != nil { shoot("find-flashbang", still: true) } else if g.lifeSky != nil { shoot("life", still: true) }
+        if g.classes {          // the button of the class, now and then
+            if g.ready, g.fighting, !frozen, playFrom > 0, clockMs() > playFrom + 4000 { shoot("have-button", still: true); if !waiting { g.useBang() } }
+            if g.moving { shoot("move", still: true) }
+        } else
         // A flashbang that was taken: nothing may happen by itself. After 3 seconds the button is pressed.
         if g.held {
             if keptFrom == 0 { keptFrom = clockMs(); bangsBefore = g.me.bang + g.me.cat }
@@ -306,6 +370,14 @@ final class Partner {
     /// Three hits on the host, and once knocked out by the host.
     func score() { p.dmg[0] += 3; p.kod[0] += 1; link.tell(p) }
     func leave() { timer?.invalidate(); link.close() }
+    // For the classes.
+    var kind = 0
+    private var classed: Bool { table.rules.classes }
+    private var full: Int { classed ? Kind.of(kind).life : 100 }
+    var life: Int { p.life }
+    func hit(_ n: Int) { p.shot += n; p.hit += n; p.dmg[0] += n; link.tell(p) }
+    func shield() { p.moveTo = link.time + Kind.lasts; p.prot = p.moveTo; link.tell(p) }
+    func hide() { p.moveTo = link.time + Kind.lasts; light(false); link.tell(p) }
     // For the new moves: how it holds its phone, how often a Copycat or a flashbang got it, and its own Copycat.
     var pose = 1
     private(set) var caught = 0, blinded = 0
@@ -330,7 +402,7 @@ final class Partner {
     }
     private func on(_ t: Table) {
         table = t
-        if t.ph == .count || t.ph == .play, p.rd != t.rd { p = Player(); p.name = "Guest"; p.id = ident; p.rd = t.rd; taken = 0; seenBang = 0; seenCat = 0; fizzes = nil; light(true); link.tell(p) }
+        if t.ph == .count || t.ph == .play, p.rd != t.rd { p = Player(); p.name = "Guest"; p.id = ident; p.rd = t.rd; p.kind = kind; p.life = full; taken = 0; seenBang = 0; seenCat = 0; fizzes = nil; light(true); link.tell(p) }
         if t.ph == .end || t.ph == .lobby, flashing { light(false) }
         if t.ph == .end, !told { told = true; Rehearsal.note("NUMBERS " + t.stats.enumerated().map { "\($0.offset):" + $0.element.map(String.init).joined(separator: "/") }.joined(separator: " ")); Rehearsal.note(t.stats[link.slot] == [t.ko[link.slot], p.hit, p.miss] ? "PARTNER counted the same itself" : "FAIL partner counted \(p.hit) hits and \(p.miss) misses itself") }
     }
@@ -347,7 +419,7 @@ final class Partner {
         while taken < h.dmg[link.slot] {
             taken += 1
             guard p.dead == 0, link.time > p.prot else { continue }
-            p.life -= table.rules.damage; p.got += 1
+            p.life -= classed ? Kind.of(h.kind).damage : table.rules.damage; p.got += 1
             if p.life <= 0 { p.life = 0; p.kod[0] += 1; p.dead = link.time + table.rules.out; light(false) }
             link.tell(p)
         }
@@ -356,7 +428,8 @@ final class Partner {
         let now = link.time
         if flashing, now >= bc_when(Int32(table.place(link.slot)), Int32(table.count4), 0, k) { let on = k % 2 == 1; Rehearsal.partnerLit = on; link.changed(k, clockMs(), on, nil); k += 1 }
         guard table.ph == .play else { return }
-        if p.dead > 0, now > p.dead { p.dead = 0; p.life = 100; p.prot = now + table.rules.safe; light(true); link.tell(p) }
+        if p.dead > 0, now > p.dead { p.dead = 0; p.life = full; p.prot = now + table.rules.safe; light(true); link.tell(p) }
+        if p.moveTo > 0, now >= p.moveTo { p.moveTo = 0; if !flashing, p.dead == 0 { light(true) }; link.tell(p) }
         answer()
         if p.catAt > 0, p.catLow == 0, now >= p.catAt { p.catLow = pose; link.tell(p) }
         // A minute in, the connection breaks for 9 seconds. The match has to go on afterwards.

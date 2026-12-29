@@ -3,7 +3,7 @@ import SwiftUI
 /// Everything about the game that can be switched, for trying out different ways of doing it. The first version of each choice is what the game normally does.
 enum Opt: String, CaseIterable, Identifiable {
     // the match: the host decides for everyone
-    case loud, clear, cat, more, fall, last, revenge, steal, sense, finale          // ideas: all off unless you want them. The page "New"
+    case kinds, loud, clear, cat, more, fall, last, revenge, steal, sense, finale          // ideas: all off unless you want them. The page "New"
     case end, hits, bullets, reload, rate, size, help, middle, out, up, safe, life, bang, blind, monster, heal, prize, start, secret, arrow, titles, range
     // seeing each other: only this phone
     case proof, early, flash, sun, day, speed, smooth, mirror, eyes, record
@@ -16,7 +16,7 @@ enum Opt: String, CaseIterable, Identifiable {
     var group: Group {
         switch self {
         case .end, .hits, .bullets, .reload, .rate, .size, .help, .middle, .out, .up, .safe, .life, .bang, .blind, .monster, .heal, .prize, .start, .secret, .arrow, .titles, .range: return .match
-        case .loud, .clear, .cat, .more, .fall, .last, .revenge, .steal, .sense, .finale: return .new
+        case .kinds, .loud, .clear, .cat, .more, .fall, .last, .revenge, .steal, .sense, .finale: return .new
         case .proof, .early, .flash, .sun, .day, .speed, .smooth, .mirror, .eyes, .record: return .seeing
         default: return .feel
         }
@@ -31,6 +31,7 @@ enum Opt: String, CaseIterable, Identifiable {
     var info: Info {
         func box(_ t: String, _ on: Bool, _ note: String = "") -> Info { Info(title: t, names: Opt.offOn, normal: on ? 1 : 0, note: note) }
         switch self {
+        case .kinds: return box("Classes", true, "Everyone picks Soldier, Tank or Assassin before the match. Each has its own life, damage, speed and button. While this is on, “Hits to knock someone out”, “Flashbangs” and “Copycat” do nothing. Off: the game as in build 26.")
         case .loud: return box("Loud means close", false, "When someone fires, you hear how near they are: loud and sharp in your room, softer from the next one, faint and dull from far away. Fun because every shot gives away where you are. The iPhones measure it by radio: 11 or later on both sides, but not SE or 16e. When they can’t, shots sound as always.")
         case .clear: return box("Flashbang: the white only clears while you hold your phone up", false, "Fun because hiding your light no longer saves you. After 6 seconds it clears in any case. Flashbangs also come after 1 kill or death, not 2.")
         case .cat: return box("Copycat", false, "A blue circle comes in the first 20 seconds. Shoot it, then press its button whenever you like. Every phone fizzes for 1.5 seconds. Whoever then holds their phone like you is hit: pointed ahead goes white, pointed at the floor loses 50 life, but never the last 25. Fun because you have to guess their arm, and they yours.")
@@ -140,7 +141,7 @@ struct LabView: View {
             }.padding(.horizontal, 20)
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    if group == .match { top } else if group == .new { Text(locked ? "The host chooses these for everyone, except the soft tick." : "Ideas to try. All off, until you want them.").foregroundStyle(Color.dim) } else { EmptyView() }
+                    if group == .match { top } else if group == .new { Text(locked ? "The host chooses these for everyone, except the soft tick." : "Ideas to try. In this test version Classes are on, everything else is off until you want it.").foregroundStyle(Color.dim) } else { EmptyView() }
                     ForEach(Opt.allCases.filter { $0.group == group }) { o in row(o) }
                     if group == .match { history }
                 }.padding(.horizontal, 20).padding(.vertical, 16).frame(maxWidth: 560, alignment: .leading).frame(maxWidth: .infinity)

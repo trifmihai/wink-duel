@@ -62,6 +62,7 @@ struct Home: View {
     @State private var share: URL?
     @State private var lab = false
     @State private var sounds = false
+    @State private var classes = false
     @FocusState private var typing: Bool
     var body: some View {
         ZStack {
@@ -74,9 +75,9 @@ struct Home: View {
                 if !game.message.isEmpty { Text(game.message).lineSpacing(5).padding(.leading, 12).padding(.vertical, 3).frame(maxWidth: .infinity, alignment: .leading).background(LinearGradient(colors: [.black.opacity(0.75), .clear], startPoint: .leading, endPoint: .trailing)).overlay(alignment: .leading) { Rectangle().fill(Color.hot).frame(width: 3) } }
                 if game.screen == .seek { seek } else { menu }
             }.padding(.horizontal, 24).padding(.bottom, 14).frame(maxWidth: 540)
-        }.onTapGesture { typing = false }.sheet(item: $share) { u in ShareSheet(url: u) }.fullScreenCover(isPresented: $lab) { LabView(game: game) { lab = false } }.fullScreenCover(isPresented: $sounds) { SoundsView(game: game) { sounds = false } }
+        }.onTapGesture { typing = false }.sheet(item: $share) { u in ShareSheet(url: u) }.fullScreenCover(isPresented: $lab) { LabView(game: game) { lab = false } }.fullScreenCover(isPresented: $sounds) { SoundsView(game: game) { sounds = false } }.fullScreenCover(isPresented: $classes) { ClassesView(game: game) { classes = false } }
         #if targetEnvironment(simulator)
-        .task { if Rehearsal.value("-page") != nil, !Rehearsal.labShown { Rehearsal.labShown = true; let s = Rehearsal.value("-page") == "Sounds"; if s { sounds = true; try? await Task.sleep(for: .seconds(1.5)); await Rehearsal.trySounds(game) } else { lab = true }; while !Rehearsal.go { try? await Task.sleep(for: .seconds(0.2)) }; lab = false; sounds = false } }
+        .task { if Rehearsal.value("-page") != nil, !Rehearsal.labShown { Rehearsal.labShown = true; let s = Rehearsal.value("-page") == "Sounds"; if s { sounds = true; try? await Task.sleep(for: .seconds(1.5)); await Rehearsal.trySounds(game) } else if Rehearsal.value("-page") == "Classes" { classes = true } else { lab = true }; while !Rehearsal.go { try? await Task.sleep(for: .seconds(0.2)) }; lab = false; sounds = false; classes = false } }
         #endif
     }
     private var seek: some View {
@@ -105,7 +106,10 @@ struct Home: View {
             if game.refused, let u = URL(string: UIApplication.openSettingsURLString) { Key(icon: "gearshape.fill", text: "Open iPhone Settings", main: true) { UIApplication.shared.open(u) } }
             Key(icon: "plus", text: "Start a duel", main: true) { typing = false; game.start(host: true) }
             Key(icon: "arrow.right", text: "Join a duel") { typing = false; game.message = ""; game.screen = .seek; finder.start() }
-            Key(icon: "scope", text: "Practise alone") { typing = false; game.start() }
+            HStack(spacing: 9) {
+                Key(icon: "scope", text: "Practise") { typing = false; game.start() }.accessibilityLabel("Practise alone")
+                Key(icon: Kind.of(game.kind).icon, text: "Class: \(Kind.of(game.kind).name)", lines: 2) { typing = false; classes = true }
+            }
             HStack(spacing: 9) {
                 Key(icon: "slider.horizontal.3", text: Lab.words(game.lab).isEmpty ? "Lab" : "Lab (\(Lab.words(game.lab).count))") { typing = false; lab = true }.accessibilityLabel("Lab, \(Lab.words(game.lab).count) changed")
                 if !Sounds.slots.isEmpty { Key(icon: "speaker.wave.2.fill", text: "Sounds") { typing = false; sounds = true } }
@@ -130,6 +134,7 @@ struct Play: View {
     @State private var share: URL?
     @State private var lab = false
     @State private var sounds = false
+    @State private var classes = false
     @State private var asking = false
     @State private var awake = false
     @State private var patient = false
@@ -137,7 +142,9 @@ struct Play: View {
         ZStack {
             FieldView(game: game).ignoresSafeArea()
             Hud(game: game).allowsHitTesting(false)
-            if game.held, game.fighting {
+            if game.classes, game.fighting {
+                MoveButton(game: game).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.leading, 20).padding(.bottom, 74)
+            } else if game.held, game.fighting {
                 Button { game.useBang() } label: {
                     Group { if game.cat { PhoneSign(low: game.low45) } else { Image(systemName: "bolt.fill").font(.system(size: 25, weight: .bold)) } }.foregroundStyle(game.cat ? Color.copy : .bang).frame(width: 62, height: 62).background(.black.opacity(0.4), in: Circle()).overlay(Circle().strokeBorder(game.cat ? Color.copy : .bang, lineWidth: 2.5)).contentShape(Circle())
                 }.buttonStyle(.plain).opacity(game.ready ? 1 : 0.45).allowsHitTesting(game.ready).accessibilityLabel(game.cat ? "Use the Copycat" : "Use the flashbang")
@@ -149,12 +156,14 @@ struct Play: View {
                 // One stray touch must not end it for everyone, in the middle of a match or when someone wants another one.
                 Button { cross() } label: { symbol("xmark") }.accessibilityLabel("Leave the duel")
                 if game.practice || game.table.ph == .lobby { Button { lab = true } label: { symbol("slider.horizontal.3") }.accessibilityLabel("Lab"); if !Sounds.slots.isEmpty { Button { sounds = true } label: { symbol("speaker.wave.2") }.accessibilityLabel("Sounds") } }
+                if game.practice || ended && !game.falling { Button { classes = true } label: { symbol("person.crop.square") }.accessibilityLabel("Classes") }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.trailing, 10).padding(.top, 4)
         }
         .sheet(item: $share) { u in ShareSheet(url: u) }
         .fullScreenCover(isPresented: $lab) { LabView(game: game) { lab = false } }
         .fullScreenCover(isPresented: $sounds) { SoundsView(game: game) { sounds = false } }
-        .onChange(of: game.table.ph) { _, p in if p == .count { lab = false; sounds = false; share = nil }; if p == .end && !game.falling || p == .count { asking = false } }          // nobody misses the start
+        .fullScreenCover(isPresented: $classes) { ClassesView(game: game) { classes = false } }
+        .onChange(of: game.table.ph) { _, p in if p == .count { lab = false; sounds = false; classes = false; share = nil }; if p == .end && !game.falling || p == .count { asking = false } }          // nobody misses the start
         .confirmationDialog(ended ? "End the duel?" : "Leave the match?", isPresented: $asking, titleVisibility: .visible) {
             Button(ended ? "End the duel for everyone" : host ? "End the match for everyone" : "Leave the match", role: .destructive) { game.leave() }
             if !ended { Button("Look and feel") { lab = true } }
@@ -162,7 +171,7 @@ struct Play: View {
         } message: { Text(!ended ? "The match goes on while this is open." : eager.isEmpty ? "The others are still in." : eager) }
         #if targetEnvironment(simulator)
         .onChange(of: asking) { _, a in Rehearsal.asks = a }
-        .onReceive(NotificationCenter.default.publisher(for: Rehearsal.press)) { n in switch n.object as? String { case "x": cross(); case "stay": asking = false; case "lab": lab = true; default: lab = false } }
+        .onReceive(NotificationCenter.default.publisher(for: Rehearsal.press)) { n in switch n.object as? String { case "x": cross(); case "stay": asking = false; case "lab": lab = true; case "classes": classes = true; default: lab = false; classes = false } }
         #endif
     }
     private var ended: Bool { game.table.ph == .end }
@@ -178,7 +187,7 @@ struct Play: View {
     }
     private var host: Bool { game.link?.host == true }
     private var battery: Int? { let d = UIDevice.current; d.isBatteryMonitoringEnabled = true; let v = Int((d.batteryLevel * 100).rounded()); return d.batteryState == .unplugged && v > 0 && v < 26 ? v : nil }
-    private var crew: String { "\(game.seats.count) players in: " + game.seats.map { $0 == game.slot ? "you" : game.nameOf($0) }.joined(separator: ", ") + "." }
+    private var crew: String { "\(game.seats.count) players in: " + game.seats.map { game.titled($0, "you") }.joined(separator: ", ") + "." }
     private var lobby: some View {
         panel(Group {
             Bar(text: "Duel")
@@ -190,6 +199,7 @@ struct Play: View {
             } else { Text(crew + (host ? game.others.count < 3 ? " Room for \(3 - game.others.count) more." : "" : " Waiting for the host to start.")).lineSpacing(5) }
             if let b = battery { Text("This phone’s battery is at \(b)%. At 20 and 10% the iPhone shows a warning on top of the match.").foregroundStyle(Color.dim).lineSpacing(5) }
             length
+            if game.classes { Key(icon: Kind.of(game.kind).icon, text: "Class: \(Kind.of(game.kind).name)") { classes = true } }
             // Said, never forbidden: without any Wi-Fi network the phones still find each other.
             if host, let u = game.unheard { Text(u + (game.link?.hadWifi == true && game.link?.wifi == false ? " This phone’s Wi-Fi is off." : "") + " Wait a moment, or start anyway.").foregroundStyle(Color.hot).lineSpacing(5) }
             if host { Key(icon: "play.fill", text: "Start", main: true) { game.begin() }.disabled(game.others.isEmpty) }
@@ -237,6 +247,7 @@ struct Play: View {
             else if host, game.waiting, patient, game.deserted { Key(icon: "chevron.left", text: "Back to the lobby", main: true) { game.again() } }
             else if host, game.waiting, patient { Key(icon: "play.fill", text: "Start without " + missing, main: true, lines: 2) { game.begin() } }
             else { Key(icon: "arrow.clockwise", text: game.waiting ? "Waiting for " + missing : "Play again", main: true, lines: 2) { game.again() }.disabled(game.waiting) }
+            if game.classes, game.rows.count < 4 { Key(icon: Kind.of(game.kind).icon, text: "Class: \(Kind.of(game.kind).name)") { classes = true } }
             HStack(spacing: 9) {
                 Key(icon: "slider.horizontal.3", text: "Lab") { lab = true }
                 Key(icon: "square.and.arrow.up", text: "Log") { share = game.saved }.disabled(game.saved == nil).accessibilityLabel("Share the match log")
@@ -291,7 +302,7 @@ struct Hud: View {
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(.top, 12)
             if on, !out {
                 HStack(alignment: .bottom) { life; Spacer(); ammo }.frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 16)
-                if let t = game.tag { Text(t.text).font(.mono(15 * k, "SemiBold")).padding(.horizontal, 8).padding(.vertical, 4).background(t.good ? Color(red: 0.06, green: 0.29, blue: 0.14).opacity(0.8) : Color(red: 0.35, green: 0.06, blue: 0.07).opacity(0.8)).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(t.good ? Color.life.opacity(0.6) : Color.hot.opacity(0.6))).id(t.id).transition(.opacity).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.leading, game.held ? 72 : 0).padding(.bottom, 74 + 12 * k) }
+                if let t = game.tag { Text(t.text).font(.mono(15 * k, "SemiBold")).padding(.horizontal, 8).padding(.vertical, 4).background(t.good ? Color(red: 0.06, green: 0.29, blue: 0.14).opacity(0.8) : Color(red: 0.35, green: 0.06, blue: 0.07).opacity(0.8)).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(t.good ? Color.life.opacity(0.6) : Color.hot.opacity(0.6))).id(t.id).transition(.opacity).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.leading, game.held || game.classes ? 72 : 0).padding(.bottom, 74 + 12 * k) }
             }
             if game.blind, on, !out {
                 VStack(spacing: 14) {
@@ -335,7 +346,7 @@ struct Hud: View {
         HStack(alignment: .top, spacing: 18) {
             ForEach([game.slot] + game.seats.filter { $0 != game.slot }, id: \.self) { s in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text((s == game.slot ? "You" : game.nameOf(s)).uppercased()).font(.mono(13 * k, "SemiBold"))
+                    HStack(spacing: 5) { if game.classes { Image(systemName: game.kindOf(s).icon).font(.system(size: 11 * k, weight: .bold)) }; Text((s == game.slot ? "You" : game.nameOf(s)).uppercased()).font(.mono(13 * k, "SemiBold")) }
                     if game.silent.contains(s), !game.quiet { Text("RECONNECTING").font(.mono(12 * k, "Bold")).foregroundStyle(Color.hot) } else if let t = game.others[s]?.trouble, t > 0, s != game.slot { Text(t == 1 ? "NO FLASH" : "AWAY").font(.mono(12 * k, "Bold")).foregroundStyle(Color.hot) }
                     if game.law.minutes > 0 { Text("\(game.table.ko[s])").font(.mono(20 * k, "Bold")) } else { HStack(spacing: 4) { ForEach(0..<game.law.kos, id: \.self) { i in Rectangle().strokeBorder(i < game.table.ko[s] ? (out ? Color.ink : .hot) : .ink, lineWidth: 1.5).background(i < game.table.ko[s] ? (out ? Color.ink : .hot) : .clear).frame(width: 8, height: 8) } } }
                 }.accessibilityElement(children: .ignore).accessibilityLabel("\(s == game.slot ? "You" : game.nameOf(s)), \(game.table.ko[s]) knockouts")
@@ -345,7 +356,7 @@ struct Hud: View {
     private var life: some View {
         VStack(alignment: .leading, spacing: 7) {
             Text("LIFE \(game.me.life)").font(.mono(19 * k, "Bold")).padding(.horizontal, game.low ? 7 : 0).padding(.vertical, game.low ? 2 : 0).background(game.low ? Color(red: 0.55, green: 0.04, blue: 0.06).opacity(0.9) : .clear, in: RoundedRectangle(cornerRadius: 3)).modifier(Pop(on: game.me.life))
-            HStack(spacing: 4) { ForEach(0..<4, id: \.self) { i in Rectangle().fill(game.me.life > i * 25 ? (game.low ? Color.hot : .ink) : .white.opacity(0.27)).frame(width: 24, height: 7) } }
+            HStack(spacing: 4) { ForEach(0..<4, id: \.self) { i in Rectangle().fill(game.me.life * 4 > i * game.fullLife(game.slot) ? (game.low ? Color.hot : .ink) : .white.opacity(0.27)).frame(width: 24, height: 7) } }
         }
     }
     private var ammo: some View {

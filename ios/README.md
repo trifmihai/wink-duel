@@ -46,6 +46,18 @@ Do this in a lit room first. Stand 3 metres apart.
 
 Then play again at 1 metre, at 8 metres, in the dark, and outside. For sunlight, choose a brighter flash in the **Lab**, page Seeing.
 
+## Classes (test version, build 27)
+
+Only in the version from the branch `classes-dev`. Everyone picks a class before the match, in the main menu, in the lobby or on the result. The menu shows how many kills each class needs, and your own kills so far, but nothing is locked. **Lab**, page **New**, switches classes off for everyone.
+
+| | Kills | Life | Damage | Shots a second | Button, again after 25 seconds |
+|---|---|---|---|---|---|
+| Soldier | 0 | 100 | 17 | 2 | Flashbang: everyone else sees white for a second |
+| Tank | 25 | 145 | 13 | 2 | Shield: 3 seconds without damage, but you can't fire |
+| Assassin | 75 | 80 | 28 | 1.5 | Hide: your flash is dark for 3 seconds, but you can't fire. Your first shot afterwards counts double |
+
+All numbers are in `WinkDuel/Classes.swift`. Every phone in the match needs this version.
+
 ## Three new things to try
 
 They are in the **Lab**, page **New**, and all off at first. The phone that starts the duel switches them on for everyone. Nobody knows yet whether they make the game better: try one at a time.
