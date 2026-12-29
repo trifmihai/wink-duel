@@ -44,6 +44,8 @@ final class Radar {
     }
     private func dot(_ a: [Double], _ b: [Double]) -> Double { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
     var hasMotion: Bool { locked { axes != nil } }
+    /// This phone has motion sensors. Their first answer comes a moment after start().
+    var canMove: Bool { motion.isDeviceMotionAvailable }
     /// How fast the picture sweeps sideways and up, in radians a second.
     var turning: (Double, Double) { locked { (spin[0], spin[1]) } }
     /// A direction exactly `away` degrees from where the phone points now and `up` degrees above the horizon, so everyone turns equally far.

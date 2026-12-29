@@ -62,7 +62,7 @@ struct TryView: View {
             for x in [0.12, 0.86] { w.fill(Path(CGRect(x: W * x - 9 * one, y: 14, width: 18 * one, height: H)), with: .color(Color.black.opacity(0.22))) }
             // someone, with their flash
             var px = mx, late = 0.0
-            if !calm { if o == .smooth { px = mx + sin(at * 4.4) * 20 * one; late = [0, 1.5, 6][v] * cos(at * 4.4) * one } else { px = mx + sin(at * 2.24) * 5 * one } }
+            if !calm { if o == .smooth { px = mx + sin(at * 4.4) * 20 * one; late = [0, 1.5, 6][v] * cos(at * 4.4) * one } else if o == .pace { let pace: Double = [0, 0.5, 1, 2.2, 4][v]; px = mx + sin(at * 2.24 * pace) * 14 * one } else { px = mx + sin(at * 2.24) * 5 * one } }
             let suit = Color(white: o == .night && v == 0 ? 0.12 : 0.17)
             w.fill(Path(ellipseIn: CGRect(x: px - 7 * one, y: my - 33 * one, width: 14 * one, height: 16 * one)), with: .color(suit))
             w.fill(Path(roundedRect: CGRect(x: px - 13 * one, y: my - 17 * one, width: 26 * one, height: 72 * one), cornerRadius: 8), with: .color(suit))
@@ -184,8 +184,9 @@ extension Opt {
         case .early: return ["Open until it’s certain.", "Always closed.", "Nothing until it’s certain."][v]
         case .flash: return ["Cooler phone, seen less far.", "Cool enough for a long match.", "Seen farther, warmer phone.", "Farthest. Gets hot, and can switch off."][v]
         case .smooth: return ["Sticks to the light, trembles a little.", "Sticks, without the tremble.", "Calmer, but lags behind."][v]
+        case .pace: return ["It stays in one place.", "Easy to follow.", "Drifts slowly around.", "Harder to stay on.", "Darts from side to side."][v]
         case .recoil: return ["The picture stays still.", "A small push.", "A strong push."][v]
-        case .view: return ["Like a chest camera.", "Less dirt and dark.", "The plain camera."][v]
+        case .view: return ["Dark edges and a dirty lens.", "Less dirt and dark.", "The plain camera."][v]
         case .night: return v == 1 ? "You see the room." : "As dark as it is."
         case .hurt: return ["Red edge and broken glass.", "Red edge.", "Broken glass."][v]
         case .dead: return ["Your face lights up red.", "You still see the room."][v]

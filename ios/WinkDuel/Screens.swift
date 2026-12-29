@@ -288,7 +288,6 @@ struct ShareSheet: UIViewControllerRepresentable {
 /// Everything written over the picture during a match.
 struct Hud: View {
     @ObservedObject var game: Game
-    private static let stamp: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd HH:mm:ss"; return f }()
     private var on: Bool { !game.falling && (game.practice || game.table.ph == .play || game.table.ph == .count) }
     private var out: Bool { game.red }
     /// Large text, if chosen in the Lab.
@@ -296,7 +295,6 @@ struct Hud: View {
     var body: some View {
         ZStack {
             VStack(alignment: .leading, spacing: 10) {
-                if !(game.falling && out) { TimelineView(.periodic(from: .now, by: 1)) { t in Text("\(Self.stamp.string(from: t.date))\nBODY \(game.slot + 1)  \(game.name)").font(.mono(10.5)).lineSpacing(3).opacity(0.85) }.accessibilityHidden(true) }
                 if on, !game.practice, !game.law.range { score }
                 if game.left >= 0 { Text(String(format: "%d:%02d", game.left / 60, game.left % 60)).font(.mono(24, "Bold")).foregroundStyle(game.left <= 10 && !out ? Color.hot : .ink).accessibilityLabel("\(game.left) seconds left") }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(.top, 12)

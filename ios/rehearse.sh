@@ -5,7 +5,7 @@ RT=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys;print([r["ident
 type(){ xcrun simctl list devicetypes -j | python3 -c 'import json,re,sys;print(max((int(m[1]),d["identifier"]) for d in json.load(sys.stdin)["devicetypes"] if (m:=re.fullmatch(sys.argv[1],d["name"])))[1])' "$1"; }
 sim(){ n=$1; shift; perl -e 'alarm shift; exec @ARGV' "$n" xcrun simctl "$@"; }      # with a time limit in seconds
 say(){ echo "$(date +%T) $*" | tee -a "$OUT/steps.txt"; }
-on(){ L=$(( $(date +%s) + 540 )); while [ $(date +%s) -lt $L ]; do sim 20 bootstatus "$1" >/dev/null 2>&1 && { say "$2 is on"; return 0; }; sleep 2; done; say "$2 did not start in 9 minutes"; return 1; }
+on(){ L=$(( $(date +%s) + 900 )); while [ $(date +%s) -lt $L ]; do sim 20 bootstatus "$1" >/dev/null 2>&1 && { say "$2 is on"; return 0; }; sleep 2; done; say "$2 did not start in 15 minutes"; return 1; }
 if [ "$APP" = boot ]; then      # called first, so the phone starts while the app is being built
   A=$(xcrun simctl create wink-a "$(type 'iPhone (\d+) Pro')" "$RT"); B=$(xcrun simctl create wink-b "$(type 'iPhone SE \((\d)rd generation\)')" "$RT")
   echo "$A $B" > "$OUT/phones"; say "$RT, starting the ${3:-first} phone"; xcrun simctl boot "$([ "$3" = monsters ] && echo "$B" || echo "$A")"; say "asked it to start"; exit 0
@@ -63,11 +63,11 @@ else
   # The most important match first, and results are kept after each, because a slow Mac may not get to the end.
   keep(){ [ -z "$KEEP" ] || "$HERE/keep.sh" "$KEEP" shots="$OUT" >/dev/null 2>&1 || echo "results not kept"; }
   MORE="-day 1"; play two 330 2 Match "" "$A:a" "$B:b"; Q=$?; say "two phones: $([ $Q = 0 ] && echo PASSED || echo FAILED)"; keep
+  calm 300; MORE="-kinds 0,2"; play classes 330 2 Classes "" "$A:a" "$B:b"; C=$?; say "two phones, Soldier against Assassin: $([ $C = 0 ] && echo PASSED || echo FAILED)"; keep
   calm 300; MORE="-partner 1 -story away"; play away 260 0 New end=6 "$A:a" "$B:b"; W=$?; say "three players, one loses the host and comes back: $([ $W = 0 ] && echo PASSED || echo FAILED)"; keep
   calm 300; MORE="-try cat=1"; play moves 330 2 New loud=1,clear=1,cat=1 "$A:a" "$B:b"; N=$?
   # Both logs tell of the same uses, seen from both sides, and every hit has to follow from the rules.
   python3 "$HERE/tests/uses.py" "$OUT/moves/log-a.txt" "$OUT/moves/log-b.txt" > "$OUT/moves/uses.txt" 2>&1 || N=1; while read -r line; do say "$line"; done < "$OUT/moves/uses.txt"
   say "two phones, the new moves on: $([ $N = 0 ] && echo PASSED || echo FAILED)"; keep
-  calm 300; MORE="-kinds 0,2"; play classes 330 2 Classes "" "$A:a" "$B:b"; C=$?; say "two phones, Soldier against Assassin: $([ $C = 0 ] && echo PASSED || echo FAILED)"; keep
   exit $(( Q + W + N + C ))
 fi
