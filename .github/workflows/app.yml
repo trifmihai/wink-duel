@@ -1,7 +1,7 @@
 name: iPhone app
 on:
   push:
-    branches: [main, iphone]
+    branches: [main, iphone, launch-fixes]
     paths: ["ios/**", "next/sound.js", ".github/workflows/app.yml"]
   workflow_dispatch:
 permissions:
@@ -35,7 +35,7 @@ jobs:
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 90
     env:
-      KEEP: checks-${{ matrix.mac }}${{ matrix.part != 'one' && format('-{0}', matrix.part) || '' }}
+      KEEP: checks-${{ github.ref_name == 'launch-fixes' && 'launch-fixes-' || '' }}${{ matrix.mac }}${{ matrix.part != 'one' && format('-{0}', matrix.part) || '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Start the simulated iPhones
