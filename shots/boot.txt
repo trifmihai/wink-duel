@@ -1,0 +1,2 @@
+21:08:13 com.apple.CoreSimulator.SimRuntime.iOS-26-5, starting the monsters phone
+21:08:22 asked it to start
