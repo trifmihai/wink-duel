@@ -583,6 +583,7 @@ static void faint(Beacon *b, double t) {
 #define GLOW_GAIN fmax(.15, b->gain)
 #endif
 #define GLOW_LIT 45      // half of the picture is at least so bright in a lit room
+#define GLOW_DUSK 70      // the same while the camera measures no daylight: in dark rooms this way found more wrong places than right ones
 #define GLOW_SHOW .7      // likely enough for a circle, when nothing else has found them
 #define GLOW_WARY .8      // the same while something here blinks by itself
 #define GLOW_OVER .92      // to overrule what the other ways only took for possible
@@ -804,7 +805,7 @@ int bc_targets(Beacon *b, double t, BCTarget *out) {
       else if (here && (at < 0 ? n < 2 * BC_LIGHTS : w->sure > (b->dayOn ? FAINT_SHOW : out[at].state == 2 ? FAINT_OVER : FAINT_MAYBE) + (runs ? 1.5 : 0))) { if (at < 0) at = n++; else for (int i = 0; i < n; i++) if (i != at && out[i].who == o && !out[i].twin) { out[i] = out[--n]; if (at == n) at = i; i--; } out[at] = (BCTarget){x, y, 14, o, state, w->t, w->born, 0}; w->used = t; } }
     // The fifth way, the last second all at once, in lit rooms only: in a dark one a flash stands out, and the other ways are better and sooner.
     if (b->slow) { const Glow *g = &b->slow->who[o], *l = &b->slow->now[o]; int fresh = g->ok && t - g->t < GLOW_STAY; if (l->ok && t - l->t < GLOW_STAY && (!fresh || l->sure > g->sure)) g = l, fresh = 1; float x, y;
-      if (fresh && b->slow->lit > GLOW_LIT && place(b, m, g->d, &x, &y) && inside(b, x, y, 8)) { int state = g->sure > GLOW_SURE && !doubt ? 2 : 1;
+      if (fresh && b->slow->lit > (b->dayOn ? GLOW_LIT : GLOW_DUSK) && place(b, m, g->d, &x, &y) && inside(b, x, y, 8)) { int state = g->sure > GLOW_SURE && !doubt ? 2 : 1;
         if (at >= 0 && hypot(out[at].x - x, out[at].y - y) < 60 + out[at].r) { if (state > out[at].state) out[at].state = state; }
         else if (at < 0 ? n < 2 * BC_LIGHTS && g->sure > (bc_careful(b, t) > 0 ? GLOW_WARY : GLOW_SHOW) : g->sure > (out[at].state == 2 ? GLOW_SURE : GLOW_OVER) + (runs ? .1 : 0)) { if (at < 0) at = n++; else for (int i = 0; i < n; i++) if (i != at && out[i].who == o && !out[i].twin) { out[i] = out[--n]; if (at == n) at = i; i--; } out[at] = (BCTarget){x, y, 14, o, state, g->t, w->t > 0 ? w->t : g->t, 0}; w->used = t; } } }
     if (at >= 0) { double x = (out[at].x - b->w * .5) / b->f, y = -(out[at].y - b->h * .5) / b->f, d[3]; for (int a = 0; a < 3; a++) d[a] = m[6 + a] + m[a] * x + m[3 + a] * y; unit(d); if (out[at].state == 2) w->seen = t; if (t - w->used < 700 && w->bornAt > 0 && fabs(t - w->bornAt) < 700 && angle(w->bornD, d) < 12) out[at].born = w->bornIs; else w->bornIs = out[at].born; w->bornAt = t; memcpy(w->bornD, d, 24); } }
