@@ -10,7 +10,7 @@ final class Field: UIView {
     private let calm = UIAccessibility.isReduceMotionEnabled
     // Springs, so movements overlap smoothly instead of restarting.
     private var x = 0.0, y = 0.0, a = 0.0, z = 0.0, vx = 0.0, vy = 0.0, va = 0.0, vz = 0.0
-    private var expo = 1.0, haze = 0.0, dead = 0.0, fall = 0.0, low = 0.0, redness = 0.0, beatness = 0.0, punch = 0.0, daze = 0.0, crack = 0.0, hurtness = 0.0, breath = 0.0, sway = (0.0, 0.0)
+    private var expo = 1.0, glow = 0.0, haze = 0.0, dead = 0.0, fall = 0.0, low = 0.0, redness = 0.0, beatness = 0.0, punch = 0.0, daze = 0.0, crack = 0.0, hurtness = 0.0, breath = 0.0, sway = (0.0, 0.0)
     private var whereabouts: [Int: (CGPoint, Double, Double)] = [:], hurtAt = 0.0, moved = CGAffineTransform.identity          // where each opponent was seen last, and when
     private var blinkAt = 0.0, markAt = 0.0, markBig = false, missAt = 0.0, shade = 1.0, brightness: CGFloat?, blindTo = 0.0, whiteness = 0.0
 
@@ -80,13 +80,13 @@ final class Field: UIView {
     /// from: where the shooter is on the screen, -1 left, 1 right, 0 not known.
     func kick(_ k: Kick, from: Double = 0) {
         let push = [0, 0.5, 1][game.pick(.recoil)], calm = calm || push == 0
-        let now = CACurrentMediaTime(), side = (Bool.random() ? 1.0 : -1.0) * push, blink = now - blinkAt > 0.4          // however fast you get hit, the screen flashes at most 3 times a second
-        if blink, k == .hurt { blinkAt = now }
+        let now = CACurrentMediaTime(), side = (Bool.random() ? 1.0 : -1.0) * push, blink = now - blinkAt > 0.4          // however fast you tap or get hit, the screen flashes at most 3 times a second
+        if blink, k != .near { blinkAt = now }
         switch k {
         case .shot:
-            // Your own shot never makes the screen brighter or darker: together with the other phone's light that would be more than 3 flashes a second. You see it by the kick and a little smoke.
             haze = min(1, haze + 0.5)
-            if calm { return }
+            if calm { if blink { glow = 0.25 }; return }
+            if blink { glow = 1; expo = 0.72 + 0.18 * max(0, min(1, (game.radar.daylight - 60) / 50)) }          // in a lit room darkening everything would be a strobe, in the dark it is a wink
             punch = 0.55 * push; vy = min(560, vy + (430 + 130 * game.adrenaline) * push); vx += side * 90; va += side * 14; vz = min(0.75, vz + 0.75 * push)
         case .near: if !calm { vx += (from == 0 ? side : from > 0 ? -push : push) * 260; va += side * 20; punch = 0.4 * push }
         case .hurt:
@@ -97,7 +97,7 @@ final class Field: UIView {
     }
     func beat(_ v: Double) { beatness = v }
     /// until: on this phone's clock, in ms. Nothing else may flash until the picture is back.
-    func dazzle(_ until: Double) { blindTo = max(blindTo, until / 1000); blinkAt = max(blinkAt, blindTo + 0.8); missAt = 0; if !calm { daze = 1 } }
+    func dazzle(_ until: Double) { blindTo = max(blindTo, until / 1000); blinkAt = max(blinkAt, blindTo + 0.8); glow = 0; missAt = 0; if !calm { daze = 1 } }
     func mark(_ who: Int, _ out: Bool, _ harm: Int) {
         let now = CACurrentMediaTime()
         if !out, markBig, now - markAt < 0.8 { return }          // the last bullets of a knockout must not replace its big mark
@@ -122,7 +122,7 @@ final class Field: UIView {
     func calmDown() {
         normalBrightness(); holding = 0; safe.isHidden = true; eyes.isHidden = true; eyesText.isHidden = true
         for r in pool.values { r.root.removeFromSuperlayer() }
-        pool = [:]; whereabouts = [:]; (x, y, a, z, vx, vy, va, vz) = (0, 0, 0, 0, 0, 0, 0, 0); (expo, haze, dead, fall, low, redness, beatness, punch, daze, crack, hurtness) = (1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+        pool = [:]; whereabouts = [:]; (x, y, a, z, vx, vy, va, vz) = (0, 0, 0, 0, 0, 0, 0, 0); (expo, glow, haze, dead, fall, low, redness, beatness, punch, daze, crack, hurtness) = (1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
         red.opacity = 0; hurtLayer.opacity = 0; white.opacity = 0; whiteness = 0; blindTo = 0; shade = 1; bulb.isHidden = true
     }
 
@@ -140,7 +140,7 @@ final class Field: UIView {
         }
         let g = game, out = g.red
         func go(_ v: inout Double, _ to: Double, _ s: Double) { v += (to - v) * (1 - exp(-dt / s)) }
-        go(&shade, g.shade, 0.2); go(&expo, 1, 0.28); go(&haze, 0, 0.9); go(&redness, 0, 0.7); go(&beatness, 0, 0.13); go(&punch, 0, 0.075); go(&daze, 0, 0.75); go(&crack, out ? 0 : 1, 0.12); go(&hurtness, 0, 0.45)
+        go(&shade, g.shade, 0.2); go(&expo, 1, 0.28); go(&glow, 0, 0.075); go(&haze, 0, 0.9); go(&redness, 0, 0.7); go(&beatness, 0, 0.13); go(&punch, 0, 0.075); go(&daze, 0, 0.75); go(&crack, out ? 0 : 1, 0.12); go(&hurtness, 0, 0.45)
         go(&dead, out ? 1 : 0, out ? 0.2 : 0.25); go(&fall, out && !calm ? 1 : 0, out ? 0.22 : 0.3); go(&low, g.low && g.table.ph == .play && !g.falling ? 1 : 0, 0.6)
         if g.playing { let rest = g.low && !g.practice ? 0.75 : 100 * (1 - Double(g.me.life) / Double(g.fullLife(g.slot))) / 220; g.adrenaline += (rest - g.adrenaline) * (1 - exp(-dt / (g.adrenaline > rest ? 5 : 1.5))); breath += dt * 6.283 * (0.26 + 0.34 * g.adrenaline) } else { g.adrenaline = 0 }
         sway = calm ? (0, 0) : (sin(breath * 0.5) * (0.003 + 0.006 * g.adrenaline), sin(breath) * (0.004 + 0.009 * g.adrenaline))
@@ -159,7 +159,7 @@ final class Field: UIView {
         let cover = g.pick(.dead) == 0 ? 1.0 : 0.55
         let turn = g.radar.turning, size = 1 + (calm ? 0 : min(0.06, hypot(x, y) / 260 + abs(a) / 50) + max(0, z)), tilt = calm ? 0 : a * .pi / 180
         func f(_ v: Double) -> Float { Float(v) }
-        var look = Lens.Look(expo: f(expo * pow(max(0.1, shade), -0.42)), dead: f(dead), haze: f(haze), low: f(max(low * 0.55, redness)), fall: f(fall), beat: f(beatness), punch: calm ? 0 : f(punch), daze: calm ? 0 : f(daze), crack: f(crack))
+        var look = Lens.Look(expo: f(expo * pow(max(0.1, shade), -0.42)), dead: f(dead), glow: f(glow), haze: f(haze), low: f(max(low * 0.55, redness)), fall: f(fall), beat: f(beatness), punch: calm ? 0 : f(punch), daze: calm ? 0 : f(daze), crack: f(crack))
         look.smear = calm ? .zero : [f(max(-0.05, min(0.05, turn.0 * 0.016))), f(max(-0.05, min(0.05, turn.1 * 0.016)))]
         look.sway = [f(sway.0), f(sway.1)]; look.move = calm ? .zero : [f(x), f(y)]; look.turn = f(tilt); look.size = f(size); look.clear = [0, 0.6, 1][g.pick(.view)]
         look.lift = g.on(.night) ? f(4 * max(0, min(1, (70 - g.radar.daylight) / 50))) : 0
