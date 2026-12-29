@@ -9,7 +9,7 @@ enum { W = 720, H = 1280, ROOM = 3 };
 static unsigned long long seed; static double R(void) { seed = seed * 6364136223846793005ULL + 1442695040888963407ULL; return (seed >> 33) / 2147483648.0; }
 static double rnd(double a, double b) { return a + (b - a) * R(); }
 static double gauss(void) { return sqrt(-2 * log(R() + 1e-9)) * cos(6.2831853 * R()); }
-typedef struct { const char *name; int players; double r, glow, bg, shake; double lagOff, lagOn, jit, stall; double netA, netB, lost; int lamps, buzz, steady; double fps, dropped, clock, gyro; int path, noprior, mirror, down, blinker, walker, wall; double need, needFirst; } Case;
+typedef struct { const char *name; int players; double r, glow, bg, shake; double lagOff, lagOn, jit, stall; double netA, netB, lost; int lamps, buzz, steady; double fps, dropped, clock, gyro; int path, noprior, mirror, down, blinker, walker, wall; double weak; double need, needFirst; } Case;
 #define BASE .players = 2, .r = 5, .glow = 6, .bg = 60, .shake = .25, .lagOff = 14, .lagOn = 26, .jit = 5, .netA = 8, .netB = 45, .fps = 60, .gyro = .15, .need = .9, .needFirst = 255
 static const Case cases[] = {
   {BASE, .name = "2 players"}, {BASE, .name = "2 players, flash delay not measured", .noprior = 1, .needFirst = 300}, {BASE, .name = "3 players", .players = 3, .need = .85, .needFirst = 450}, {BASE, .name = "4 players", .players = 4, .need = .85, .needFirst = 450},
@@ -21,6 +21,7 @@ static const Case cases[] = {
   {BASE, .name = "fast swings", .path = 1, .need = .85}, {BASE, .name = "fast swings, lamps", .path = 1, .lamps = 4, .need = .8, .needFirst = 260}, {BASE, .name = "turning away and back", .path = 2, .need = .8}, {BASE, .name = "turning away, lamps", .path = 2, .lamps = 4, .need = .75, .needFirst = 260},
   {BASE, .name = "opponent runs sideways", .path = 3, .need = .85}, {BASE, .name = "3 players crossing", .path = 4, .players = 3, .need = .8, .needFirst = 500}, {BASE, .name = "someone walks between", .walker = 1, .need = .7, .needFirst = 450}, {BASE, .name = "mirror beside them", .mirror = 1, .need = .85}, {BASE, .name = "they get back up", .down = 1, .need = .85}, {BASE, .name = "they get up, flash slow to start", .down = 150, .noprior = 1, .need = .75, .needFirst = 450}, {BASE, .name = "flash without any delay", .lagOff = 0, .lagOn = 0, .jit = 2, .noprior = 1, .needFirst = 290},
   {BASE, .name = "no opponent, only lamps", .players = 1, .lamps = 5, .shake = .8, .need = 0, .needFirst = 1e9}, {BASE, .name = "no opponent, blinking lamps", .players = 1, .lamps = 4, .buzz = 1, .blinker = 1, .shake = .8, .need = 0, .needFirst = 1e9},
+  {BASE, .name = "weak flash on a bright wall", .bg = 185, .r = 14, .weak = 206, .need = .8, .needFirst = 1200}
 };
 static uint8_t *px, *back;
 static void spot(double x, double y, double r, double g, double top) { double m = r + g; for (int j = fmax(0, y - m); j < H && j <= y + m; j++) for (int i = fmax(0, x - m); i < W && i <= x + m; i++) { double d = hypot(i - x, j - y), v = d < r ? top : top * (1 - (d - r) / g); if (v > px[j * W + i]) px[j * W + i] = v; } }
@@ -59,7 +60,7 @@ static void run(const Case *c, double secs, Score *S) {
       double a = az[p], e = el[p]; if (c->path == 3) a += 22 * sin(t / 1000 * 1.9 + ph); if (c->path == 4) a = 16 * sin(t / 1000 * .9 + p * 3.14159 + ph), e += p * 1.5; PUT(a, e, tx[p], ty[p]);
       int k = 0; while (k < K && real[p][k] <= t) k++; int on = !k || !((k - 1) % 2 == 0); hide = (c->walker && fmod(t + ph * 300, 3000) < 650) || (c->down && t >= downA && t < litAt);
       see[p] = tx[p] > 26 && tx[p] < W - 26 && ty[p] > 26 && ty[p] < H - 26 && !hide;
-      if (on && !hide) { spot(tx[p], ty[p], c->r, c->glow, 255 * dim); if (c->mirror) spot(tx[p] + 150, ty[p] + 12, c->r * .6, c->glow * .6, 250 * dim); }
+      if (on && !hide) { spot(tx[p], ty[p], c->r, c->glow, (c->weak ? c->weak : 255) * dim); if (c->mirror) spot(tx[p] + 150, ty[p] + 12, c->r * .6, c->glow * .6, 250 * dim); }
       if (see[p] && vis[p] < 0) vis[p] = t, since[p] = t; if (!see[p]) { if (since[p] > 0 && t - since[p] > 700) S->first[S->firsts++] = t - since[p], S->firsts %= 4000; vis[p] = -1; since[p] = 0; }
     }
     double now = t + rnd(18, 32);       // the picture is handled this much later
