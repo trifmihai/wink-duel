@@ -81,7 +81,7 @@ enum Opt: String, CaseIterable, Identifiable {
         case .hit: return Info(title: "When you hit", names: ["Fill and number", "Only number", "Only cross"], normal: 0)
         case .miss: return Info(title: "When you miss", names: ["Mark and shake", "Only shake", "Nothing"], normal: 0)
         case .recoil: return Info(title: "Picture shakes", names: ["Not", "Half", "Fully"], normal: 2)
-        case .view: return Info(title: "Camera picture", names: ["Bodycam", "Light", "Clear"], normal: 0)
+        case .view: return Info(title: "Camera picture", names: ["Gritty", "Light", "Clear"], normal: 0)
         case .night: return box("Brighten the picture in the dark", true, "Only what you see. It doesn’t change how players are found.")
         case .hurt: return Info(title: "When you’re hit", names: ["Cracks and red", "Only red", "Only cracks"], normal: 0)
         case .dead: return Info(title: "While you’re out", names: ["Solid red", "Dark red camera"], normal: 0, note: "With dark red, your face no longer lights up for the others.")

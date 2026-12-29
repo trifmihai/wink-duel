@@ -185,7 +185,7 @@ extension Opt {
         case .flash: return ["Cooler phone, seen less far.", "Cool enough for a long match.", "Seen farther, warmer phone.", "Farthest. Gets hot, and can switch off."][v]
         case .smooth: return ["Sticks to the light, trembles a little.", "Sticks, without the tremble.", "Calmer, but lags behind."][v]
         case .recoil: return ["The picture stays still.", "A small push.", "A strong push."][v]
-        case .view: return ["Like a chest camera.", "Less dirt and dark.", "The plain camera."][v]
+        case .view: return ["Dark edges and a dirty lens.", "Less dirt and dark.", "The plain camera."][v]
         case .night: return v == 1 ? "You see the room." : "As dark as it is."
         case .hurt: return ["Red edge and broken glass.", "Red edge.", "Broken glass."][v]
         case .dead: return ["Your face lights up red.", "You still see the room."][v]
