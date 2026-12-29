@@ -8,7 +8,7 @@ enum Opt: String, CaseIterable, Identifiable {
     // seeing each other: only this phone
     case proof, early, flash, sun, day, speed, smooth, mirror, eyes, record
     // look and feel: only this phone
-    case hold, ring, dot, hit, miss, recoil, view, night, hurt, dead, text, touch, voice, heart
+    case pace, hold, ring, dot, hit, miss, recoil, view, night, hurt, dead, text, touch, voice, heart
     var id: String { rawValue }
 
     enum Group: String, CaseIterable, Identifiable { case match = "Match", seeing = "Seeing", feel = "Look and feel", new = "New"; var id: String { rawValue } }
@@ -75,6 +75,7 @@ enum Opt: String, CaseIterable, Identifiable {
         case .eyes: return box("Show what the game sees", false, "Small grey marks on every light, and live numbers. Only for testing.")
         case .record: return box("Save the brightness around the lights", false, "Only for testing, only by day. Adds small, coarse patches of brightness to the match log: no pictures, no sound. It stays on this phone unless you share the log.")
 
+        case .pace: return Info(title: "Practice: how fast the target moves", names: ["Still", "Slow", "Normal", "Fast", "Very fast"], normal: 2, note: "Only when you practise alone. It counts at once, also in the middle of practice.")
         case .hold: return box("Hold your finger down to keep firing", false)
         case .ring: return Info(title: "Circle", names: ["Glowing", "Thin", "Corners"], normal: 0)
         case .dot: return Info(title: "Aim mark", names: ["Dot", "Big dot", "Cross", "None"], normal: 0)

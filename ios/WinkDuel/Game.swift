@@ -116,7 +116,7 @@ final class Game: ObservableObject {
     private var glass: [Circle] = []                                 // an opponent's reflection, for example in a mirror, or a circle you chose not to see yet. A shot at it is a shot at them
     private var maybe: Circle?                                       // the light nearest your aim that could be an opponent. Never shown
     /// Practice: a flashing target of its own, somewhere in the room.
-    struct Target { var h = 0.0, u = 0.0, real = false, born = 0.0, at: CGPoint?, side = CGPoint.zero, lit = false }
+    struct Target { var h = 0.0, u = 0.0, real = false, born = 0.0, way = 0.0, seen = 0.0, at: CGPoint?, side = CGPoint.zero, lit = false }          // way: how far along its path it is, in seconds at normal speed
     private(set) var target: Target?
     private(set) var spots: [CGRect] = []                             // every bright spot, only for the view that shows what the game sees
     private var targetAt = 0.0, targets = 0, waitedFrom = 0.0          // waitedFrom: since when practice waits for the motion sensors
@@ -359,13 +359,15 @@ final class Game: ObservableObject {
             guard now > targetAt else { return }
             // The motion sensors answer a moment after the start. A target made before that has no place in the room: it would stay glued to the screen, and turning the phone could never bring it under the dot.
             if !radar.hasMotion, radar.canMove { if waitedFrom == 0 { waitedFrom = now }; if now - waitedFrom < 3000 { return } }
-            var g = Target(born: now)
+            var g = Target(born: now, seen: now)
             if let d = radar.direction(up: targets == 0 ? 0 : .random(in: -8...14), away: targets == 0 ? 10 : .random(in: 18...55)) { g.h = atan2(d[1], d[0]); g.u = asin(max(-1, min(1, d[2]))); g.real = true }
             targets += 1; others[1] = Player(); target = g
         }
         if target?.real == false, radar.hasMotion { target = nil; return }          // the sensors came later still: put it in the room after all
         guard var g = target else { return }
-        let s = (now - g.born) / 1000
+        let pace: Double = [0, 0.5, 1, 2.2, 4][pick(.pace)], gone: Double = min(100, max(0, now - g.seen)) / 1000
+        g.way += gone * pace; g.seen = now          // added up, so that another speed never makes it jump
+        let s = g.way
         g.lit = Int(now / BC_HALF) % 2 == 1
         if g.real {
             let a = g.h + 0.14 * sin(s * 0.8), u = g.u + 0.04 * sin(s * 1.3), f = radar.find([cos(u) * cos(a), cos(u) * sin(a), sin(u)], at: t)
