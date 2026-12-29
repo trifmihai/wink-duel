@@ -84,34 +84,33 @@ final class Game: ObservableObject {
     @Published private(set) var kind = min(Kind.all.count - 1, max(0, UserDefaults.standard.integer(forKey: "kind")))
     /// Everyone this phone's player ever knocked out in a match against other phones.
     @Published private(set) var kills = UserDefaults.standard.integer(forKey: "kills") { didSet { UserDefaults.standard.set(kills, forKey: "kills") } }
-    /// Seconds until your class's button works again.
-    @Published private(set) var recover = 0
-    private var chargeAt = 0.0, grace = 0.0, ambush = false, sneaked = false          // grace: until then a hit still gets through a new shield. ambush: your next shot counts double. sneaked: the newest shot did
+    private var ambush = false, sneaked = false          // ambush: your next shot counts double. sneaked: the newest shot did
     var classes: Bool { law.classes }
     func kindOf(_ s: Int) -> Kind { Kind.of(s == slot ? me.kind : others[s]?.kind ?? 0) }
     /// What one hit by this player takes, and how much life they start with.
     func harm(_ s: Int) -> Int { classes ? kindOf(s).damage : law.damage }
     func fullLife(_ s: Int) -> Int { classes ? kindOf(s).life : 100 }
-    var pace: Double { classes ? max(law.gap, kindOf(slot).gap) : law.gap }
-    /// Your Shield or Hide is on: you can't fire.
+    var pace: Double { classes ? max(law.gap, law.freely ? Kind.quickest : kindOf(slot).gap) : law.gap }
+    /// Your Shield or Hide is on. While you hide you can't fire.
     var moving: Bool { classes && me.moveTo > 0 }
-    private func moves(_ s: Int, _ m: Kind.Move) -> Bool { guard classes, let o = others[s], Kind.of(o.kind).move == m else { return false }; let left = o.moveTo - time; return left > 0 && left < Kind.lasts + 1000 }
-    func shielded(_ s: Int) -> Bool { moves(s, .shield) }
+    var dark: Bool { moving && kindOf(slot).move == .hide }
+    private func moves(_ s: Int, _ m: Kind.Move) -> Bool { guard classes, let o = others[s], Kind.of(o.kind).move == m else { return false }; let left = o.moveTo - time; return left > 0 && left < Kind.wardLasts + 1000 }
+    func shielded(_ s: Int) -> Bool { moves(s, .shield) && others[s]!.ward > 0 }
     func hiding(_ s: Int) -> Bool { moves(s, .hide) }
     /// "Sam", or "Sam (Tank)" when everyone plays a class.
     func titled(_ s: Int, _ you: String) -> String { let n = s == slot ? you : nameOf(s); return classes ? "\(n) (\(kindOf(s).name))" : n }
     func choose(_ k: Int) {
         guard Kind.of(k).open(kills) else { return }
         kind = Kind.of(k).id; UserDefaults.standard.set(kind, forKey: "kind"); haptics.play(.tick)
-        if practice { drop(); me.kind = kind; me.life = fullLife(slot) / 2; me.prot = 0; chargeAt = 0 } else if link != nil, table.ph == .lobby { me.kind = kind; publish() }
+        if practice { drop(); me.kind = kind; me.life = fullLife(slot) / 2; me.prot = 0; bangSky = nil; bangAt = 0; ammo = full } else if link != nil, table.ph == .lobby { me.kind = kind; publish() }
     }
     /// Shield or Hide begins. It ends by itself, see pulse().
     private func move(_ m: Kind.Move) {
-        drop(); chargeAt = clockMs() + Kind.rest; rush(0.15)
-        me.moveTo = time + Kind.lasts; used(m == .shield ? "shield" : "hide", by: slot)
+        drop(); bangAt = clockMs() + .random(in: Kind.every); rush(0.15)
+        me.moveTo = time + (m == .shield ? Kind.wardLasts : Kind.lasts); used(m == .shield ? "shield" : "hide", by: slot)
         if m == .shield {
-            grace = me.prot > time ? 0 : time + Kind.grace; me.prot = max(me.prot, me.moveTo)
-            sound.play("kick"); sound.play("revive", 0.8); haptics.play(.reload); show("Shield up. You can’t fire.", Kind.lasts / 1000)
+            me.ward = Kind.ward
+            sound.play("kick"); sound.play("revive", 0.8); haptics.play(.reload); show("Shield up: \(Kind.ward) extra, for \(Int(Kind.wardLasts / 1000)) seconds.", 2)
         } else {
             // Dark once, and lit again once: the same way as when you are knocked out and get up, so never more than 3 flashes in a second.
             torch.stop(); link?.clearChanges()
@@ -119,7 +118,7 @@ final class Game: ObservableObject {
         }
     }
     private func moved() {
-        let hid = kindOf(slot).move == .hide; me.moveTo = 0
+        let hid = dark; me.moveTo = 0; me.ward = 0
         guard fighting else { return }
         if hid { ambush = true; flash(); show(Game.double, 2) } else { show("Shield down.", 1.2) }
         sound.play("tick", 1.2); haptics.play(.tick); publish()
@@ -134,7 +133,7 @@ final class Game: ObservableObject {
     func on(_ o: Opt) -> Bool { pick(o) == 1 }
     var mayChangeRules: Bool { link == nil || (link?.host == true && (table.ph == .lobby || table.ph == .end)) }
     /// How full the weapon gets. Endless: always 1.
-    var full: Int { law.bullets == 0 ? 1 : law.bullets }
+    var full: Int { law.bullets == 0 ? 1 : law.freely ? kindOf(slot).bullets : law.bullets }
     /// How much light the camera lets in at the moment, 1: all.
     var shade: Double { let s = pick(.sun); return s == 1 ? 1 : s == 2 ? Camera.dark : radar.opening }
     /// How bright this phone's flash is. In the dark always the same. In daylight it would drown, so there it is brighter, unless the phone is hot.
@@ -143,7 +142,7 @@ final class Game: ObservableObject {
         guard pick(.flash) == 1 else { return [0.1, Float(BC_LEVEL), 0.4, 0.9][pick(.flash)] }
         let heat = ProcessInfo.processInfo.thermalState, a = ambient.sorted()
         guard a.count > 2, heat == .nominal || heat == .fair else { return Float(BC_LEVEL) }
-        let l = a[a.count / 2]; return l > 60 ? 0.35 : Float(BC_LEVEL)          // in simulation 0.5 was no better, only warmer
+        let l = a[a.count / 2]; return l > 25 ? 0.35 : Float(BC_LEVEL)          // in simulation 0.5 was no better, only warmer
     }
     private var ambient: [Double] = []                                // the last measurements of the room's brightness
     /// Passes the choices on to the parts that need them, at once.
@@ -300,7 +299,7 @@ final class Game: ObservableObject {
     }
     private func enter() {
         busy = false; message = ""; screen = .game
-        clearSky(); beastAt = 0; frights = 0; emptyFrom = clockMs(); blind = false; bangAt = 0; catNext = true; drop(); chargeAt = 0; adrenaline = 0; late = []; met = []; ammo = full; shaken = 0; left = -1; if pick(.voice) > 0 { sound.speak(" ") }; seenAt = clockMs(); hintAt = seenAt; big = ""
+        clearSky(); beastAt = 0; frights = 0; emptyFrom = clockMs(); blind = false; bangAt = 0; catNext = true; drop(); adrenaline = 0; late = []; met = []; ammo = full; shaken = 0; left = -1; if pick(.voice) > 0 { sound.speak(" ") }; seenAt = clockMs(); hintAt = seenAt; big = ""
         UIApplication.shared.isIdleTimerDisabled = true
         radar.start(); sound.start(); haptics.start(); sound.muffle(16000)
         ticker?.invalidate()
@@ -452,7 +451,7 @@ final class Game: ObservableObject {
         if me.dead > 0, table.ph == .play { haptics.play(.beat, 0.7); if (1...2).contains(pick(.up)) { faster(Game.tapCut) }; return }           // while you're out, a tap is a heartbeat under your finger
         guard fighting, clockMs() - firedAt >= max(pace, Game.fastest) else { if classes, fighting, clockMs() - firedAt > 120 { haptics.play(.tick, 0.3) }; return }
         if blind { return haptics.play(.dry, 0.6) }                       // nothing leaves the barrel while you can't see
-        if moving { return haptics.play(.dry, 0.6) }                     // the words that say why are there already
+        if dark { return haptics.play(.dry, 0.6) }                     // the words that say why are there already
         if me.trouble == 1 { haptics.play(.dry); return show("Your flash doesn’t light up, so you can’t fire. Let the phone cool down.", 3) }
         if let test, !late.isEmpty || !test.ready() { return }
         let grab = aimed(lifeSky, r), bang = !grab && aimed(bangSky, r)
@@ -483,13 +482,13 @@ final class Game: ObservableObject {
         if grab {
             e.result = "life pickup"; me.spare += 1
             if practice { gain() } else { me.claimN = seenLife; me.claimMs = (t - lifeSky!.born).rounded(); lifeSky = nil }
-        } else if bang { e.result = skyCat ? "copycat" : "flashbang"; me.spare += 1; pocket() } else if !practice, let c, off(c) < law.reach, !(radar.only(c.light, dot, at: looked, since: looked) && radar.only(c.light, aim, at: looked, since: looked)) {
+        } else if bang { e.result = classes ? kindOf(slot).moveName.lowercased() : skyCat ? "copycat" : "flashbang"; me.spare += 1; pocket() } else if !practice, let c, off(c) < law.reach, !(radar.only(c.light, dot, at: looked, since: looked) && radar.only(c.light, aim, at: looked, since: looked)) {
                 // Three or more players: another light, or another player, may be nearer to the dot. A shot must never count for the wrong one.
                 e.result = "too close to tell"; me.spare += 1; refund(); if t - crowdAt > 2500 { crowdAt = t; show("Too close together.", 1.6) }
         } else if let c, off(c) < law.reach {
             let points = (on(.middle) && off(c) < 0.35 ? 2 : 1) * (lastOne ? 2 : 1) * (sneaked ? 2 : 1)
             e.off = (off(c) * 100).rounded() / 100; e.size = c.light.r.rounded(); e.who = c.light.who; e.far = distance.metres(c.light.who).map { ($0 * 10).rounded() / 10 }
-            if practice { e.result = "hit"; landed(1, points); strike(points) } else if (others[c.light.who]?.prot ?? 0) > time { e.result = "protected"; me.spare += 1; if sneaked { ambush = true }; if t - protectedAt > 2500 { protectedAt = t; show(shielded(c.light.who) ? theyAre(c.light.who, "Their shield is up", "has the shield up") + ". Wait." : theyAre(c.light.who, "They", "").trimmingCharacters(in: .whitespaces) + " just got up. Wait.", 1.8) } } else if c.light.state < 2, c.light.crowd {
+            if practice { e.result = "hit"; landed(1, points); strike(points) } else if (others[c.light.who]?.prot ?? 0) > time { e.result = "protected"; me.spare += 1; if sneaked { ambush = true }; if t - protectedAt > 2500 { protectedAt = t; show(theyAre(c.light.who, "They", "").trimmingCharacters(in: .whitespaces) + " just got up. Wait.", 1.8) } } else if c.light.state < 2, c.light.crowd {
                 // Two players right beside each other and this circle not proven yet: nobody could tell afterwards which of them this shot was meant for.
                 e.result = "too close to tell"; me.spare += 1; refund(); if t - crowdAt > 2500 { crowdAt = t; show("Too close together.", 1.6) }
             } else if c.light.state < 2 {
@@ -527,7 +526,7 @@ final class Game: ObservableObject {
         var points = points
         if on(.revenge), grudge == who { grudge = nil; points *= 2; badge("Revenge: double", true) }
         if on(.steal), me.life < fullLife(slot) { me.life = min(fullLife(slot), me.life + 10) }
-        if on(.finale), !practice, table.stop > 0, table.stop - time < Game.finaleFrom { points = max(points, Int((Double(fullLife(who)) / Double(harm(slot))).rounded(.up))) }
+        if on(.finale), !practice, table.stop > 0, table.stop - time < Game.finaleFrom { points = max(points, Int((Double(fullLife(who) + (shielded(who) ? Kind.ward : 0)) / Double(harm(slot))).rounded(.up))) }
         me.hit += 1; rush(0.08); me.dmg[who] += points; landedAt = clockMs()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.055) { self.sound.play("hit", 1, after: 0.015); self.haptics.play(.hit); self.field?.mark(who, false, self.harm(self.slot) * points) }
     }
@@ -750,9 +749,10 @@ final class Game: ObservableObject {
     private func pocket() {
         bangSky = nil; held = true; cat = skyCat; keepShut()
         if cat { sound.play("pickup"); haptics.play(.reload); badge("Copycat is yours", true); return show("Yours. Press the phone.", 2.5) }
+        if classes { sound.play("pickup"); haptics.play(.reload); badge("\(kindOf(slot).moveName) is yours", true); return show("Yours. Its button is bottom left.", 2.5) }
         sound.play("pickup"); haptics.play(.reload); badge("Flashbang is yours", true); show("Yours. Press the lightning.", 2.5)
     }
-    private func drop() { held = false; ready = false; cat = false; if me.moveTo != 0 { me.moveTo = 0 }; ambush = false; grace = 0 }
+    private func drop() { held = false; ready = false; cat = false; if me.moveTo != 0 { me.moveTo = 0; me.ward = 0 }; ambush = false }
     /// The button waits until your thumb has left that corner for a moment, so that fast tapping never sets it off.
     func keepShut() { heldAt = clockMs() }
     /// The button: everyone else sees white for a moment.
@@ -762,11 +762,11 @@ final class Game: ObservableObject {
         if me.trouble == 1 { haptics.play(.dry); return show("Your flash doesn’t light up, so you can’t use it. Let the phone cool down.", 3) }
         if !practice, !classes || kindOf(slot).move == .flashbang, !seats.contains(where: { s in s != slot && others[s].map { $0.dead == 0 && $0.prot <= time } ?? false }) { haptics.play(.dry); return show("Hits nobody now. You keep it.", 2.4) }
         if classes, kindOf(slot).move != .flashbang { if pick(.safe) == 3 { me.prot = 0 }; move(kindOf(slot).move); return publish() }
-        let copy = cat; drop(); if classes { chargeAt = clockMs() + Kind.rest }; if me.prot > time, pick(.safe) == 3 { me.prot = 0 }
+        let copy = cat; drop(); if me.prot > time, pick(.safe) == 3 { me.prot = 0 }
         if copy { light() } else { explode() }; publish()
     }
     private func explode() {
-        bangAt = clockMs() + .random(in: Game.bangEvery); me.bang += 1; rush(0.2)
+        bangAt = clockMs() + .random(in: classes ? Kind.every : Game.bangEvery); me.bang += 1; rush(0.2)
         haptics.play(.bang, 0.7); used("flashbang", by: slot)
         if practice { show("In a match, this happens to everyone else.", 3.5); return dazzled() }
         sound.play("flashbang", 0.55); badge("Flashbang", true); show("They’re blind. Go!", law.blind / 1000 + 0.6)
@@ -926,18 +926,12 @@ final class Game: ObservableObject {
         if !watched.contains(where: { uses[$0.i].what == "shot heard" }) { used("shot heard", by: s, step: a.step, metres: a.metres) }
     }
     private func arm(_ t: Double) {
-        if classes {          // your class's own button, and no circles to shoot for it
-            let wait = playing ? max(0, Int(((chargeAt - t) / 1000).rounded(.up))) : 0; if recover != wait { recover = wait }
-            if fighting, !held, !moving, t >= chargeAt { held = true; cat = false; heldAt = chargeAt > 0 ? t : 0; if chargeAt > 0 { badge("\(kindOf(slot).moveName) is ready", true); sound.play("tick", 1.2); haptics.play(.tick) } }
-            if held, !ready, t - heldAt > 700 { ready = true }
-            bangSky = nil; return
-        }
         if held { if !ready, t - heldAt > 700 { ready = true }; bangSky = nil; return }          // one at a time
-        let copies = on(.cat) && fighting && !law.range
-        guard armed || copies else { bangSky = nil; return }          // the wait goes on while you're out. It used to start again, and then the next one came within seconds
-        if let s = bangSky { if t - s.born > Game.bangStays { bangSky = nil; bangAt = t + .random(in: Game.bangEvery) / 2 }; return }
-        if bangAt == 0 { bangAt = t + .random(in: copies ? Game.catFirst : Game.bangFirst) }
-        if t > bangAt, !blind, ammo > 0 || reloadSky?.spoken != true, let d = spot(Game.bangUp, besides: lifeSky) { skyCat = copies && (catNext || !armed); catNext = !skyCat; bangSky = Sky(dir: d, born: t); sound.play("tick", 1.2); show(skyCat ? "Copycat! Shoot it." : "Flashbang! Shoot it.", 2.5) }
+        let copies = on(.cat) && fighting && !law.range && !classes, every = classes ? Kind.every : Game.bangEvery
+        guard classes ? fighting && !moving : armed || copies else { bangSky = nil; return }          // the wait goes on while you're out. It used to start again, and then the next one came within seconds
+        if let s = bangSky { if t - s.born > Game.bangStays { bangSky = nil; bangAt = t + .random(in: every) / 2 }; return }
+        if bangAt == 0 { bangAt = t + .random(in: copies ? Game.catFirst : classes && !practice ? Kind.first : Game.bangFirst) }
+        if t > bangAt, !blind, ammo > 0 || reloadSky?.spoken != true, let d = spot(Game.bangUp, besides: lifeSky) { skyCat = copies && (catNext || !armed); catNext = !skyCat; bangSky = Sky(dir: d, born: t); sound.play("tick", 1.2); show((skyCat ? "Copycat" : classes ? kindOf(slot).moveName : "Flashbang") + "! Shoot it.", 2.5) }
     }
     /// A place in the room, not on top of the other circle.
     private func spot(_ up: Double, besides s: Sky?) -> [Double]? {
@@ -953,14 +947,21 @@ final class Game: ObservableObject {
     }
     private func smart() { if pick(.hurt) != 1 { lens.crack(1); sound.play("crack", 1, after: 0.03) }; sound.play("hurt"); sound.play("pain", 1, after: 0.09); sound.play("kick"); sound.play("buzz", 1, after: 0.05); haptics.play(.hurt); sound.muffle(550, 1.8) }
     private func hurt(_ from: Int, _ hits: Int) {
-        let n = nameOf(from), had = me.life, one = harm(from); hurtAt = clockMs()
-        me.got += min(hits, (had + one - 1) / one); me.life = max(0, had - one * hits); badge("-\(had - me.life) life" + (n == "Them" ? "" : ", " + n), false); field?.kick(.hurt, from: side(from) ?? 0); rush(0.45)
+        let n = nameOf(from), had = me.life, one = harm(from), held = time < me.moveTo ? min(me.ward, one * hits) : 0
+        me.got += min(hits, (had + held + one - 1) / one)
+        // The shield takes it first. What it can't take goes to your life.
+        if held > 0 {
+            me.ward -= held; sound.play("kick"); haptics.play(.near); badge("-\(held) shield" + (n == "Them" ? "" : ", " + n), false)
+            if me.ward == 0 { me.moveTo = 0; if let i = uses.lastIndex(where: { $0.what == "shield" && $0.by == slot }) { tell(i, "broken") }; sound.play("crack"); haptics.play(.hurt); show("Your shield broke.", 1.5) }
+            if held == one * hits { return publish() }
+        }
+        hurtAt = clockMs(); me.life = max(0, had + held - one * hits); badge("-\(had - me.life) life" + (n == "Them" ? "" : ", " + n), false); field?.kick(.hurt, from: side(from) ?? 0); rush(0.45)
         if me.life > 0 {
             smart(); return publish()
         }
         mayEnd = on(.fall) && law.kos > 0 && table.ko[from] + 1 >= law.kos ? clockMs() + 600 : 0
         grudge = from; me.kod[from] += 1; me.dead = time + law.out; cut = 0; shaken = 0
-        if moving { me.moveTo = 0; me.prot = 0 }; ambush = false; grace = 0
+        if moving { me.moveTo = 0; me.ward = 0 }; ambush = false
         torch.stop(); link?.clearChanges(); if lifeSky != nil { seenLife = table.pickN - 1 }; clearSky(); blind = false
         if pick(.voice) > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + (Sounds.silent("death", picks) ? 0.45 : 1.7)) { if self.me.dead > 0, self.table.ph == .play { self.sound.speak("You died.") } } }
         sound.play("down"); sound.play("death", 1, after: 0.06); sound.play("pulse", 0.7, after: 0.35); haptics.play(.out); sound.muffle(420)
@@ -974,7 +975,7 @@ final class Game: ObservableObject {
         show(me.prot == 0 ? "You’re up." : pick(.safe) == 3 ? "You’re up. Safe until you fire." : "You’re up. Safe for \(Int(law.safe / 1000)) seconds."); publish()
     }
     /// Keep flashing while you're in the match and on your feet.
-    private func flash() { if link != nil, table.ph == .count || table.ph == .play, me.dead == 0, !falling, !away, !(moving && kindOf(slot).move == .hide), me.rd == table.rd { torch.setLevel(power); torch.run(slot: table.place(slot), players: table.count4, start: 0) } }
+    private func flash() { if link != nil, table.ph == .count || table.ph == .play, me.dead == 0, !falling, !away, !dark, me.rd == table.rd { torch.setLevel(power); torch.run(slot: table.place(slot), players: table.count4, start: 0) } }
 
     private func pulse() {                                     // ten times a second
         let t = clockMs()
@@ -1041,7 +1042,7 @@ final class Game: ObservableObject {
         me = fresh(); me.rd = table.rd; round = table.rd; quick = []; ringAt = [:]; there = 0; lost = 0; losses = 0; fellAt = [:]; grudge = nil; hurtAt = 0; firedAt = 0; over = ""; falling = false
         // Joining a match that is already going: hits from before were meant for someone else.
         late4 = table.ph == .play ? Set(0..<4) : []; if table.ph == .play { me.prot = time + Game.safe }
-        radar.reset(players: max(2, table.seats.filter { $0 }.count), me: slot); flashFrom = [:]; met = []; late = []; lens.crack(0); adrenaline = 0; ammo = full; taken = [0, 0, 0, 0]; fed = [:]; clearSky(); bangAt = 0; catNext = true; drop(); chargeAt = 0; blind = false; blinds = []; protectedAt = 0; uses = []; watched = []; steps = [:]; catHits = 0
+        radar.reset(players: max(2, table.seats.filter { $0 }.count), me: slot); flashFrom = [:]; met = []; late = []; lens.crack(0); adrenaline = 0; ammo = full; taken = [0, 0, 0, 0]; fed = [:]; clearSky(); bangAt = 0; catNext = true; drop(); blind = false; blinds = []; protectedAt = 0; uses = []; watched = []; steps = [:]; catHits = 0
         seenLife = table.pickN; seenAt = clockMs() + 4000; hintAt = seenAt; waiting = false; sound.muffle(16000)
         camera.start { _ in }                                             // takes over another number of pictures a second, if chosen
         test = law.range ? Accuracy { [weak self] s in self?.show(s, 0) } : nil
@@ -1065,6 +1066,7 @@ final class Game: ObservableObject {
             if hid { radar.gone(s); flashFrom[s] = nil; ringAt[s] = nil }
             sound.play(hid ? "whiz" : "revive", 0.45, side: Float(side(s) ?? 0)); if fighting, !blind { show(hid ? theyAre(s, "They went dark", "went dark") : theyAre(s, "Their shield is up", "has the shield up"), 1.6) }
         }
+        if classes, table.ph == .play, let was, was.rd == p.rd, was.ward > 0, p.ward == 0, p.dead == 0, was.moveTo - time > 200 { sound.play("crack", 0.6, side: Float(side(s) ?? 0)); if fighting, !blind { show(theyAre(s, "Their shield broke", "lost the shield"), 1.4) } }
         if table.ph == .play, p.rd == table.rd, me.rd == table.rd { felt(s, p) }
         if link?.host == true { referee() }
     }
@@ -1079,7 +1081,7 @@ final class Game: ObservableObject {
             if time > me.prot { dazzled(); show(theyAre(s, "They set off a flashbang", "set off a flashbang"), law.blind / 1000 + 1) } else { sound.play("flashbang", 0.3) }          // safe is safe
         }
         fed["b\(s)"] = max(fed["b\(s)"] ?? 0, p.bang)          // older news that arrives late must not count twice
-        if time > me.prot || time < grace, !law.range, me.dead == 0, !falling, n > taken[s] { hurt(s, n - taken[s]) }
+        if time > me.prot, !law.range, me.dead == 0, !falling, n > taken[s] { hurt(s, n - taken[s]) }
         taken[s] = max(taken[s], n)
         copied(s, p)
         if p.same[slot] > fed["g\(s)"] ?? 0 { catHits += 1; fed["g\(s)"] = p.same[slot]; if fighting { show(me.catLow == 2 ? "Got them. Go!" : "They’re blind. Go!", 2); haptics.play(.hit) } }          // your Copycat found them the same way

@@ -216,14 +216,15 @@ final class Field: UIView {
                 let who = c.light.who, o = g.others[who], many = g.others.count > 1 || !(o?.name.isEmpty ?? true), all = Double(g.fullLife(who))
                 var label = many && !g.practice ? g.nameOf(who) : ""
                 if g.classes, !g.practice { label += (label.isEmpty ? "" : ", ") + g.kindOf(who).name }
-                ring("p\(who)", .player).set(c.at, c.r, on: c.d < c.r * g.law.reach, sure: c.light.state == 2 || g.pick(.early) == 1, shield: (o?.prot ?? 0) > (g.link?.time ?? 0), wall: g.shielded(who), life: g.law.range || g.on(.secret) ? nil : Double(o?.life ?? 100) / all, label: label, style: g.pick(.ring), glide: g.pick(.smooth), now: now, calm: calm)
+                ring("p\(who)", .player).set(c.at, c.r, on: c.d < c.r * g.law.reach, sure: c.light.state == 2 || g.pick(.early) == 1, shield: (o?.prot ?? 0) > (g.link?.time ?? 0), wall: g.shielded(who), life: g.law.range ? nil : g.shielded(who) ? Double(o?.ward ?? 0) / Double(Kind.ward) : g.on(.secret) ? nil : Double(o?.life ?? 100) / all, label: label, style: g.pick(.ring), glide: g.pick(.smooth), now: now, calm: calm)
             }
             if let p = g.target, p.at == nil || abs(p.at!.x) > w / 2 - 20 || abs(p.at!.y) > h / 2 - 20 { pointer = p.at ?? p.side }
-            let marks: [(String, Ring.Kind, Game.Sky?, Double, String)] = [("life", .life, g.lifeSky, Game.lifeStays, "+25 life"), (g.skyCat ? "cat" : "bang", g.skyCat ? .cat : .bang, g.bangSky, Game.bangStays, g.skyCat ? "Copycat" : "Flashbang"), ("reload", .reload, g.reloadSky, 0, "Reload")]
+            let own = g.kindOf(g.slot), found: (String, Ring.Kind, String) = g.classes ? ("mine-\(own.id)", own.move == .shield ? .shield : own.move == .hide ? .hide : .bang, own.moveName) : g.skyCat ? ("cat", .cat, "Copycat") : ("bang", .bang, "Flashbang")
+            let marks: [(String, Ring.Kind, Game.Sky?, Double, String)] = [("life", .life, g.lifeSky, Game.lifeStays, "+25 life"), (found.0, found.1, g.bangSky, Game.bangStays, found.2), ("reload", .reload, g.reloadSky, 0, "Reload")]
             for (key, kind, s, stays, name) in marks {
                 guard let s else { continue }
                 if let p = s.at { let size = r * Game.sky * (kind == .reload ? 1.25 : 1); ring(key, kind).set(p, size, on: hypot(p.x, p.y) < size, life: stays > 0 ? max(0, 1 - (clockMs() - s.born) / stays) : nil, label: name, now: now, calm: calm) }
-                if s.at == nil || abs(s.at!.x) > w / 2 - 20 || abs(s.at!.y) > h / 2 - 20 { if !s.spoken { continue }; pointer = s.at ?? s.side; tint = kind == .life ? Ring.green : kind == .bang ? Ring.amber : kind == .cat ? Ring.blue : UIColor.white.cgColor }
+                if s.at == nil || abs(s.at!.x) > w / 2 - 20 || abs(s.at!.y) > h / 2 - 20 { if !s.spoken { continue }; pointer = s.at ?? s.side; tint = kind.tint }
             }
         }
         if let p = g.target?.at, g.fighting { bulb.isHidden = g.target?.lit != true; bulb.position = p } else { bulb.isHidden = true }
@@ -235,7 +236,7 @@ final class Field: UIView {
 
     /// One circle. Opponents get a glowing ring, reload and life a dark scope to look through. Nothing else gets one.
     final class Ring {
-        enum Kind { case player, reload, life, bang, cat }
+        enum Kind { case player, reload, life, bang, cat, shield, hide; var tint: CGColor { switch self { case .life: return Ring.green; case .bang: return Ring.amber; case .cat, .shield: return Ring.blue; default: return UIColor.white.cgColor } } }
         let root = CALayer()
         var missed = 0.0
         private var struck = 0.0, first = 0.0, taken = 0
@@ -254,7 +255,7 @@ final class Field: UIView {
             if scope { dark.fillColor = UIColor(white: 0, alpha: 0.18).cgColor }
             main.strokeColor = kind == .player ? Self.hot : Self.ink; main.lineWidth = kind == .player ? 4.5 : 1.3
             if kind == .player { main.shadowColor = Self.hot; main.shadowRadius = 7; main.shadowOpacity = 0.9; main.shadowOffset = .zero }
-            back.strokeColor = UIColor(white: 1, alpha: 0.33).cgColor; back.lineWidth = 4; left.strokeColor = kind == .life ? Self.green : kind == .bang ? Self.amber : kind == .cat ? Self.blue : Self.ink; left.lineWidth = 4
+            back.strokeColor = UIColor(white: 1, alpha: 0.33).cgColor; back.lineWidth = 4; left.strokeColor = [.player, .reload, .hide].contains(kind) ? Self.ink : kind.tint; left.lineWidth = 4
             icon.lineWidth = 2; icon.lineJoin = .round; icon.strokeColor = Self.ink
             box.backgroundColor = UIColor(red: 0.04, green: 0.04, blue: 0.05, alpha: 0.8).cgColor; box.borderColor = UIColor(white: 1, alpha: 0.35).cgColor; box.borderWidth = 1; box.cornerRadius = 3; box.isHidden = true
             text.font = UIFont(name: "WinkMono-SemiBold", size: 13) ?? UIFont.monospacedSystemFont(ofSize: 13, weight: .semibold); text.fontSize = 13; text.alignmentMode = .center; text.contentsScale = 3; text.foregroundColor = Self.ink; text.isHidden = true
@@ -273,7 +274,7 @@ final class Field: UIView {
             dark.path = circle; main.path = circle
             let scope = kind != .player, outer = scope ? r * 0.72 : r + 9
             if kind == .player {
-                main.lineWidth = hit < 0.13 ? 9 : wall ? 6 : shield ? 3 : on ? 7 : 4.5
+                main.lineWidth = hit < 0.13 ? 9 : wall ? on ? 8 : 6 : shield ? 3 : on ? 7 : 4.5
                 main.strokeColor = wall ? Self.blue : shield ? Self.ink : Self.hot; main.shadowOpacity = shield ? 0 : 0.9
                 main.lineDashPattern = wall ? nil : shield ? [3, 7] : sure ? nil : [NSNumber(value: r * 1.2), NSNumber(value: r * 0.37)]          // four strokes until the next flash proves it, then closed
                 if style == 1 { main.lineWidth = hit < 0.13 ? 5 : on ? 3.5 : 2; main.shadowOpacity = 0; dark.lineWidth = main.lineWidth + 2.5 } else { dark.lineWidth = 9 }
@@ -289,6 +290,7 @@ final class Field: UIView {
                 harm.frame = CGRect(x: -40, y: -r - 32 - (calm ? 0 : min(1, hit / 0.6) * 10), width: 80, height: 22)          // above the circle, not on their face
             }
             let bar = life != nil && !shield
+            if kind == .player { left.strokeColor = wall ? Self.blue : Self.ink }          // while their shield is up, the four pieces are what is left of it
             back.isHidden = !bar; left.isHidden = !bar
             if bar, let life {
                 func arcs(_ part: Double) -> CGPath {
@@ -301,9 +303,9 @@ final class Field: UIView {
                 back.path = arcs(1); left.path = arcs(life)
             }
             if scope {
-                let k = r / 46, p = UIBezierPath(), tint = kind == .life ? Self.green : kind == .bang ? Self.amber : kind == .cat ? Self.blue : on ? Self.hot : Self.ink
+                let k = r / 46, p = UIBezierPath(), tint = kind == .reload ? on ? Self.hot : Self.ink : kind.tint
                 func go(_ pts: [(Double, Double)], _ close: Bool) { for (i, q) in pts.enumerated() { let c = CGPoint(x: q.0 * k, y: q.1 * k); i == 0 ? p.move(to: c) : p.addLine(to: c) }; if close { p.close() } }
-                if kind == .life { go([(-5, -16), (5, -16), (5, -5), (16, -5), (16, 5), (5, 5), (5, 16), (-5, 16), (-5, 5), (-16, 5), (-16, -5), (-5, -5)], true) } else if kind == .bang { go([(4, -20), (-11, 3), (-2, 3), (-4, 20), (11, -3), (2, -3)], true) } else if kind == .cat { go([(-17, -14), (-3, -14), (-3, 14), (-17, 14)], true); go([(3, -14), (17, -14), (17, 14), (3, 14)], true); go([(-12, 9), (-8, 9)], false); go([(8, 9), (12, 9)], false) } else { go([(-9, 15), (-9, -5), (-8, -13), (-5, -19), (5, -19), (8, -13), (9, -5), (9, 15)], true); for y in [8.0, 1, -6] { go([(-9, y), (9, y)], false) } }
+                if kind == .life { go([(-5, -16), (5, -16), (5, -5), (16, -5), (16, 5), (5, 5), (5, 16), (-5, 16), (-5, 5), (-16, 5), (-16, -5), (-5, -5)], true) } else if kind == .bang { go([(4, -20), (-11, 3), (-2, 3), (-4, 20), (11, -3), (2, -3)], true) } else if kind == .cat { go([(-17, -14), (-3, -14), (-3, 14), (-17, 14)], true); go([(3, -14), (17, -14), (17, 14), (3, 14)], true); go([(-12, 9), (-8, 9)], false); go([(8, 9), (12, 9)], false) } else if kind == .shield { go([(0, -20), (16, -14), (15, 3), (9, 13), (0, 20), (-9, 13), (-15, 3), (-16, -14)], true) } else if kind == .hide { go([(-19, 0), (-10, 8), (0, 11), (10, 8), (19, 0), (10, -8), (0, -11), (-10, -8)], true); go([(-15, 17), (15, -17)], false) } else { go([(-9, 15), (-9, -5), (-8, -13), (-5, -19), (5, -19), (8, -13), (9, -5), (9, 15)], true); for y in [8.0, 1, -6] { go([(-9, y), (9, y)], false) } }
                 icon.path = p.cgPath; icon.strokeColor = tint; main.strokeColor = tint
             }
             box.isHidden = label.isEmpty; text.isHidden = label.isEmpty

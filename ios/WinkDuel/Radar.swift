@@ -168,7 +168,16 @@ final class Radar {
         }
     }
     /// How long this phone's own flash takes before the room really changes, once that is known.
-    var ownDelay: (off: Double, on: Double)? { locked { var a = 0.0, c = 0.0; return bc_ownlag(&own, &a, &c) != 0 ? (a, c) : nil } }
+    /// It stays the same from match to match, and in a bright room it can't be measured at all: so the last good measurement is kept.
+    var ownDelay: (off: Double, on: Double)? {
+        locked {
+            var a = 0.0, c = 0.0
+            guard bc_ownlag(&own, &a, &c) != 0, a < 80, c < 100 else { return kept }
+            if own.got.0 >= 9, own.got.1 >= 9, kept == nil || abs(kept!.off - a) > 3 || abs(kept!.on - c) > 3 { kept = (a, c); UserDefaults.standard.set([a, c], forKey: "delay") }
+            return (a, c)
+        }
+    }
+    private var kept: (off: Double, on: Double)? = { let v = UserDefaults.standard.array(forKey: "delay") as? [Double] ?? []; return v.count == 2 && v.allSatisfy { $0 > 0 && $0 < 100 } ? (v[0], v[1]) : nil }()
     var last: Double { locked { newest } }
     var count: (frames: Int, lights: Int) { locked { (frames, lights) } }
     /// Every light that is, or may be, a player, in the picture taken at `t`. Measured from the picture's middle.

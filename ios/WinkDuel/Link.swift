@@ -4,8 +4,8 @@ import QuartzCore
 
 /// What a phone tells the others about its player. Only running totals and current values, so a lost message is repaired by the next one.
 struct Player: Codable, Equatable {
-    /// Which class this player plays, and until when its Shield or Hide lasts, on the host's clock. 0: neither. See Classes.swift.
-    var kind = 0, moveTo = 0.0
+    /// Which class this player plays, until when its Shield or Hide lasts, on the host's clock (0: neither), and what is left of the shield. See Classes.swift.
+    var kind = 0, moveTo = 0.0, ward = 0
     var name = "", rd = -1, life = 100, dead = 0.0, prot = 0.0, again = 0
     /// A new number each time someone joins, so that a returning player starts from nothing on every phone.
     var id = 0
@@ -25,7 +25,7 @@ struct Player: Codable, Equatable {
         var p = self
         func n(_ v: Int) -> Int { min(100_000, max(-1, v)) }
         func four(_ a: [Int]) -> [Int] { (0..<4).map { $0 < a.count ? max(0, n(a[$0])) : 0 } }
-        p.trouble = min(2, max(0, trouble)); p.name = Player.tidy(name); p.rd = n(rd); p.life = min(200, max(0, life)); p.kind = min(Kind.all.count - 1, max(0, kind)); if !p.moveTo.isFinite { p.moveTo = 0 }; p.again = n(again)
+        p.trouble = min(2, max(0, trouble)); p.name = Player.tidy(name); p.rd = n(rd); p.life = min(200, max(0, life)); p.kind = min(Kind.all.count - 1, max(0, kind)); if !p.moveTo.isFinite { p.moveTo = 0 }; p.ward = min(Kind.ward, max(0, ward)); p.again = n(again)
         p.dmg = four(dmg); p.kod = four(kod); p.near = four(near); p.same = four(same); p.cat = max(0, n(cat)); p.catLow = min(2, max(0, catLow)); if !p.catAt.isFinite { p.catAt = 0 }
         p.shot = n(shot); p.hit = n(hit); p.spare = n(spare); p.dry = n(dry); p.rel = n(rel); p.pick = n(pick); p.shake = n(shake); p.got = n(got); p.claimN = n(claimN); p.bang = n(bang)
         return p
@@ -54,6 +54,8 @@ struct Rules: Codable, Equatable {
     var range: Bool { pick(.range) == 1 }
     /// Everyone plays a class, with its own life, damage and button.
     var classes: Bool { pick(.kinds) == 1 && !range }
+    /// With classes: everyone fires as fast as they tap, and each class has its own number of bullets.
+    var freely: Bool { classes && pick(.load) == 1 }
     /// Knockouts, or times knocked out, before you can find flashbangs. nil: never.
     var bangAfter: Int? { [nil, pick(.clear) == 1 ? 1 : 2, 0][pick(.bang)] }
     var blind: Double { [1000, 2000, 3000][pick(.blind)] }
@@ -78,7 +80,7 @@ private struct Message: Codable {
     var player: Player? = nil, table: Table? = nil, changes: [Change]? = nil, delay: [Double]? = nil
     /// Half of the key for measuring the distance to player `to`, see Distance.swift.
     var key: Data? = nil, to: Int? = nil
-    static let version = 9
+    static let version = 10
 }
 private struct Version: Decodable { var v: Int }
 

@@ -46,15 +46,19 @@ Do this in a lit room first. Stand 3 metres apart.
 
 Then play again at 1 metre, at 8 metres, in the dark, and outside. For sunlight, choose a brighter flash in the **Lab**, page Seeing.
 
-## Classes (test version, build 27.2)
+## Classes (test version, build 28)
 
-Only in the version from the branch `classes-dev`: https://github.com/trifmihai/wink-duel/raw/classes-dev/ios/download/WinkDuel-27.2.ipa . Everyone picks a class before the match, in the main menu, in the lobby or on the result. The menu shows how many kills each class needs, and your own kills so far, but nothing is locked. **Lab**, page **New**, switches classes off for everyone.
+Only in the version from the branch `classes-dev`: https://github.com/trifmihai/wink-duel/raw/classes-dev/ios/download/WinkDuel-28.ipa . Everyone picks a class before the match, in the main menu, in the lobby or on the result. The menu shows how many kills each class needs, and your own kills so far, but nothing is locked. **Lab**, page **New**, switches classes off for everyone.
 
-| | Kills | Life | Damage | Shots a second | Button, again after 25 seconds |
+| | Kills | Life | Damage | Shots a second | Ability |
 |---|---|---|---|---|---|
 | Soldier | 0 | 100 | 17 | 2 | Flashbang: everyone else sees white for a second |
-| Tank | 25 | 145 | 13 | 2 | Shield: 3 seconds without damage, but you can't fire |
+| Tank | 25 | 120 | 13 | 2 | Shield: 40 extra life in front of yours, for 4 seconds or until it breaks. You can fire meanwhile, and a flashbang goes through it |
 | Assassin | 75 | 80 | 28 | 1.5 | Hide: your flash is dark for 3 seconds, but you can't fire. Your first shot afterwards counts double |
+
+Nobody starts with an ability. Its circle comes somewhere in the room 8 to 15 seconds into the match and stays for 12 seconds. Shoot it, then press the button at the bottom left whenever you like. The next one comes 30 to 45 seconds after you used it, and sooner if you missed it.
+
+**Lab**, page **New**, "Classes: how fast you fire" lets you try the other idea: everyone fires as fast as they tap, up to 4 shots a second, and Assassin has 7 bullets, Soldier 12 and Tank 14.
 
 All numbers are in `WinkDuel/Classes.swift`. Every phone in the match needs this version.
 

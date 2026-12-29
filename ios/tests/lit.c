@@ -1,7 +1,7 @@
 // Lit rooms. Works in real light levels (lux, candela, cd/m2) with the camera's own exposure, so that a flash is as small and as weak against white walls, windows and lamps
 // as it is on a real iPhone, and says for every missing circle why it is missing.
 // Usage: lit <first> <last> <step>. Rooms by id % 5: 0 lit room, 1 window behind or beside them, 2 lamps in view, 3 outside by day, 4 dark room, to compare with.
-// Scenes 0 to 199 are for tuning, 200 to 399 are set aside. LEVEL=0.2 the flash, LITLEVEL=0.2 the flash in lit rooms, KNOWN=1 phones know their flash delay in lit rooms too. lit.sh runs it.
+// Scenes 0 to 199 are for tuning, 200 to 399 are set aside. DAY=1 the third way is on in lit rooms, as in the app by day. LEVEL=0.2 the flash, LITLEVEL=0.2 the flash in lit rooms, KNOWN=1 phones know their flash delay in lit rooms too. lit.sh runs it.
 #include "beacon.h"
 #include <math.h>
 #include <stdio.h>
@@ -55,7 +55,7 @@ int main(int c, char **v) {
     for (int p = n - 1; p > 0; p--) { double k = 57.3 / metres[p], body = base * (R() < .35 ? rnd(.6, .9) : rnd(.03, .45)) * lrnd(.4, 1.3), phone = base * (R() < .4 ? rnd(.5, .85) : rnd(.03, .3)) * lrnd(.5, 1.3); paint(az[p] + .05 * k, el[p] - .42 * k, .46 * k, .7 * k, body, .05 * k, 0); paint(az[p] + .03 * k, el[p] + .1 * k, .2 * k, .26 * k, base * .3, .06 * k, 0); paint(az[p] + .022 * k, el[p] - .06 * k, .074 * k, .15 * k, phone, 0, 0); }
     // ---- flashes and messages, as in the game
     int path = R() * 5, badnet = R() < .1; double SECS = 4500, shake = lrnd(.12, 1.1), lagOff = rnd(3, 30), lagOn = rnd(8, 65), jit = rnd(2, 6), speed = rnd(.6, 1.4), fps = 60, clock = rnd(-6, 6), ph = rnd(0, 6); int known = R() < .9 && (dark || KNOWN);
-    Beacon *b = bc_new(); bc_reset(b, n); bc_mine(b, 0); double start = rnd(-1500, -900); static double real[4][MAXK], cmd[4][MAXK], arrive[4][MAXK]; static int told[4][MAXK]; memset(told, 0, sizeof told); int K = (SECS + 1500) / 175 + 6; double lags[4][2];
+    Beacon *b = bc_new(); bc_reset(b, n); bc_mine(b, 0); bc_day(b, !dark && env("DAY", 0)); double start = rnd(-1500, -900); static double real[4][MAXK], cmd[4][MAXK], arrive[4][MAXK]; static int told[4][MAXK]; memset(told, 0, sizeof told); int K = (SECS + 1500) / 175 + 6; double lags[4][2];
     for (int p = 0; p < n; p++) { lags[p][0] = p ? lagOff : rnd(3, 30); lags[p][1] = p ? lagOn : rnd(8, 65); for (int k = 0; k < K; k++) { cmd[p][k] = bc_due(p, start, k) + rnd(0, 6) - (known ? lags[p][k & 1] : 0); if (k && cmd[p][k] < cmd[p][k - 1] + 40) cmd[p][k] = cmd[p][k - 1] + 40; real[p][k] = cmd[p][k] + lags[p][k & 1] + gauss() * jit * .6; double net = badnet ? rnd(20, 160) : rnd(6, 40); while (R() < (badnet ? .2 : .02)) net += 50; arrive[p][k] = p ? cmd[p][k] + net : cmd[p][k]; } if (known) bc_prior(b, p, fmax(1, lags[p][0] + rnd(-6, 6)), fmax(1, lags[p][1] + rnd(-6, 6))); }
     double white = 0, bias = 1, goal = 1, t = rnd(0, 16), pose = -200, gyro = 0, since[4], seen = 0, shown = 0, wrong = 0, sure = 0, swap = 0, worst = 0, gap[4] = {0}, late[64], frames = 0; int lates = 0, had[4] = {0}, first = 1; for (int p = 0; p < 4; p++) since[p] = -1; long why[6] = {0}; double bright = 0, nextShot = rnd(700, 1100); int shots = 0, landed = 0, tries = 0, falseHits = 0, crowds = 0, other = 0; struct { double born, t; int p, who, on[4]; } wait[8]; int waits = 0;
     while (t < SECS) { t += 1000 / fps;

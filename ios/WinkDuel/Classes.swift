@@ -5,18 +5,24 @@ import SwiftUI
 struct Kind: Identifiable {
     enum Move { case flashbang, shield, hide }
     let id: Int, name: String, icon: String
-    /// life: at the start. damage: what one hit takes. gap: ms between two shots. kills: how many it needs before it opens.
-    let life: Int, damage: Int, gap: Double, kills: Int
+    /// life: at the start. damage: what one hit takes. gap: ms between two shots. kills: how many it needs before it opens. bullets: only if the Lab says "Tap freely, own bullets".
+    let life: Int, damage: Int, gap: Double, kills: Int, bullets: Int
     let move: Move, moveName: String, moveIcon: String, does: String
 
     static let all = [
-        Kind(id: 0, name: "Soldier", icon: "star.fill", life: 100, damage: 17, gap: 500, kills: 0, move: .flashbang, moveName: "Flashbang", moveIcon: "bolt.fill", does: "Everyone else sees white for a moment and can’t fire."),
-        Kind(id: 1, name: "Tank", icon: "shield.fill", life: 145, damage: 13, gap: 500, kills: 25, move: .shield, moveName: "Shield", moveIcon: "shield.fill", does: "3 seconds without damage or flashbangs. You can’t fire meanwhile."),
-        Kind(id: 2, name: "Assassin", icon: "eye.slash.fill", life: 80, damage: 28, gap: 667, kills: 75, move: .hide, moveName: "Hide", moveIcon: "eye.slash.fill", does: "Your flash goes dark for 3 seconds, so nobody gets a circle on you. You can’t fire meanwhile. Your first shot afterwards counts double."),
+        Kind(id: 0, name: "Soldier", icon: "star.fill", life: 100, damage: 17, gap: 500, kills: 0, bullets: 12, move: .flashbang, moveName: "Flashbang", moveIcon: "bolt.fill", does: "Everyone else sees white for a moment and can’t fire."),
+        Kind(id: 1, name: "Tank", icon: "shield.fill", life: 120, damage: 13, gap: 500, kills: 25, bullets: 14, move: .shield, moveName: "Shield", moveIcon: "shield.fill", does: "40 extra life in front of yours, for 4 seconds or until it breaks. You can still fire. A flashbang goes through it."),
+        Kind(id: 2, name: "Assassin", icon: "eye.slash.fill", life: 80, damage: 28, gap: 667, kills: 75, bullets: 7, move: .hide, moveName: "Hide", moveIcon: "eye.slash.fill", does: "Your flash goes dark for 3 seconds, so nobody gets a circle on you. You can’t fire meanwhile. Your first shot afterwards counts double."),
     ]
     static func of(_ n: Int) -> Kind { all[min(all.count - 1, max(0, n))] }
-    /// ms: how long Shield and Hide last, and until the button works again, counted from the press. grace: a shot that was already on its way when the shield went up still counts.
-    static let lasts = 3000.0, rest = 25000.0, grace = 150.0
+    /// What a shield takes before it breaks. The rest of that hit goes to your life.
+    static let ward = 40
+    /// ms: how long Hide and Shield last.
+    static let lasts = 3000.0, wardLasts = 4000.0
+    /// ms: until the first circle with your ability comes, and from using one (or missing it) to the next. You have to find it and shoot it, like the flashbang.
+    static let first = 8000.0...15000.0, every = 30000.0...45000.0
+    /// ms between two shots at most when everyone taps freely: a fast thumb helps, but doesn't decide.
+    static let quickest = 250.0
     /// This is the version for trying them out: the kills are shown, and nothing is locked.
     static let allOpen = true
     func open(_ kills: Int) -> Bool { Kind.allOpen || kills >= self.kills }
@@ -36,7 +42,7 @@ struct ClassesView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Your kills: \(game.kills)").font(.mono(18, "Bold"))
-                        Text("Only kills in matches against other people count. This is a test version: every class is open already.").foregroundStyle(Color.dim).lineSpacing(4)
+                        Text("Only kills in matches against other people count. This is a test version: every class is open already. You don’t start with your ability: shoot its circle in the room to take it.").foregroundStyle(Color.dim).lineSpacing(4)
                         if !game.classes { Text("Classes are switched off in the Lab, page New.").foregroundStyle(Color.hot).lineSpacing(4) }
                     }.fixedSize(horizontal: false, vertical: true)
                     ForEach(Kind.all) { k in card(k) }
@@ -55,9 +61,9 @@ struct ClassesView: View {
                     Spacer(minLength: 4)
                     Text(k.kills == 0 ? "FROM THE START" : "\(k.kills) KILLS").font(.mono(12, "SemiBold")).foregroundStyle(k.kills == 0 ? Color.dim : .bang)
                 }
-                stat("Life", "\(k.life)", Double(k.life) / 145)
+                stat("Life", "\(k.life)", Double(k.life) / 120)
                 stat("Damage", "\(k.damage) a hit", Double(k.damage) / 28)
-                stat("Fires", k.speed, 500 / k.gap)
+                if game.law.freely { stat("Bullets", "\(k.bullets)", Double(k.bullets) / 14) } else { stat("Fires", k.speed, 500 / k.gap) }
                 HStack(alignment: .top, spacing: 12) {
                     Image(systemName: k.moveIcon).font(.system(size: 14, weight: .bold)).foregroundStyle(Color.bang).frame(width: 28, height: 18)
                     Text("\(Text(k.moveName + ".").font(.mono(13, "SemiBold"))) \(k.does)").lineSpacing(4).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
@@ -75,21 +81,18 @@ struct ClassesView: View {
     }
 }
 
-/// The button of your class, bottom left during a match. While it recovers it shows the seconds, and taps go through it to the weapon.
+/// The button of your class, bottom left once you have found your ability.
 struct MoveButton: View {
     @ObservedObject var game: Game
     var body: some View {
-        let k = Kind.of(game.me.kind), charging = game.recover > 0
+        let k = Kind.of(game.me.kind)
         Button { game.useBang() } label: {
             ZStack {
                 Circle().fill(.black.opacity(0.4))
-                Circle().strokeBorder(charging ? Color.edge : .bang, lineWidth: 2.5)
-                if charging {
-                    Circle().inset(by: 1.25).trim(from: 0, to: max(0, 1 - Double(game.recover) / (Kind.rest / 1000))).stroke(Color.bang, lineWidth: 2.5).rotationEffect(.degrees(-90))
-                    Text("\(game.recover)").font(.mono(20, "Bold")).foregroundStyle(Color.ink)
-                } else { Image(systemName: k.moveIcon).font(.system(size: 24, weight: .bold)).foregroundStyle(Color.bang) }
+                Circle().strokeBorder(Color.bang, lineWidth: 2.5)
+                Image(systemName: k.moveIcon).font(.system(size: 24, weight: .bold)).foregroundStyle(Color.bang)
             }.frame(width: 62, height: 62).contentShape(Circle())
-        }.buttonStyle(.plain).opacity(charging || game.ready ? 1 : 0.45).allowsHitTesting(game.ready)
-            .accessibilityLabel(charging ? "\(k.moveName), ready in \(game.recover) seconds" : "Use \(k.moveName)")
+        }.buttonStyle(.plain).opacity(game.ready ? 1 : 0.45).allowsHitTesting(game.ready)
+            .accessibilityLabel("Use \(k.moveName)")
     }
 }
