@@ -57,7 +57,7 @@ final class Field: UIView {
         white.backgroundColor = UIColor.white.cgColor; white.opacity = 0
         for (l, wide, c) in [(loadEdge, 9.0, UIColor(white: 0, alpha: 0.55)), (loadBack, 5.0, UIColor(white: 1, alpha: 0.25)), (loadArc, 5.0, UIColor.white)] { l.path = UIBezierPath(arcCenter: .zero, radius: 29, startAngle: -.pi / 2, endAngle: 1.5 * .pi, clockwise: true).cgPath; l.fillColor = nil; l.strokeColor = c.cgColor; l.lineWidth = wide; gauge.addSublayer(l) }
         loadArc.lineCap = .round; gauge.isHidden = true
-        for t in [loadTime, loadText, arrowText] { let face = CATextLayer(); for l in [t, face] { Ring.write(l, 15); l.isWrapped = t === arrowText }; face.shadowOpacity = 0; t.addSublayer(face); t.isHidden = true }; gauge.addSublayer(loadTime); gauge.addSublayer(loadText)
+        for t in [loadTime, loadText, arrowText] { let face = CATextLayer(); for l in [t, face] { Ring.write(l, 15); l.isWrapped = t === arrowText; l.actions = ["contents": NSNull(), "string": NSNull()] }; face.shadowOpacity = 0; t.addSublayer(face); t.isHidden = true }; gauge.addSublayer(loadTime); gauge.addSublayer(loadText)
         for l in [hurtLayer, eyes, gauge, forceEdge, force, dotEdge, dot, crossEdge, cross, slip, arrowEdge, arrow, arrowText, safe, white, red, eyesText] { layer.addSublayer(l) }
         game.field = self
     }
@@ -235,7 +235,7 @@ final class Field: UIView {
             put(arrowText, "EMPTY\n" + g.how.text, 14 * k, CGRect(x: w / 2 + tx - wide / 2, y: h / 2 + ty - high / 2, width: wide, height: high), UIColor(white: 0.97, alpha: 1).cgColor)
         }
     }
-    /// Letters with a black edge of 1.7 points and no box: also readable on a white sheet under a lamp, where people stood empty in the recordings of build 30.
+    /// Letters with a black edge of 1.7 points and no box: they change at once, a fade would blur a number that changes ten times a second. also readable on a white sheet under a lamp, where people stood empty in the recordings of build 30.
     private func put(_ t: CATextLayer, _ s: String, _ size: CGFloat, _ r: CGRect, _ color: CGColor) {
         guard let face = t.sublayers?.first as? CATextLayer else { return }
         let what = "\(s) \(size) \(color === Ring.hot)"
