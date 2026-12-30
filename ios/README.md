@@ -48,7 +48,7 @@ Then play again at 1 metre, at 8 metres, in the dark, and outside. For sunlight,
 
 ## Classes (test version, build 28)
 
-Only in the version from the branch `classes-dev`: https://github.com/trifmihai/wink-duel/raw/classes-dev/ios/download/WinkDuel-28.ipa . Everyone picks a class before the match, in the main menu, in the lobby or on the result. The menu shows how many kills each class needs, and your own kills so far, but nothing is locked. **Lab**, page **New**, switches classes off for everyone.
+Only in the version from the branch `classes-dev`. Everyone picks a class before the match, in the main menu, in the lobby or on the result. The menu shows how many kills each class needs, and your own kills so far, but nothing is locked. **Lab**, page **New**, switches classes off for everyone.
 
 | | Kills | Life | Damage | Shots a second | Ability |
 |---|---|---|---|---|---|
