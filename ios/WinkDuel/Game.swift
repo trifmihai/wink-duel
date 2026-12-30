@@ -31,7 +31,8 @@ final class Game: ObservableObject {
     @Published var ammo = Game.bullets
     @Published var say = ""
     @Published var big = ""
-    @Published var tag: Tag?, ammoTag: Tag?
+    @Published var tag: Tag?
+    @Published var ammoTag: Tag?
     @Published var practice = false
     @Published var waiting = false
     @Published var shaken = 0.0                                       // 0 to 1: how much of the shaking that gets you up faster is done

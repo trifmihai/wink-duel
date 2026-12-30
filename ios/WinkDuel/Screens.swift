@@ -304,7 +304,7 @@ struct Gate: View {
     private func line(_ t: String, _ icon: String? = nil) -> some View { HStack(spacing: 7) { if let icon { Image(systemName: icon).font(.system(size: 11 * k, weight: .black)) }; Text(t).font(.mono(12.5 * k, "SemiBold")).lineLimit(1).minimumScaleFactor(0.7) }.foregroundStyle(Color.ink) }
     /// Like the menus: dark glass with the corners of a viewfinder. Small, and low enough to leave the middle free.
     private func sign<V: View>(@ViewBuilder _ v: () -> V) -> some View {
-        v().padding(.horizontal, 15).padding(.vertical, 9).background(.black.opacity(0.5)).overlay { Finder().stroke(Color.white.opacity(0.65), lineWidth: 1.5) }.compositingGroup().offset(y: 112 * max(1, k * 0.95)).accessibilityElement(children: .combine)
+        v().padding(.horizontal, 15).padding(.vertical, 9).background(.black.opacity(0.5)).overlay { Brackets().stroke(Color.white.opacity(0.65), lineWidth: 1.5) }.compositingGroup().offset(y: 112 * max(1, k * 0.95)).accessibilityElement(children: .combine)
     }
     /// For the automatic check: this reason is on the screen now.
     struct Seen: ViewModifier {

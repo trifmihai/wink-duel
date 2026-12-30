@@ -32,7 +32,7 @@ struct Badge: View {
     var body: some View { Image(systemName: kind.icon).font(.system(size: size * 0.48, weight: .bold)).foregroundStyle(lit ? Color.black : .ink).frame(width: size, height: size).background(lit ? Color.ink : .white.opacity(0.13), in: RoundedRectangle(cornerRadius: 3)).accessibilityHidden(true) }
 }
 /// The four corners of a viewfinder, around the few words that appear in the middle of a match.
-struct Finder: Shape {
+struct Brackets: Shape {
     func path(in r: CGRect) -> Path { Path { p in let l = 9.0; for (x, y, a, b) in [(r.minX, r.minY, l, l), (r.maxX, r.minY, -l, l), (r.maxX, r.maxY, -l, -l), (r.minX, r.maxY, l, -l)] { p.move(to: CGPoint(x: x + a, y: y)); p.addLine(to: CGPoint(x: x, y: y)); p.addLine(to: CGPoint(x: x, y: y + b)) } } }
 }
 /// Only for developers: the three ways of reloading, to compare them. The host's choice counts for everyone, in practice it is your own.
