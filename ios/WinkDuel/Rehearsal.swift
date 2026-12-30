@@ -178,12 +178,12 @@ enum Rehearsal {
         check(g.calls == 1, "asked \(g.calls) time, not again and again"); await picture("one-more")
         await push("x"); check(asks && g.screen == .game, "the X asks before it ends the duel"); await picture("leave-result"); await push("stay"); check(!asks && g.table.ph == .end, "staying keeps the duel")
         await push("lab"); await picture("lab-one-more"); await push("close"); await pause(1)
-        check(g.calls == 1 && g.table.ph == .end, "nothing began by itself")
+        check(g.calls == 1 && g.table.ph == .end, "nothing began by itself"); await push("setup"); await picture("setup-result"); await push("close"); await pause(1)
         g.again()
         check(await until(10) { g.table.ph == .play && g.table.rd == rd + 1 }, "one tap, and the next match began")
         // Second match: the guest doesn't fire, so this phone wins.
         partner?.calm = true; calm = false; playFrom = clockMs() + 1500
-        await fallen(g, lost: false); await pause(1.5); await picture("result-new"); g.leave(); partner = nil; await pause(3)
+        await fallen(g, lost: false); await pause(1.5); await picture("result-new"); g.leave(); partner = nil; await pause(3); g.screen = .seek; await pause(1); await picture("join"); g.screen = .home; await pause(1)
         // A match without a single shot, and with a lost connection.
         calm = true; g.start(host: true)
         check(await until(20) { g.screen == .game }, "a new duel is open"); partner = Partner(); partner?.calm = true
