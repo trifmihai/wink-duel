@@ -46,19 +46,23 @@ Do this in a lit room first. Stand 3 metres apart.
 
 Then play again at 1 metre, at 8 metres, in the dark, and outside. For sunlight, choose a brighter flash in the **Lab**, page Seeing.
 
-## Classes (test version, build 28)
+## Classes (test version, build 29)
 
-Only in the version from the branch `classes-dev`. Everyone picks a class before the match, in the main menu, in the lobby or on the result. The menu shows how many kills each class needs, and your own kills so far, but nothing is locked. **Lab**, page **New**, switches classes off for everyone.
+Only in the version from the branch `classes-dev`. Everyone picks a class in the main menu, in the lobby or on the result. Before the match every phone shows who plays which class, how many hits you need, and what helps against it. The menu shows how many kills each class needs, but nothing is locked. **Lab**, page **New**, switches classes off for everyone.
 
-| | Kills | Life | Damage | Shots a second | Ability |
-|---|---|---|---|---|---|
-| Soldier | 0 | 100 | 17 | 2 | Flashbang: everyone else sees white for a second |
-| Tank | 25 | 120 | 13 | 2 | Shield: 40 extra life in front of yours, for 4 seconds or until it breaks. You can fire meanwhile, and a flashbang goes through it |
-| Assassin | 75 | 80 | 28 | 1.5 | Hide: your flash is dark for 3 seconds, but you can't fire. Your first shot afterwards counts double |
+Every tap fires. There is no limit on speed: life, damage, bullets and the time to reload keep the classes even.
+
+| | Kills | Life | Damage | Bullets | Reload | Gun | Ability |
+|---|---|---|---|---|---|---|---|
+| Soldier | 0 | 130 | 23 | 13 | 1.1 s longer | As before | Flashbang: everyone else sees white for a second |
+| Tank | 25 | 240 | 11 | 22 | 2.9 s longer | Heavy machine gun | Shield: 50 extra life in front of yours, for 3.5 seconds or until it breaks. You can fire meanwhile, and a flashbang goes through it |
+| Assassin | 75 | 100 | 28 | 9 | Raise the phone, done | Sniper rifle | Hide: your flash is dark for 3 seconds, but you can't fire. Your first shot afterwards counts double |
 
 Nobody starts with an ability. Its circle comes somewhere in the room 8 to 15 seconds into the match and stays for 12 seconds. Shoot it, then press the button at the bottom left whenever you like. The next one comes 30 to 45 seconds after you used it, and sooner if you missed it.
 
-**Lab**, page **New**, "Classes: how fast you fire" lets you try the other idea: everyone fires as fast as they tap, up to 4 shots a second, and Assassin has 7 bullets, Soldier 12 and Tank 14.
+**The circle around an opponent** has one piece for each hit they can still take from you. Each hit breaks one off. Yellow means half or less, red and LAST HIT mean the next one knocks them out.
+
+**How even they are**, in simulated matches (`tests/duel.c`, set to the 6 to 10 taps a second and 27% hits measured on 28 December): with two players every pairing wins 45 to 57 of 100. Not even yet: with three or four players the Tank wins less than its share (16 of 100 with three), and against the same class a thumb that taps three times as fast wins about 9 of 10.
 
 All numbers are in `WinkDuel/Classes.swift`. Every phone in the match needs this version.
 

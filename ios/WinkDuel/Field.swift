@@ -158,7 +158,7 @@ final class Field: UIView {
         go(&whiteness, dazzled ? 1 : 0, dazzled ? (calm ? 0.2 : 0.03) : out ? 0.05 : 0.35); if dazzled, !calm { daze = 1 }
         if (out && g.pick(.dead) == 0) || (dazzled && !calm) { if brightness == nil { brightness = UIScreen.main.brightness; UIScreen.main.brightness = 1 } } else if whiteness < 0.1 { normalBrightness() }
         // Holding a finger down keeps firing, 6 shots a second at most.
-        if holding > 0, g.on(.hold), g.fighting, g.ammo > 0, now - tappedAt > max(0.16, g.pace / 1000) { fire() }
+        if holding > 0, g.on(.hold), g.fighting, g.ammo > 0, !g.loading, now - tappedAt > max(0.16, g.pace / 1000) { fire() }
 
         CATransaction.begin(); CATransaction.setDisableActions(true); defer { CATransaction.commit() }
         #if targetEnvironment(simulator)
@@ -269,7 +269,7 @@ final class Field: UIView {
             text.font = UIFont(name: "WinkMono-SemiBold", size: 13) ?? UIFont.monospacedSystemFont(ofSize: 13, weight: .semibold); text.fontSize = 13; text.alignmentMode = .center; text.contentsScale = 3; text.foregroundColor = Self.ink; text.isHidden = true
             disk.fillColor = Self.hot; disk.opacity = 0; harm.opacity = 0; Self.write(harm, 17); root.addSublayer(disk); root.addSublayer(harm)
             chip.fillColor = nil; chip.strokeColor = Self.hot; chip.lineWidth = 8; chip.opacity = 0; root.addSublayer(chip)
-            Self.write(last, 18); last.string = "LAST HIT"; last.foregroundColor = Self.hot; last.isHidden = true; root.addSublayer(last)
+            Self.write(last, 18); last.string = "LAST HIT"; last.backgroundColor = Self.hot; last.foregroundColor = UIColor.black.cgColor; last.shadowOpacity = 0; last.cornerRadius = 3; last.isHidden = true; root.addSublayer(last)
             root.addSublayer(box); root.addSublayer(text)
         }
         /// life: how much is left, 0 to 1, for the circles that wait to be shot. An opponent has pieces instead, one for each hit they can still take from you: left of all their life, and what one hit of yours bites off.
@@ -343,7 +343,7 @@ final class Field: UIView {
             let q = (now - chips.at) / 0.45
             chip.opacity = Float(max(0, 1 - q * q)); if q < 1 { chip.strokeColor = wall ? Self.blue : Self.hot; chip.lineWidth = 8 - 4 * q; chip.path = ring(chips.to, min(n, chips.from), far + (calm ? 2 : 2 + 14 * (1 - (1 - q) * (1 - q)))) }
             last.isHidden = !final
-            if final { main.fillColor = UIColor(red: 1, green: 0.16, blue: 0.18, alpha: 0.2).cgColor; last.frame = CGRect(x: -60, y: -r - 40, width: 120, height: 22); harm.frame.origin.y -= 22 }
+            if final { main.fillColor = UIColor(red: 1, green: 0.16, blue: 0.18, alpha: 0.2).cgColor; last.frame = CGRect(x: -51, y: -r - 42, width: 102, height: 23); harm.frame.origin.y -= 22 }
         }
     }
 }

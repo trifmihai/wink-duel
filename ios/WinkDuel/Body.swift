@@ -88,7 +88,7 @@ struct Roster: View {
                 let k = Kind.of(game.kind)
                 HStack(spacing: 11) {
                     Badge(kind: k)
-                    VStack(alignment: .leading, spacing: 3) { Text(game.name.isEmpty ? "YOU" : "\(game.name), YOU").font(.mono(16, "Bold")).lineLimit(1).minimumScaleFactor(0.7); Text("\(k.life) life, \(k.damage) damage, \(k.bullets) bullets").font(.mono(12)).foregroundStyle(Color.dim).lineLimit(1).minimumScaleFactor(0.7) }
+                    VStack(alignment: .leading, spacing: 3) { Text(game.name.isEmpty ? "YOU" : "\(game.name.uppercased()), YOU").font(.mono(16, "Bold")).lineLimit(1).minimumScaleFactor(0.7); Text("\(k.life) life, \(k.damage) damage, \(k.bullets) bullets").font(.mono(12)).foregroundStyle(Color.dim).lineLimit(1).minimumScaleFactor(0.7) }
                     Spacer(minLength: 0)
                 }.accessibilityElement(children: .combine)
                 KindPicker(game: game)

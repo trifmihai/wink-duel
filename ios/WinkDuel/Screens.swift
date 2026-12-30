@@ -204,13 +204,14 @@ struct Play: View {
     private var crew: String { "\(game.seats.count) players in: " + game.seats.map { game.titled($0, "you") }.joined(separator: ", ") + "." }
     private var lobby: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Bar(text: game.others.isEmpty ? "Waiting for your friend" : game.classes ? "Who you are up against" : "Duel").padding(.trailing, 52)
+            Rec(unit: game.name).padding(.trailing, 46)
+            Bar(text: game.others.isEmpty ? "Waiting for your friend" : game.classes ? "Who you are up against" : "Duel")
             ViewThatFits(in: .vertical) { people; ScrollView { people }.scrollIndicators(.visible) }.frame(maxHeight: .infinity, alignment: .top)
             // Said, never forbidden: without any Wi-Fi network the phones still find each other.
             if host, let u = game.unheard { Text(u + (game.link?.hadWifi == true && game.link?.wifi == false ? " This phone’s Wi-Fi is off." : "") + " Wait a moment, or start anyway.").foregroundStyle(Color.hot).lineSpacing(5) }
             length
             if host { Key(icon: "play.fill", text: "Start", main: true) { game.begin() }.disabled(game.others.isEmpty) } else { Text("Waiting for the host to start. You can still change your class.").foregroundStyle(Color.dim).lineSpacing(5).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading) }
-        }.padding(.horizontal, 20).padding(.top, 58).padding(.bottom, 12).frame(maxWidth: 540).frame(maxWidth: .infinity, maxHeight: .infinity).background { LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .black.opacity(0.82), location: 0.3)], startPoint: .top, endPoint: .bottom).ignoresSafeArea() }
+        }.padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 12).frame(maxWidth: 540).frame(maxWidth: .infinity, maxHeight: .infinity).background { LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .black.opacity(0.82), location: 0.3)], startPoint: .top, endPoint: .bottom).ignoresSafeArea() }
     }
     /// Everyone who is in, on every phone.
     private var people: some View {

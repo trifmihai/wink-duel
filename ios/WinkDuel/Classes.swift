@@ -1,26 +1,29 @@
 import SwiftUI
 
 /// The classes. Every number about them is in this file and nowhere else.
+/// They come from simulated matches, 8,000 for each pairing, tap speed and aim: every pairing wins 45 to 57 of 100 (tests/duel.c). One hit more or less to knock someone out changes everything, so run that again before you change one.
 /// A class is chosen before a match. Each phone only says which one it plays; everyone knows the numbers from here.
 struct Kind: Identifiable {
     enum Move { case flashbang, shield, hide }
     let id: Int, name: String, icon: String
     /// life: at the start. damage: what one hit takes. kills: how many it needs before it opens. bullets: until it has to reload. Every tap fires, there is no limit on speed: these three numbers do the balancing.
     let life: Int, damage: Int, kills: Int, bullets: Int
+    /// ms: how much longer reloading takes than raising the phone.
+    let load: Double
     let move: Move, moveName: String, moveIcon: String, does: String
     /// Its gun, see Sound.swift, and what helps against it, for the others.
     let gun: String, beat: String
 
     static let all = [
-        Kind(id: 0, name: "Soldier", icon: "star.fill", life: 100, damage: 17, kills: 0, bullets: 12, move: .flashbang, moveName: "Flashbang", moveIcon: "bolt.fill", does: "Everyone else sees white for a moment and can’t fire.", gun: "shot", beat: "It can blind you. Hit it before it finds its flashbang."),
-        Kind(id: 1, name: "Tank", icon: "shield.fill", life: 120, damage: 13, kills: 25, bullets: 14, move: .shield, moveName: "Shield", moveIcon: "shield.fill", does: "40 extra life in front of yours, for 4 seconds or until it breaks. You can still fire. A flashbang goes through it.", gun: "heavy", beat: "It outlasts you. Aim well, and keep off while the shield is up."),
-        Kind(id: 2, name: "Assassin", icon: "eye.slash.fill", life: 80, damage: 28, kills: 75, bullets: 7, move: .hide, moveName: "Hide", moveIcon: "eye.slash.fill", does: "Your flash goes dark for 3 seconds, so nobody gets a circle on you. You can’t fire meanwhile. Your first shot afterwards counts double.", gun: "sniper", beat: "It hits hard but breaks fast. Shoot first, then move."),
+        Kind(id: 0, name: "Soldier", icon: "star.fill", life: 130, damage: 23, kills: 0, bullets: 13, load: 1100, move: .flashbang, moveName: "Flashbang", moveIcon: "bolt.fill", does: "Everyone else sees white for a moment and can’t fire.", gun: "shot", beat: "It can blind you. Hit it before it finds its flashbang."),
+        Kind(id: 1, name: "Tank", icon: "shield.fill", life: 240, damage: 11, kills: 25, bullets: 22, load: 2900, move: .shield, moveName: "Shield", moveIcon: "shield.fill", does: "50 extra life in front of yours, for 3.5 seconds or until it breaks. You can still fire. A flashbang goes through it.", gun: "heavy", beat: "It outlasts you, but reloads slowly. Attack while it loads."),
+        Kind(id: 2, name: "Assassin", icon: "eye.slash.fill", life: 100, damage: 28, kills: 75, bullets: 9, load: 0, move: .hide, moveName: "Hide", moveIcon: "eye.slash.fill", does: "Your flash goes dark for 3 seconds, so nobody gets a circle on you. You can’t fire meanwhile. Your first shot afterwards counts double.", gun: "sniper", beat: "It hits hard but breaks fast. Shoot first, then move."),
     ]
     static func of(_ n: Int) -> Kind { all[min(all.count - 1, max(0, n))] }
     /// What a shield takes before it breaks. The rest of that hit goes to your life.
-    static let ward = 40
+    static let ward = 50
     /// ms: how long Hide and Shield last.
-    static let lasts = 3000.0, wardLasts = 4000.0
+    static let lasts = 3000.0, wardLasts = 3500.0
     /// ms: until the first circle with your ability comes, and from using one (or missing it) to the next. You have to find it and shoot it, like the flashbang.
     static let first = 8000.0...15000.0, every = 30000.0...45000.0
     /// This is the version for trying them out: the kills are shown, and nothing is locked.

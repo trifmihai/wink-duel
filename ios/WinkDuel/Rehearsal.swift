@@ -262,7 +262,7 @@ enum Rehearsal {
         let r = g.aimRadius(UIScreen.main.bounds.width, UIScreen.main.bounds.height), life = { g.me.life }
         let on: () -> Bool = { g.circles.contains { $0.d < $0.r * 0.6 && $0.light.state == 2 } }          // the light wanders: tap when it is in the middle
         let tank = Kind.of(1), sneak = Kind.of(2), wall = Kind.ward
-        check(Kind.all.map { [$0.life, $0.damage, $0.bullets] } == [[100, 17, 12], [120, 13, 14], [80, 28, 7]] && wall == 40, "the classes have the numbers the council's judge chose")
+        check(Kind.all.map { [$0.life, $0.damage, $0.bullets] } == [[130, 23, 13], [240, 11, 22], [100, 28, 9]] && wall == 50, "the classes have the numbers the council's judge chose")
         check(Kind.all.map(\.kills) == [0, 25, 75] && Kind.all.allSatisfy { $0.open(0) }, "the menu says 0, 25 and 75 kills, and all are open")
         check(await until(30) { !g.others.isEmpty }, "the guest is in the lobby"); await pause(1)
         // Tank against Assassin.
@@ -285,7 +285,7 @@ enum Rehearsal {
         await pause(1); q.hide(); check(await until(1.5) { g.circles.isEmpty && g.hiding(1) }, "they went dark: no circle"); await pause(1.5); check(g.circles.isEmpty, "still none"); await pause(max(0.5, Kind.lasts / 1000 - 1)); check(await until(4) { !g.circles.isEmpty }, "they are back, and so is the circle")
         // Knock them out: it counts for the menu.
         var pictured = false
-        for _ in 0..<40 where g.kills == kills { _ = await until(3) { on() }; if !pictured, q.life <= tank.damage, q.life > 0 { pictured = true; await pause(0.6); shoot("last-hit"); await pause(0.6); _ = await until(3) { on() } }; if g.ammo == 0 { _ = await until(4) { g.reloadSky?.spoken == true }; tilt = 1; _ = await until(6) { g.ammo > 0 }; tilt = 0 }; g.tap(radius: r); await pause(0.35) }
+        for _ in 0..<40 where g.kills == kills { _ = await until(3) { on() }; if !pictured, q.life <= tank.damage, q.life > 0 { pictured = true; await pause(0.6); shoot("last-hit"); await pause(0.6); _ = await until(3) { on() } }; if g.ammo == 0 { _ = await until(8) { g.ammo > 0 && !g.loading } }; g.tap(radius: r); await pause(0.35) }
         check(await until(3) { g.kills == kills + 1 }, "one kill more on the menu: \(g.kills)")
         g.leave(); await pause(1); partner = nil; q.leave(); await pause(3)
         // Assassin against Tank: dark once for 3 seconds, and the first shot afterwards counts double.
@@ -310,6 +310,9 @@ enum Rehearsal {
         check(head.contains("\"kinds\":[0,0,-1,-1]") && !head.contains("Guest"), "the log has the classes, and no name")
         // Practice: another class at once.
         await pause(1); partner = nil; s.leave(); await pause(1); g.choose(1); g.start(); check(await until(20) { g.practice && g.screen == .game }, "practice"); await pause(1.5); check(life() == tank.life / 2, "Tank starts practice with half: \(life())")
+        for _ in 0..<80 where g.ammo > 0 { g.tap(radius: r); await pause(0.08) }
+        check(g.ammo == 0 && g.me.shot >= tank.bullets, "\(g.me.shot) shots emptied it"); check(await until(6) { g.loading }, "the circle above starts the reload"); let began = clockMs(); had = g.me.shot; await pause(0.5); g.tap(radius: r); check(g.me.shot == had && g.ammo < g.full, "no shot leaves while it loads"); shoot("loading")
+        check(await until(6) { !g.loading && g.ammo == g.full }, String(format: "loaded after %.1f s", (clockMs() - began) / 1000)); check(clockMs() - began > tank.load - 300, "and not sooner"); await pause(0.5)
         g.choose(2); check(await until(2) { life() == sneak.life / 2 && !g.held }, "Assassin at once: \(life())"); await find(g, "hide", r, nil); g.useBang(); check(g.moving, "and hides"); check(await until(4) { !g.moving }, "3 seconds later that is over"); shoot("practice-class"); await pause(1); g.leave()
         check(most <= 3, "the flash never changed the same way more than \(most) times in one second")
         note("FLASH " + pattern); note("NUMBERS none"); note("NUMBERS none"); await pause(1)
@@ -317,7 +320,7 @@ enum Rehearsal {
     /// The circle with your ability comes now. A shot takes it, and then the button works.
     @MainActor private static func find(_ g: Game, _ what: String, _ r: Double, _ name: String?) async {
         g.hurry(); check(await until(3) { g.bangSky?.at != nil }, "a circle with the \(what) came: \(g.say)")
-        if let name { await picture(name); if g.bangSky == nil { g.hurry(); _ = await until(3) { g.bangSky?.at != nil } } }          // the picture took too long
+        if let name { await picture(name); if g.bangSky.map({ clockMs() - $0.born > 9000 }) ?? true { await pause(3); g.hurry(); _ = await until(3) { g.bangSky?.at != nil } } }          // the picture took too long
         await pause(0.7); g.tap(radius: r); check(g.held && g.shots.last?.result == what, "a shot takes it: \(g.shots.last?.result ?? "none")"); check(await until(2) { g.ready }, "its button works")
     }
     /// Three players. The host: one of them disappears for 32 seconds, and comes back into the same match.

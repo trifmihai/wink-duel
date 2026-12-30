@@ -106,7 +106,7 @@ final class Game: ObservableObject {
     func choose(_ k: Int) {
         guard Kind.of(k).open(kills) else { return }
         kind = Kind.of(k).id; UserDefaults.standard.set(kind, forKey: "kind"); haptics.play(.tick)
-        if practice { drop(); me.kind = kind; me.life = fullLife(slot) / 2; me.prot = 0; bangSky = nil; bangAt = 0; ammo = full } else if link != nil, table.ph == .lobby { me.kind = kind; publish() } else if link != nil, table.ph == .end { me.want = kind + 1; publish() }
+        if practice { drop(); me.kind = kind; loadTo = 0; me.life = fullLife(slot) / 2; me.prot = 0; bangSky = nil; bangAt = 0; ammo = full } else if link != nil, table.ph == .lobby { me.kind = kind; publish() } else if link != nil, table.ph == .end { me.want = kind + 1; publish() }
     }
     /// Shield or Hide begins. It ends by itself, see pulse().
     private func move(_ m: Kind.Move) {
@@ -394,7 +394,7 @@ final class Game: ObservableObject {
         sky(&reloadSky); sky(&lifeSky); sky(&bangSky); haunt(all, t, w, h)
         // Raise the phone and keep it there for a moment: that reloads, with or without a tap.
         // From half a magazine down its circle already waits there, without a word or an arrow: fill up now, or fight on with what you have.
-        if reloadSky == nil, fighting, pick(.reload) == 0, law.bullets > 0, ammo > 0, ammo <= full / 2, let d = radar.above(Game.skyUp) { reloadSky = Sky(dir: d, born: clockMs(), spoken: false) } else if let s = reloadSky, !s.spoken, ammo > full / 2 { reloadSky = nil }
+        if reloadSky == nil, !loading, fighting, pick(.reload) == 0, law.bullets > 0, ammo > 0, ammo <= full / 2, let d = radar.above(Game.skyUp) { reloadSky = Sky(dir: d, born: clockMs(), spoken: false) } else if let s = reloadSky, !s.spoken, ammo > full / 2 { reloadSky = nil }
         if aimed(reloadSky, aimRadius(w, h) * 1.25), fighting, !blind { if raisedAt == 0 { raisedAt = clockMs() } else if clockMs() - raisedAt > 250 { raisedAt = 0; reload() } } else { raisedAt = 0 }
         spots = on(.eyes) ? radar.spots.map { s in let p = place(s.x, s.y); return CGRect(x: p.x - 7, y: p.y - 7, width: 14, height: 14) } : []
         settle(all)
@@ -459,6 +459,7 @@ final class Game: ObservableObject {
         if me.trouble == 1 { haptics.play(.dry); return show("Your flash doesn’t light up, so you can’t fire. Let the phone cool down.", 3) }
         if let test, !late.isEmpty || !test.ready() { return }
         let grab = aimed(lifeSky, r), bang = !grab && aimed(bangSky, r)
+        if loading { return haptics.play(.dry, 0.4) }
         if ammo <= 0, !grab, !bang {
             if aimed(reloadSky, r * 1.4) { return reload() }
             me.dry += 1; sound.play("empty"); haptics.play(.dry)
@@ -549,7 +550,23 @@ final class Game: ObservableObject {
         reloadSky = Sky(dir: d, born: clockMs())
         show(how, 3.5)
     }
-    private func reload() { reloadedAt = clockMs(); wasEmpty = ammo == 0; let got = full - ammo; ammo = full; reloadSky = nil; me.rel += 1; sound.play("reload"); haptics.play(Sounds.choice("reload", picks)?.id.contains("pistol-slide") == true ? .slide : .reload); badge("+\(got) bullets", true); say = ""; publish() }
+    /// A big magazine takes longer to fill (Classes.swift). The bullets go in one after the other, and until then you can't fire.
+    private var loadTo = 0.0, loadFrom = 0
+    var loading: Bool { loadTo > 0 }
+    private func reload() {
+        guard !loading else { return }
+        let more = classes ? kindOf(slot).load : 0
+        guard more > 0 else { return loaded(full - ammo) }
+        wasEmpty = ammo == 0; loadFrom = ammo; loadTo = clockMs() + more; reloadSky = nil; sound.play("cloth", 1); haptics.play(.tick); show("Loading…", more / 1000)
+    }
+    private func fill() {
+        guard loading else { return }
+        guard fighting else { loadTo = 0; return }
+        let rest = loadTo - clockMs(), n = full - loadFrom
+        if rest <= 0 { loadTo = 0; return loaded(n) }
+        let now = loadFrom + Int(Double(n) * (1 - rest / kindOf(slot).load)); if now > ammo { ammo = min(full, now); haptics.play(.tick, 0.5) }
+    }
+    private func loaded(_ got: Int) { reloadedAt = clockMs(); wasEmpty = ammo == 0; ammo = full; reloadSky = nil; me.rel += 1; sound.play("reload"); haptics.play(Sounds.choice("reload", picks)?.id.contains("pistol-slide") == true ? .slide : .reload); badge("+\(got) bullets", true); say = ""; publish() }
     private func gain() { lens.crack(-1); me.pick += 1; badge(me.life < fullLife(slot) ? "+\(min(Game.lifeGain, fullLife(slot) - me.life)) life" : "Yours. Life already full", true); me.life = min(fullLife(slot), me.life + Game.lifeGain); lifeSky = nil; sound.play("pickup"); haptics.play(.revive, 0.7); publish() }
 
     // ---- the monsters, only if the host switched them on
@@ -974,7 +991,7 @@ final class Game: ObservableObject {
         publish()
     }
     private func revive() {
-        lens.crack(0); adrenaline = 0.35; me.dead = 0; cut = 0; shaken = 0; me.life = fullLife(slot); ammo = full; bangAt = max(bangAt, clockMs() + Game.bangRest)
+        lens.crack(0); adrenaline = 0.35; loadTo = 0; me.dead = 0; cut = 0; shaken = 0; me.life = fullLife(slot); ammo = full; bangAt = max(bangAt, clockMs() + Game.bangRest)
         me.prot = law.safe > 0 ? time + law.safe : 0; big = ""
         flash(); sound.play("revive"); haptics.play(.revive); sound.muffle(420, 1.6)
         show(me.prot == 0 ? "You’re up." : pick(.safe) == 3 ? "You’re up. Safe until you fire." : "You’re up. Safe for \(Int(law.safe / 1000)) seconds."); publish()
@@ -991,6 +1008,7 @@ final class Game: ObservableObject {
         if call != nil, calledRd != table.rd { calledRd = table.rd; calls += 1; sound.play("tick", 1.4); haptics.play(.tick) }          // once for each result, and never again
         if table.ph == .play, me.dead > 0, !falling { let left = me.dead - cut - time; if left <= 0 { revive() } else { let n = "\(Int((left / 1000).rounded(.up)))"; if big != n { big = n } } }
         if me.moveTo > 0, time >= me.moveTo { moved() }
+        fill()
         // Your heart: from about 60 beats a minute to 150. You hear it once you're in trouble, and feel it when you're nearly out.
         if fighting, !practice, t - beatAt > 60000 / (60 + 90 * adrenaline) {
             beatAt = t
@@ -1047,7 +1065,7 @@ final class Game: ObservableObject {
         me = fresh(); me.rd = table.rd; round = table.rd; quick = []; ringAt = [:]; there = 0; lost = 0; losses = 0; fellAt = [:]; grudge = nil; hurtAt = 0; firedAt = 0; over = ""; falling = false
         // Joining a match that is already going: hits from before were meant for someone else.
         late4 = table.ph == .play ? Set(0..<4) : []; if table.ph == .play { me.prot = time + Game.safe }
-        radar.reset(players: max(2, table.seats.filter { $0 }.count), me: slot); flashFrom = [:]; met = []; late = []; lens.crack(0); adrenaline = 0; ammo = full; taken = [0, 0, 0, 0]; fed = [:]; clearSky(); bangAt = 0; catNext = true; drop(); blind = false; blinds = []; protectedAt = 0; uses = []; watched = []; steps = [:]; catHits = 0
+        radar.reset(players: max(2, table.seats.filter { $0 }.count), me: slot); flashFrom = [:]; met = []; late = []; lens.crack(0); adrenaline = 0; loadTo = 0; ammo = full; taken = [0, 0, 0, 0]; fed = [:]; clearSky(); bangAt = 0; catNext = true; drop(); blind = false; blinds = []; protectedAt = 0; uses = []; watched = []; steps = [:]; catHits = 0
         seenLife = table.pickN; seenAt = clockMs() + 4000; hintAt = seenAt; waiting = false; sound.muffle(16000)
         camera.start { _ in }                                             // takes over another number of pictures a second, if chosen
         test = law.range ? Accuracy { [weak self] s in self?.show(s, 0) } : nil
