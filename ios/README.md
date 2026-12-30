@@ -87,3 +87,5 @@ Every phone sends the others the exact moment its flash went dark or came back. 
 - `WinkDuel/Core/beacon.c` does the recognising. `tests/beacon.c` draws camera pictures of 33 situations and checks every circle against the truth.
 - After a match, **Share the match log** gives a text file with where bright spots were, how the phone moved and when flashes changed. It has no pictures and no names. `tests/replay.c` runs it through the same code again.
 - `rehearse.sh` lets two simulated iPhones play a whole duel. It runs on GitHub's Mac on every change.
+
+`tests/screenflash.py` counts how often the screen itself flashes when every tap fires and hits come in at the same time: never more than 3 times a second, at up to 16 taps a second.
