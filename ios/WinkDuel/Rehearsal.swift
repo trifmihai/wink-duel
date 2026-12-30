@@ -310,8 +310,9 @@ enum Rehearsal {
         check(head.contains("\"kinds\":[0,0,-1,-1]") && !head.contains("Guest"), "the log has the classes, and no name")
         // Practice: another class at once.
         await pause(1); partner = nil; s.leave(); await pause(1); g.choose(1); g.start(); check(await until(20) { g.practice && g.screen == .game }, "practice"); await pause(1.5); check(life() == tank.life / 2, "Tank starts practice with half: \(life())")
-        for _ in 0..<80 where g.ammo > 0 { g.tap(radius: r); await pause(0.08) }
-        check(g.ammo == 0 && g.me.shot >= tank.bullets, "\(g.me.shot) shots emptied it"); check(await until(6) { g.loading }, "the circle above starts the reload"); let began = clockMs(); had = g.me.shot; await pause(0.5); g.tap(radius: r); check(g.me.shot == had && g.ammo < g.full, "no shot leaves while it loads"); shoot("loading")
+        // Here the reload circle is always in the middle, so it starts by itself as soon as half of the bullets are gone.
+        for _ in 0..<80 where !g.loading { g.tap(radius: r); await pause(0.05) }
+        let began = clockMs(); had = g.me.shot; check(g.loading && had >= tank.bullets / 2, "after \(had) shots the reload began"); await pause(0.5); g.tap(radius: r); check(g.me.shot == had && g.ammo < g.full, "no shot leaves while it loads"); shoot("loading")
         check(await until(6) { !g.loading && g.ammo == g.full }, String(format: "loaded after %.1f s", (clockMs() - began) / 1000)); check(clockMs() - began > tank.load - 300, "and not sooner"); await pause(0.5)
         g.choose(2); check(await until(2) { life() == sneak.life / 2 && !g.held }, "Assassin at once: \(life())"); await find(g, "hide", r, nil); g.useBang(); check(g.moving, "and hides"); check(await until(4) { !g.moving }, "3 seconds later that is over"); shoot("practice-class"); await pause(1); g.leave()
         check(most <= 3, "the flash never changed the same way more than \(most) times in one second")
