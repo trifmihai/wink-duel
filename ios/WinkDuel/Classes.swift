@@ -1,15 +1,17 @@
 import SwiftUI
 
 /// The classes. Every number about them is in this file and nowhere else.
-/// They come from simulated matches, 8,000 for each pairing, tap speed and aim: every pairing wins 45 to 57 of 100 (tests/duel.c). One hit more or less to knock someone out changes everything, so run that again before you change one.
+/// They come from simulated matches (tests/duel.c), 20,000 for each pairing, tap speed and aim: every pairing wins 45 to 55 of 100. They belong together: one point of damage more, or 0.03 s of `cool`, and it is 65 to 35. So run that again before you change one.
 /// A class is chosen before a match. Each phone only says which one it plays; everyone knows the numbers from here.
 struct Kind: Identifiable {
     enum Move { case flashbang, shield, hide }
     let id: Int, name: String, icon: String
-    /// life: at the start. damage: what one hit takes. kills: how many it needs before it opens. bullets: until it has to reload. Every tap fires, there is no limit on speed: these three numbers do the balancing.
+    /// life: at the start. damage: what one hit takes. kills: how many it needs before it opens. bullets: until it has to reload. Every tap fires, there is no limit on speed.
     let life: Int, damage: Int, kills: Int, bullets: Int
     /// ms: how much longer reloading takes than raising the phone.
     let load: Double
+    /// A shot that follows the last one at once does only `least` of its damage (0 to 1), and all of it after `cool` ms. Every tap still fires. 0: every hit is the same.
+    var cool = 0.0, least = 1.0
     let move: Move, moveName: String, moveIcon: String, does: String
     /// Its gun, see Sound.swift, and what helps against it, for the others.
     let gun: String, beat: String
@@ -17,10 +19,12 @@ struct Kind: Identifiable {
     let role: String
 
     static let all = [
-        Kind(id: 0, name: "Soldier", icon: "star.fill", life: 130, damage: 23, kills: 0, bullets: 13, load: 1100, move: .flashbang, moveName: "Flashbang", moveIcon: "bolt.fill", does: "Everyone else sees white for a moment and can’t fire.", gun: "shot", beat: "It can blind you. Hit it before it finds its flashbang.", role: "The classic one. Good at everything."),
-        Kind(id: 1, name: "Tank", icon: "shield.fill", life: 240, damage: 11, kills: 25, bullets: 22, load: 2900, move: .shield, moveName: "Shield", moveIcon: "shield.fill", does: "50 extra life in front of yours, for 3.5 seconds or until it breaks. You can still fire. A flashbang goes through it.", gun: "heavy", beat: "It outlasts you, but reloads slowly. Attack while it loads.", role: "Takes a lot. Many bullets, little damage."),
-        Kind(id: 2, name: "Assassin", icon: "eye.slash.fill", life: 100, damage: 28, kills: 75, bullets: 9, load: 0, move: .hide, moveName: "Hide", moveIcon: "eye.slash.fill", does: "Your flash goes dark for 3 seconds, so nobody gets a circle on you. You can’t fire meanwhile. Your first shot afterwards counts double.", gun: "sniper", beat: "It hits hard but breaks fast. Shoot first, then move.", role: "Few shots that hit very hard. Breaks fast."),
+        Kind(id: 0, name: "Soldier", icon: "star.fill", life: 164, damage: 20, kills: 0, bullets: 15, load: 4200, cool: 300, least: 0.33, move: .flashbang, moveName: "Flashbang", moveIcon: "bolt.fill", does: "Everyone else sees white for a moment and can’t fire.", gun: "shot", beat: "It can blind you. Hit it before it finds its flashbang.", role: "The classic one. Good at everything, great at nothing."),
+        Kind(id: 1, name: "Tank", icon: "shield.fill", life: 240, damage: 10, kills: 25, bullets: 49, load: 4800, cool: 300, least: 0.04, move: .shield, moveName: "Shield", moveIcon: "shield.fill", does: "50 extra life in front of yours, for 3.5 seconds or until it breaks. You can still fire. A flashbang goes through it.", gun: "heavy", beat: "It outlasts you, but reloads slowly. Attack while it loads.", role: "Hard to bring down. Lots of bullets, little damage."),
+        Kind(id: 2, name: "Assassin", icon: "eye.slash.fill", life: 58, damage: 110, kills: 75, bullets: 3, load: 2400, move: .hide, moveName: "Hide", moveIcon: "eye.slash.fill", does: "Your flash goes dark for 3 seconds, so nobody gets a circle on you. You can’t fire meanwhile. Your first shot afterwards counts double.", gun: "sniper", beat: "Three shots, then a long reload. Count them, then attack.", role: "Three sniper shots. Breaks fast."),
     ]
+    /// What a hit takes, `since` ms after the shot before it. Always a whole number, and never nothing.
+    func bite(_ since: Double) -> Int { cool > 0 ? max(1, Int((Double(damage) * min(1, least + (1 - least) * max(0, since) / cool)).rounded())) : damage }
     static func of(_ n: Int) -> Kind { all[min(all.count - 1, max(0, n))] }
     /// What a shield takes before it breaks. The rest of that hit goes to your life.
     static let ward = 50
@@ -82,6 +86,7 @@ struct ClassesView: View {
                     Image(systemName: k.moveIcon).font(.system(size: 14, weight: .bold)).foregroundStyle(Color.bang).frame(width: 28, height: 18)
                     Text("\(Text(k.moveName + ".").font(.mono(13, "SemiBold"))) \(k.does) Shoot its circle in the room to get it.").lineSpacing(4).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
+                if k.cool > 0 { HStack(alignment: .top, spacing: 10) { Image(systemName: "circle.dotted").font(.system(size: 13, weight: .bold)).foregroundStyle(Color.bang).frame(width: 20); Text("\(Text("Every tap fires.").font(.mono(13, "SemiBold"))) Fast shots hit softer, \(k.bite(1000 / 9)) instead of \(k.damage). The small ring around your aim shows how hard the next one hits.").lineSpacing(4).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) } }
                 Text("YOU PLAY THIS ONE").font(.mono(12, "SemiBold")).foregroundStyle(Color.hot)
                 }
             }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Color(red: 0.055, green: 0.055, blue: 0.065)).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(mine ? Color.ink : .edge, lineWidth: mine ? 2 : 1)).contentShape(Rectangle())

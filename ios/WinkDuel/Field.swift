@@ -4,7 +4,7 @@ import UIKit
 /// The play screen under the text: the camera picture, the circles that stay on the lights, and how hits and shots push it all around.
 final class Field: UIView {
     enum Kick { case shot, near, hurt }
-    private let game: Game, rings = CALayer(), hurtLayer = CAGradientLayer(), red = CALayer(), dot = CAShapeLayer(), dotEdge = CAShapeLayer(), cross = CAShapeLayer(), crossEdge = CAShapeLayer(), arrow = CAShapeLayer(), arrowEdge = CAShapeLayer(), bulb = CALayer(), slip = CAShapeLayer(), slipText = CATextLayer(), safe = CALayer(), safeEdge = CALayer(), white = CALayer(), eyes = CAShapeLayer(), eyesText = CATextLayer()
+    private let game: Game, rings = CALayer(), hurtLayer = CAGradientLayer(), red = CALayer(), force = CAShapeLayer(), forceEdge = CAShapeLayer(), dot = CAShapeLayer(), dotEdge = CAShapeLayer(), cross = CAShapeLayer(), crossEdge = CAShapeLayer(), arrow = CAShapeLayer(), arrowEdge = CAShapeLayer(), bulb = CALayer(), slip = CAShapeLayer(), slipText = CATextLayer(), safe = CALayer(), safeEdge = CALayer(), white = CALayer(), eyes = CAShapeLayer(), eyesText = CATextLayer()
     private var aimMark = -1, holding = 0, tappedAt = 0.0, eyesAt = 0.0, eyesFrames = 0
     private var clock: CADisplayLink?, pool: [String: Ring] = [:], last = 0.0, drawn = 0.0
     private let calm = UIAccessibility.isReduceMotionEnabled
@@ -22,6 +22,8 @@ final class Field: UIView {
         layer.addSublayer(rings)
         hurtLayer.type = .radial; hurtLayer.startPoint = CGPoint(x: 0.5, y: 0.5); hurtLayer.endPoint = CGPoint(x: 1.05, y: 1.05); hurtLayer.opacity = 0
         hurtLayer.colors = [UIColor.clear.cgColor, UIColor(red: 0.37, green: 0.03, blue: 0.01, alpha: 0.5).cgColor, UIColor(red: 0.19, green: 0.01, blue: 0, alpha: 0.95).cgColor]; hurtLayer.locations = [0.45, 0.82, 1]
+        // How hard the next shot hits: an arc around the aim mark that shrinks with every hurried shot and grows back by itself. It only changes its length, never its brightness.
+        for (l, wide, c) in [(forceEdge, 5.0, UIColor(white: 0, alpha: 0.45)), (force, 2.5, UIColor(white: 1, alpha: 0.9))] { l.path = UIBezierPath(arcCenter: .zero, radius: 17, startAngle: -.pi / 2, endAngle: 1.5 * .pi, clockwise: true).cgPath; l.fillColor = nil; l.strokeColor = c.cgColor; l.lineWidth = wide }
         dot.lineCap = .round; dot.fillColor = UIColor(red: 1, green: 0.23, blue: 0.24, alpha: 1).cgColor
         dot.shadowColor = UIColor.red.cgColor; dot.shadowRadius = 4; dot.shadowOpacity = 1; dot.shadowOffset = .zero
         let c = UIBezierPath(); for (sx, sy) in [(-1.0, -1.0), (1, -1), (-1, 1), (1, 1)] { c.move(to: CGPoint(x: 22 * sx, y: 22 * sy)); c.addLine(to: CGPoint(x: 11 * sx, y: 11 * sy)) }
@@ -49,7 +51,7 @@ final class Field: UIView {
         Ring.write(eyesText, 12); eyesText.alignmentMode = .left; eyesText.isWrapped = true; eyesText.isHidden = true
         // A flashbang: white once, for a second, and then the picture comes back slowly. Never more than one at a time.
         white.backgroundColor = UIColor.white.cgColor; white.opacity = 0
-        for l in [hurtLayer, eyes, dotEdge, dot, crossEdge, cross, slip, arrowEdge, arrow, safe, white, red, eyesText] { layer.addSublayer(l) }
+        for l in [hurtLayer, eyes, forceEdge, force, dotEdge, dot, crossEdge, cross, slip, arrowEdge, arrow, safe, white, red, eyesText] { layer.addSublayer(l) }
         game.field = self
     }
     required init?(coder: NSCoder) { nil }
@@ -64,7 +66,7 @@ final class Field: UIView {
         for l in [hurtLayer, red, safe, white] { l.frame = bounds }; safe.cornerRadius = bounds.height / bounds.width > 2 ? 48 : 0; safeEdge.frame = bounds.insetBy(dx: 6, dy: 6); safeEdge.cornerRadius = max(0, safe.cornerRadius - 6); eyesText.frame = CGRect(x: 24, y: bounds.height * 0.24, width: bounds.width - 48, height: 80)
         let m = CGPoint(x: bounds.midX, y: bounds.midY)
         rings.bounds = .zero
-        for l in [rings, eyes, dotEdge, dot, crossEdge, cross, slip, arrowEdge, arrow] { l.position = m }
+        for l in [rings, eyes, forceEdge, force, dotEdge, dot, crossEdge, cross, slip, arrowEdge, arrow] { l.position = m }
         CATransaction.commit()
     }
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -183,6 +185,7 @@ final class Field: UIView {
         }
         red.opacity = Float((out ? min(1, dead * 1.1) : dead * dead) * cover); safe.isHidden = !(g.fighting && (g.moving || !g.practice && g.me.prot > (g.link?.time ?? 0))); safe.borderColor = g.moving ? (g.kindOf(g.slot).move == .shield ? Ring.blue : UIColor(white: 0.45, alpha: 0.85).cgColor) : UIColor(white: 0.95, alpha: 0.85).cgColor; hurtLayer.opacity = Float(hurtness); white.opacity = Float(min(1, whiteness * 1.03) * (calm ? 0.8 : 1))
         dot.isHidden = !g.fighting || dazzled; dotEdge.isHidden = dot.isHidden
+        force.isHidden = dot.isHidden || !g.classes || g.kindOf(g.slot).cool == 0 || g.loading || g.ammo == 0 || g.dark; forceEdge.isHidden = force.isHidden; if !force.isHidden { force.strokeEnd = g.strength }
         let since = now - markAt, hold = markBig ? 0.5 : 0.09
         cross.opacity = Float(max(0, min(1, 1 - (since - hold) / 0.3))); cross.strokeColor = markBig ? UIColor(red: 1, green: 0.26, blue: 0.27, alpha: 1).cgColor : UIColor.white.cgColor; cross.lineWidth = markBig ? 4 : 2.5
         let gone = now - missAt

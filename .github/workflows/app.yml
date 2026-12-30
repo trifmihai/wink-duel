@@ -63,7 +63,7 @@ jobs:
       - name: Build for simulated iPhones
         run: |
           cd ios && set -o pipefail
-          xcodebuild -project WinkDuel.xcodeproj -scheme WinkDuel -configuration Release -sdk iphonesimulator -derivedDataPath build/dd ARCHS=$(uname -m) CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD"
+          xcodebuild -project WinkDuel.xcodeproj -scheme WinkDuel -configuration Release -sdk iphonesimulator -derivedDataPath build/dd ARCHS=$(uname -m) CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD" | tee -a ../shots/build.txt
       - name: Simulated iPhones play
         timeout-minutes: 60
         env:

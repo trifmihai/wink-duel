@@ -262,11 +262,11 @@ enum Rehearsal {
     }
     /// The classes, one after the other, each rule with a known right answer. The second player lives in this phone.
     @MainActor private static func classes(_ g: Game) async {
-        calm = true; let q = Partner(); partner = q; q.calm = true; q.kind = 2
+        calm = true; let q = Partner(); partner = q; q.calm = true; q.kind = 2; level = true          // the reload circle hangs above, out of the way
         let r = g.aimRadius(UIScreen.main.bounds.width, UIScreen.main.bounds.height), life = { g.me.life }
         let on: () -> Bool = { g.circles.contains { $0.d < $0.r * 0.6 && $0.light.state == 2 } }          // the light wanders: tap when it is in the middle
         let tank = Kind.of(1), sneak = Kind.of(2), wall = Kind.ward
-        check(Kind.all.map { [$0.life, $0.damage, $0.bullets] } == [[130, 23, 13], [240, 11, 22], [100, 28, 9]] && wall == 50, "the classes have the numbers the council's judge chose")
+        check(Kind.all.map { [$0.life, $0.damage, $0.bullets] } == [[164, 20, 15], [240, 10, 49], [58, 110, 3]] && wall == 50 && tank.bite(1000 / 3) == 10 && tank.bite(1000 / 6) == 6 && tank.bite(1000 / 9) == 4 && Kind.of(0).bite(100) < 14 && sneak.bite(1) == 110, "the classes have the numbers the council's judge chose")
         check(Kind.all.map(\.kills) == [0, 25, 75] && Kind.all.allSatisfy { $0.open(0) }, "the menu says 0, 25 and 75 kills, and all are open")
         check(await until(30) { !g.others.isEmpty }, "the guest is in the lobby"); await pause(1)
         // Tank against Assassin.
@@ -277,7 +277,7 @@ enum Rehearsal {
         var left = tank.life - sneak.damage; q.hit(1); check(await until(3) { life() == left }, "their hit took \(sneak.damage): \(life()) life")
         check(await until(15) { on() }, "a circle is on them, in the middle"); var had = g.shots.count
         for _ in 0..<3 { g.tap(radius: r); await pause(0.1) }; check(g.shots.count == had + 3, "three taps within 0.3 s are three shots: \(g.shots.count - had)")
-        check(await until(3) { g.me.hit > 0 && q.life == sneak.life - g.me.hit * tank.damage }, "\(g.me.hit) of the Tank's hits took \(tank.damage) each: \(q.life) left"); shoot("pieces")
+        let took = { g.shots.filter { $0.result == "hit" }.compactMap(\.took) }; check(await until(3) { g.me.hit > 0 && took().count == g.me.hit && q.life == sneak.life - took().reduce(0, +) }, "the Tank's hits took \(took().map(String.init).joined(separator: ", ")): \(q.life) left"); shoot("pieces")
         check(!g.held && g.bangSky == nil, "nothing in the pocket at the start"); g.useBang(); check(!g.moving, "and so no shield"); await find(g, "shield", r, "tank-find")
         await picture("tank-button"); let raised = clockMs(); g.useBang(); check(g.moving && !g.held && g.me.ward == wall, "the shield is up, with \(g.me.ward)"); await pause(0.4); shoot("shield")
         had = g.shots.count; g.tap(radius: r); check(g.shots.count == had + 1, "a shot leaves while it is up"); var stands = wall
@@ -285,11 +285,11 @@ enum Rehearsal {
         check(!g.moving, "that broke it"); check(clockMs() - raised < Kind.wardLasts, "before its time was over")
         g.useBang(); check(!g.moving, "there is no second one before you find it"); await find(g, "shield", r, nil); g.useBang(); check(g.moving, "found again, up again"); await pause(Kind.wardLasts / 1000 - 0.6); check(g.moving, "still up shortly before its time is over")
         check(await until(1.5) { !g.moving && g.me.ward == 0 }, "it went down by itself"); check(life() == left, "with nothing lost")
-        await pause(0.3); left -= sneak.damage; q.hit(1); check(await until(3) { life() == left }, "without the shield a hit counts again: \(life()) life")
+        await pause(0.3); g.mend(); left = tank.life - sneak.damage; q.hit(1); check(await until(3) { life() == left }, "without the shield a hit counts again: \(life()) life")
         await pause(1); q.hide(); check(await until(1.5) { g.circles.isEmpty && g.hiding(1) }, "they went dark: no circle"); await pause(1.5); check(g.circles.isEmpty, "still none"); await pause(max(0.5, Kind.lasts / 1000 - 1)); check(await until(4) { !g.circles.isEmpty }, "they are back, and so is the circle")
         // Knock them out: it counts for the menu.
         var pictured = false
-        for _ in 0..<40 where g.kills == kills { _ = await until(3) { on() }; if !pictured, q.life <= tank.damage, q.life > 0 { pictured = true; await pause(0.6); shoot("last-hit"); await pause(0.6); _ = await until(3) { on() } }; if g.ammo == 0 { _ = await until(8) { g.ammo > 0 && !g.loading } }; g.tap(radius: r); await pause(0.35) }
+        for _ in 0..<40 where g.kills == kills { _ = await until(3) { on() }; if !pictured, q.life <= tank.damage, q.life > 0 { pictured = true; await pause(0.6); shoot("last-hit"); await pause(0.6); _ = await until(3) { on() } }; if g.ammo == 0 { g.leave(bullets: g.full) }; g.tap(radius: r); await pause(0.35) }
         check(await until(3) { g.kills == kills + 1 }, "one kill more on the menu: \(g.kills)")
         g.leave(); await pause(1); partner = nil; q.leave(); await pause(3)
         // Assassin against Tank: dark once for 3 seconds, and the first shot afterwards counts double.
@@ -297,12 +297,12 @@ enum Rehearsal {
         check(await until(30) { !g.others.isEmpty }, "the guest joined"); await pause(1); g.begin(); check(await until(15) { g.table.ph == .play }, "the match began"); await pause(2)
         check(life() == sneak.life && g.full == sneak.bullets && p.life == tank.life, "Assassin has \(life()) life, their Tank \(p.life)")
         await find(g, "hide", r, "hide-find"); g.useBang(); await pause(0.8); let dark = changes.count, off = clockMs(); shoot("hidden")
-        had = g.shots.count; g.tap(radius: r); check(g.shots.count == had, "no shot leaves while hidden")
+        had = g.shots.count; g.tap(radius: r); check(g.shots.count == had, "no shot leaves while hidden"); g.leave(bullets: g.full)
         await pause(Kind.lasts / 1000 - 1.3); check(changes.count == dark && changes.last?.on == false && g.moving, "the flash stayed dark")
         check(await until(2) { !g.moving && changes.last?.on == true }, String(format: "and came back after %.1f s", (clockMs() - off) / 1000 + 0.8))
         check(await until(6) { on() }, "a circle is on them"); g.tap(radius: r); check(await until(3) { p.life == tank.life - 2 * sneak.damage }, "the first shot afterwards took double: \(p.life) left")
-        await pause(0.8); _ = await until(4) { on() }; g.tap(radius: r); check(await until(3) { p.life == tank.life - 3 * sneak.damage }, "the next one not: \(p.life) left")
-        await pause(0.7); p.shield(); check(await until(2) { g.shielded(1) }, "their shield is seen here"); if await until(2.5, { on() }) { had = p.life; g.tap(radius: r); check(await until(0.6) { p.ward == max(0, wall - sneak.damage) }, "a shot at their shield: \(g.shots.last?.result ?? "none"), \(p.ward) of it left"); check(p.life == had - max(0, sneak.damage - wall), "and only the rest from the life"); shoot("their-shield") } else { check(false, "no circle on them while their shield was up") }
+        p.mend(); await pause(0.8); _ = await until(4) { on() }; g.tap(radius: r); check(await until(3) { p.life == tank.life - sneak.damage }, "the next one not: \(p.life) left")
+        g.leave(bullets: g.full); await pause(0.7); p.shield(); check(await until(2) { g.shielded(1) }, "their shield is seen here"); if await until(2.5, { on() }) { had = p.life; g.tap(radius: r); check(await until(0.6) { p.ward == max(0, wall - sneak.damage) }, "a shot at their shield: \(g.shots.last?.result ?? "none"), \(p.ward) of it left"); check(p.life == had - max(0, sneak.damage - wall), "and only the rest from the life"); shoot("their-shield") } else { check(false, "no circle on them while their shield was up") }
         g.leave(); await pause(1); partner = nil; p.leave(); await pause(3)
         // Soldier: the flashbang.
         g.choose(0); g.start(host: true); check(await until(20) { g.screen == .game }, "a new duel is open"); let s = Partner(id: 9); partner = s; s.calm = true; s.kind = 0
@@ -313,11 +313,11 @@ enum Rehearsal {
         try? log.write(toFile: "\(folder)/log-\(me).txt", atomically: true, encoding: .utf8)
         check(head.contains("\"kinds\":[0,0,-1,-1]") && !head.contains("Guest"), "the log has the classes, and no name")
         // Practice: another class at once.
-        await pause(1); partner = nil; s.leave(); await pause(1); g.choose(1); g.start(); check(await until(20) { g.practice && g.screen == .game }, "practice"); await pause(1.5); check(life() == tank.life / 2, "Tank starts practice with half: \(life())")
+        await pause(1); partner = nil; s.leave(); await pause(1); level = false; g.choose(1); g.start(); check(await until(20) { g.practice && g.screen == .game }, "practice"); await pause(1.5); check(life() == tank.life / 2, "Tank starts practice with half: \(life())")
         // Here the reload circle is always in the middle, so it starts by itself as soon as half of the bullets are gone.
-        for _ in 0..<80 where !g.loading { g.tap(radius: r); await pause(0.05) }
+        for _ in 0..<120 where !g.loading { g.tap(radius: r); await pause(0.05) }
         let began = clockMs(); had = g.me.shot; check(g.loading && had >= tank.bullets / 2, "after \(had) shots the reload began"); await pause(0.5); g.tap(radius: r); check(g.me.shot == had && g.ammo < g.full, "no shot leaves while it loads"); shoot("loading")
-        check(await until(6) { !g.loading && g.ammo == g.full }, String(format: "loaded after %.1f s", (clockMs() - began) / 1000)); check(clockMs() - began > tank.load - 300, "and not sooner"); await pause(0.5)
+        check(await until(10) { !g.loading && g.ammo == g.full }, String(format: "loaded after %.1f s", (clockMs() - began) / 1000)); check(clockMs() - began > tank.load - 300, "and not sooner"); await pause(0.5)
         g.choose(2); check(await until(2) { life() == sneak.life / 2 && !g.held }, "Assassin at once: \(life())"); await find(g, "hide", r, nil); g.useBang(); check(g.moving, "and hides"); check(await until(4) { !g.moving }, "3 seconds later that is over"); shoot("practice-class"); await pause(1); g.leave()
         check(most <= 3, "the flash never changed the same way more than \(most) times in one second")
         note("FLASH " + pattern); note("NUMBERS none"); note("NUMBERS none"); await pause(1)
@@ -364,7 +364,7 @@ enum Rehearsal {
         g.leave(); await pause(1); partner = nil; q.leave(); await pause(2)
         // The Tank's long reload: it says how long, and the bullets go in one after the other.
         g.choose(1); g.start(); check(await until(20) { g.practice && g.screen == .game }, "practice as Tank"); await pause(1.5); g.leave(bullets: 0)
-        check(await until(6) { g.loading }, "it reloads"); let left = g.loadLeft; await refused(.loading)
+        check(await until(9) { g.loading }, "it reloads"); let left = g.loadLeft; await refused(.loading)
         check(left > 1 && abs(left * 1000 - Kind.of(1).load) < 400, String(format: "the ring began with %.1f s", left))
         check(await until(9) { !g.loading && g.ammo == g.full }, "loaded: \(g.ammo) bullets"); await pause(0.05); shoot("loaded"); await pause(1.5)
         // Whatever happens, every single tap does something: it fires, it starts a reload, or the screen says why not.
@@ -449,14 +449,17 @@ final class Partner {
     private var p = Player(), table = Table(), host = Player(), taken = 0, k = 0, flashing = false, told = false, firedAt = 0.0, blindTo = 0.0, seenBang = 0, bangAt = 0.0, deafAt = 0.0, timer: Timer?
     private let ident: Int
     /// Three hits on the host, and once knocked out by the host.
-    func score() { p.dmg[0] += 3; p.kod[0] += 1; link.tell(p) }
+    private var one: Int { classed ? Kind.of(kind).damage : table.rules.damage }
+    func score() { p.dmg[0] += 3 * one; p.kod[0] += 1; link.tell(p) }
     func leave() { timer?.invalidate(); link.close() }
     // For the classes.
     var kind = 0
     private var classed: Bool { table.rules.classes }
     private var full: Int { classed ? Kind.of(kind).life : 100 }
     var life: Int { p.life }
-    func hit(_ n: Int) { p.shot += n; p.hit += n; p.dmg[0] += n; link.tell(p) }
+    private(set) var last = 0          // what the newest hit on it took
+    func hit(_ n: Int) { p.shot += n; p.hit += n; p.dmg[0] += n * one; link.tell(p) }
+    func mend() { p.life = full; link.tell(p) }
     func shield() { p.moveTo = link.time + Kind.wardLasts; p.ward = Kind.ward; link.tell(p) }
     var ward: Int { p.ward }
     func hide() { p.moveTo = link.time + Kind.lasts; light(false); link.tell(p) }
@@ -498,10 +501,10 @@ final class Partner {
         guard table.ph == .play, h.rd == table.rd else { return }
         if h.bang > seenBang { seenBang = h.bang; blindTo = link.time + table.rules.blind; blinded += 1; Rehearsal.note("PARTNER blinded") }
         if h.cat > seenCat { seenCat = h.cat; if h.catAt > 0 { fizzes = (h.cat, h.catAt, 0) } }
-        while taken < h.dmg[link.slot] {
-            taken += 1
-            guard p.dead == 0, link.time > p.prot else { continue }
-            let one = classed ? Kind.of(h.kind).damage : table.rules.damage, held = link.time < p.moveTo ? min(p.ward, one) : 0
+        if taken < h.dmg[link.slot] {
+            let one = h.dmg[link.slot] - taken; taken = h.dmg[link.slot]; last = one
+            guard p.dead == 0, link.time > p.prot else { return }
+            let held = link.time < p.moveTo ? min(p.ward, one) : 0
             p.ward -= held; p.life -= one - held; p.got += 1; if held > 0, p.ward == 0 { p.moveTo = 0 }
             if p.life <= 0 { p.life = 0; p.kod[0] += 1; p.dead = link.time + table.rules.out; light(false) }
             link.tell(p)
@@ -523,7 +526,7 @@ final class Partner {
         guard !calm else { return }
         if Rehearsal.story == nil, bangAt == 0, Rehearsal.playFrom > 0 { bangAt = clockMs() + 25000 }
         if bangAt > 0, clockMs() > bangAt, !link.deaf, p.dead == 0, host.dead == 0, now > host.prot, table.stop == 0 || now < table.stop { bangAt = clockMs() + 40000; if table.rules.pick(.cat) == 1, p.cat <= p.bang { pose = 3 - pose; copy() } else { p.bang += 1; link.tell(p) } }
-        if now > blindTo, !Rehearsal.hidden, Rehearsal.playFrom > 0, clockMs() > Rehearsal.playFrom, p.dead == 0, host.dead == 0, now > host.prot, now - firedAt > 1600, table.stop == 0 || now < table.stop { firedAt = now; p.shot += 1; if p.shot % 4 != 0 { p.hit += 1; p.dmg[0] += 1 } else { p.near[0] += 1 }; link.tell(p) }
+        if now > blindTo, !Rehearsal.hidden, Rehearsal.playFrom > 0, clockMs() > Rehearsal.playFrom, p.dead == 0, host.dead == 0, now > host.prot, now - firedAt > 1600, table.stop == 0 || now < table.stop { firedAt = now; p.shot += 1; if p.shot % 4 != 0 { p.hit += 1; p.dmg[0] += one } else { p.near[0] += 1 }; link.tell(p) }
     }
 }
 

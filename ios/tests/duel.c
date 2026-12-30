@@ -1,11 +1,12 @@
 // Matches between the classes of Wink Duel, 2 to 4 players, every tap fires.
 // Build: cc -O2 -o duel duel.c -lm -lpthread
 // Run:   ./duel S=130,23,13,1.1 T=240,11,22,2.9 A=100,28,9,0 WARD=50 WARDT=3.5 HIDE=3      the whole report
+//        S=164,20,15,4.2,0.3,0.33 T=240,10,49,4.8,0.3,0.04 A=58,110,3,2.4 WARD=50 WARDT=3.5 HIDE=3 is build 30.
 //        ./duel -s ... one line for searching. ./duel -s < file does one line per line of the file.
 // S T A: Soldier, Tank, Assassin = life, damage, bullets, seconds longer to reload, and if wanted: charge, least, armour, heal.
 //   charge, least: a shot does its full damage only this many seconds after the last one, and at once only this part of it (0 to 1). Every tap still fires.
 //   armour: what each hit loses on this class (at least 1 is left). heal: life a second, once nobody has hit you for 4 seconds.
-// N: matches for each number. ABIL=0: no abilities. SEE UNSEEN ON OFF PON POFF SPRAY LOAD0 LOAD1: what it assumes about rooms and people.
+// N: matches for each number. SEED: other random matches. ROUND=0: hits that aren't whole numbers. ABIL=0: no abilities. SEE UNSEEN ON OFF PON POFF SPRAY LOAD0 LOAD1: what it assumes about rooms and people.
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,7 +15,7 @@
 #include <stdint.h>
 typedef struct { double life, dmg, mag, load, charge, least, armour, heal; } K;
 static K k[3]; static double WARD=40, WARDT=4, BLIND=1, HIDE=3, DOUBLE=2, FIRST0=8, FIRST1=15, EV0=30, EV1=45; static int ABIL=1;
-static _Thread_local long SH=0,HT=0; static double SEE=2.5, UNSEEN=3, ON=.6, OFF=.9, PON=.6, POFF=.05, SPRAY=.7, LOAD0=.8, LOAD1=2.3, FAR=1;
+static _Thread_local long SH=0,HT=0; static double SEE=2.5, UNSEEN=3, ON=.6, OFF=.9, PON=.6, POFF=.05, SPRAY=.7, LOAD0=.8, LOAD1=2.3, FAR=1, ROUND=1, SEED=0;
 typedef struct { uint64_t s; } Rn; static double U(Rn*r){ r->s^=r->s<<13; r->s^=r->s>>7; r->s^=r->s<<17; return (r->s>>11)*(1./9007199254740992.); }
 static double X(Rn*r,double m){ return -m*log(1-U(r)); } static double B(Rn*r,double a,double b){ return a+(b-a)*U(r); }
 typedef struct { int c, ko, ammo, on, dbl, has, target, shots, hits; double tap, skill, life, dead, prot, next, load, aimf, blind, hide, wardt, ward, abil, last, hurt; } P;
@@ -47,21 +48,21 @@ static int match(Rn*r,int n,const int*c,const double*tap,const double*skill,int 
       if(!a->on&&U(r)>SPRAY){ a->next=t+1/a->tap; continue; }
       P*b=&p[g]; double gap=1/a->tap; a->next=(a->next>t-dt?a->next:t)+gap*B(r,.7,1.3); a->ammo--; a->shots++; SH++; int two=a->dbl; a->dbl=0; double full=kk->charge>0?fmin(1,kk->least+(1-kk->least)*(t-a->last)/kk->charge):1; a->last=t;
       if(t<b->prot||U(r)>(a->on?PON:POFF)) continue;
-      double d=fmax(1,kk->dmg*full*(two?DOUBLE:1)-k[b->c].armour);  b->hurt=t; a->hits++; HT++; if(fh[g]<0) fh[g]=t;
+      double d=kk->dmg*full*(two?DOUBLE:1)-k[b->c].armour; if(ROUND) d=floor(d+.5); d=fmax(1,d);  b->hurt=t; a->hits++; HT++; if(fh[g]<0) fh[g]=t;
       if(b->ward>0){ double w=b->ward<d?b->ward:d; b->ward-=w; d-=w; if(b->ward<=0) b->wardt=0; }
       b->life-=d; if(b->life<=0){ *ttk+=t-fh[g]; (*nt)++; b->dead=t+6; b->hide=0; a->ko++; if(kos&&a->ko>=kos){ *len=t; return i; } } } }
 }
 static double duel(int a,int b,double ta,double tb,double sa,double sb,int N,double*T,double*L){ double w=0,l=0,tk=0; int nt=0;
-  for(int i=0;i<N;i++){ Rn r={0x9E3779B97F4A7C15ULL*(i+1)^(a*7+b*31+1)}; for(int z=0;z<5;z++) U(&r); int c[2]={a,b}; double t[2]={ta,tb},s[2]={sa,sb},len; if(i&1){ c[0]=b;c[1]=a;t[0]=tb;t[1]=ta;s[0]=sb;s[1]=sa; } int v=match(&r,2,c,t,s,3,0,&len,&tk,&nt); if(v<0) w+=.5; else w+=(v^(i&1))==0; l+=len; }
+  for(int i=0;i<N;i++){ Rn r={0x9E3779B97F4A7C15ULL*(i+1+(uint64_t)SEED*1000003)^(a*7+b*31+1)}; for(int z=0;z<5;z++) U(&r); int c[2]={a,b}; double t[2]={ta,tb},s[2]={sa,sb},len; if(i&1){ c[0]=b;c[1]=a;t[0]=tb;t[1]=ta;s[0]=sb;s[1]=sa; } int v=match(&r,2,c,t,s,3,0,&len,&tk,&nt); if(v<0) w+=.5; else w+=(v^(i&1))==0; l+=len; }
   if(T)*T=tk/nt; if(L)*L=l/N; return 100*w/N; }
 
 // Every number that is asked for is a job, and all jobs run side by side.
 typedef struct { int a,b,part; double ta,tb,sa,sb,w,T,L; int m; double x[3]; long sh,ht; } J; static J q[64]; static int jobs, nextJob, N=4000, MORE=1, THREADS=10; static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
-static void group(J*j){ int w[3]={0},cn[3]={0},nt=0,M=N/2; double len,tk=0; for(int i=0;i<M;i++){ Rn r={0xD1B54A32D192ED03ULL*(i+1)}; for(int z=0;z<5;z++) U(&r); int m=j->m,c[4]={0,1,2,i/6%3}; for(int z=m-1;z>0;z--){ int y=U(&r)*(z+1),h=c[z]; c[z]=c[y]; c[y]=h; } double t[4]={j->ta,j->ta,j->ta,j->ta},s[4]={1,1,1,1}; for(int z=0;z<m;z++) cn[c[z]]++; int v=match(&r,m,c,t,s,0,120,&len,&tk,&nt); if(v>=0) w[c[v]]++; } for(int i=0;i<3;i++) j->x[i]=100.*w[i]/cn[i]; }
+static void group(J*j){ int w[3]={0},cn[3]={0},nt=0,M=N/2; double len,tk=0; for(int i=0;i<M;i++){ Rn r={0xD1B54A32D192ED03ULL*(i+1+(uint64_t)SEED*1000003)}; for(int z=0;z<5;z++) U(&r); int m=j->m,c[4]={0,1,2,i/6%3}; for(int z=m-1;z>0;z--){ int y=U(&r)*(z+1),h=c[z]; c[z]=c[y]; c[y]=h; } double t[4]={j->ta,j->ta,j->ta,j->ta},s[4]={1,1,1,1}; for(int z=0;z<m;z++) cn[c[z]]++; int v=match(&r,m,c,t,s,0,120,&len,&tk,&nt); if(v>=0) w[c[v]]++; } for(int i=0;i<3;i++) j->x[i]=100.*w[i]/cn[i]; }
 static void*work(void*u){ (void)u; for(;;){ pthread_mutex_lock(&lock); int i=nextJob<jobs?nextJob++:-1; pthread_mutex_unlock(&lock); if(i<0) return 0; J*j=&q[i]; SH=HT=0; if(j->m) group(j); else j->w=duel(j->a,j->b,j->ta,j->tb,j->sa,j->sb,N,&j->T,&j->L); j->sh=SH; j->ht=HT; } }
 static J*ask(int a,int b,double ta,double tb,double sa,double sb){ J*j=&q[jobs++]; *j=(J){.a=a,.b=b,.ta=ta,.tb=tb,.sa=sa,.sb=sb}; return j; }
 static void run(void){ pthread_t t[64]; int n=THREADS<64?THREADS:64; nextJob=0; for(int i=0;i<n;i++) pthread_create(&t[i],0,work,0); for(int i=0;i<n;i++) pthread_join(t[i],0); }
-static int take(const char*v){ static const struct{ const char*n; double*d; } to[]={{"WARD",&WARD},{"WARDT",&WARDT},{"BLIND",&BLIND},{"HIDE",&HIDE},{"DOUBLE",&DOUBLE},{"FIRST0",&FIRST0},{"FIRST1",&FIRST1},{"EV0",&EV0},{"EV1",&EV1},{"SEE",&SEE},{"UNSEEN",&UNSEEN},{"ON",&ON},{"OFF",&OFF},{"PON",&PON},{"POFF",&POFF},{"SPRAY",&SPRAY},{"LOAD0",&LOAD0},{"LOAD1",&LOAD1}};
+static int take(const char*v){ static const struct{ const char*n; double*d; } to[]={{"WARD",&WARD},{"WARDT",&WARDT},{"BLIND",&BLIND},{"HIDE",&HIDE},{"DOUBLE",&DOUBLE},{"FIRST0",&FIRST0},{"FIRST1",&FIRST1},{"EV0",&EV0},{"EV1",&EV1},{"SEE",&SEE},{"UNSEEN",&UNSEEN},{"ON",&ON},{"OFF",&OFF},{"PON",&PON},{"POFF",&POFF},{"SPRAY",&SPRAY},{"LOAD0",&LOAD0},{"LOAD1",&LOAD1},{"ROUND",&ROUND},{"SEED",&SEED}};
   const char*e=strchr(v,'='); if(!e) return 0; int n=e-v; double x=atof(e+1); const char*c=n==1?strchr("STA",v[0]):0;
   if(c){ K*z=&k[c-"STA"]; double y[8]={0}; const char*h=e+1; int i=0; c=0; for(;i<8;i++){ char*o; y[i]=strtod(h,&o); if(o==h) break; h=*o==','?o+1:o; } if(i<4) return 0; z=&k[v[0]=='S'?0:v[0]=='T'?1:2]; *z=(K){y[0],y[1],y[2],y[3],y[4],y[5],y[6],y[7]}; return 1; }
   if(n==1&&v[0]=='N'){ N=x; return 1; } if(!strncmp(v,"ABIL=",5)){ ABIL=x; return 1; } if(!strncmp(v,"MORE=",5)){ MORE=x; return 1; } if(!strncmp(v,"THREADS=",8)){ THREADS=x; return 1; }
