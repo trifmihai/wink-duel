@@ -21,6 +21,10 @@ const MORE={
   // The classes. The Assassin's rifle: a crack that hurts, a long way for the echo, and the bolt. The Tank's gun: short, low and heavy, because it fires all the time.
   sniper(){return K.make(1.7,a=>{K.noise(a,0,14,60,1800,14000,.0002);K.noise(a,.001,6,15,420,5200,.001);K.tone(a,0,1.1,12,230,70,30,.001);K.noise(a,.02,2.6,4.6,260,2400,.008);K.punch(a,2.6);K.noise(a,.21,.34,10,350,2600,.012);K.part(a,.46,.12,1500);K.part(a,.63,.14,1150)})},
   heavy(){return K.make(.85,a=>{K.noise(a,0,5,70,500,5600,.0004);K.noise(a,.001,6,24,130,1300,.001);K.tone(a,0,3,17,260,88,26,.001);K.punch(a,4.2);K.metal(a,.012,.05,430,17);K.part(a,.075,.16,760)})},
+  // Reloading, in three sounds nobody can mix up: the slide locks open on an empty weapon, the magazine goes out and the next one in, and the bullets that follow.
+  lock(){return K.make(.5,a=>{K.part(a,0,1.2,1500);K.metal(a,.002,.3,2300,14);K.part(a,.09,.9,1050);K.metal(a,.092,.2,1700,18)})},
+  magazine(){return K.make(.75,a=>{K.part(a,0,.7,1250);K.noise(a,.05,.9,15,350,2600,.03);K.part(a,.3,1.1,820);K.tone(a,.3,.9,38,170,95,30,.001);K.metal(a,.303,.12,1500,24)})},
+  feed(){return K.make(.12,a=>{K.part(a,0,.7,1750);K.metal(a,.001,.14,2600,60)})},
   // Going dark: everything around you is pulled down and shut off.
   cloak(){return K.make(1.8,a=>{let p=[0,0,0,0],l=0,b=0;for(let i=0;i<a.length;i++){const t=i/SR,q=t/1.8,f=1500*Math.exp(-t*2.1)+95,e=Math.min(1,t/.03)*(1-q)**1.4,x=K.rnd(),c=1-Math.exp(-6.283*(f*2.2)/SR);l+=c*(x-l);b+=c*.25*(l-b);
     let s=0;for(const [j,m] of [1,1.007,1.5,2.02].entries()){p[j]+=6.283*f*m/SR;s+=Math.sin(p[j])*[.5,.45,.22,.14][j]}a[i]=((l-b)*1.9+s*.5*(.75+.25*Math.sin(6.283*(17-7*q)*t)))*e}K.noise(a,0,1.6,40,900,9000,.001);K.tone(a,.06,.9,5,120,46,8,.02)})},
@@ -29,7 +33,7 @@ const MORE={
   block(){return K.make(.6,a=>{K.noise(a,0,2.6,90,700,6500,.0004);K.tone(a,0,1.3,24,300,130,30,.001);K.metal(a,0,.42,560,13);K.metal(a,.004,.16,835,16)})},
   shatter(){return K.make(1.4,a=>{K.noise(a,0,4,28,300,7000,.0005);K.tone(a,0,1.8,6,520,60,9,.001);K.metal(a,0,.3,390,9);for(let i=0;i<14;i++){const t=.02+(K.rnd()*.5+.5)**2*.55,g=.55*Math.exp(-t*3.4);K.noise(a,t,g*1.3,170,2400,10000,.0004);K.tone(a,t,g*.24,70,1500+K.rnd()*900,undefined,20,.0006)}})},
   ringing(){const n=SR*3.4|0,a=new Float32Array(n);for(let i=0;i<n;i++){const t=i/SR,e=Math.min(1,t/.08)*Math.exp(-t*1.25)*Math.min(1,(n-i)/9000);a[i]=e*(.5*Math.sin(6.28318*3650*t)+.22*Math.sin(6.28318*3658*t)+.12*Math.sin(6.28318*5210*t))}return a}};
-const RAW={...Sound.raw,...MORE},names=[...Sound.names,...Object.keys(MORE)];WET.flashbang=.5;WET.sniper=.8;WET.heavy=.4;WET.block=.25;WET.shatter=.3;
+const RAW={...Sound.raw,...MORE},names=[...Sound.names,...Object.keys(MORE)];WET.flashbang=.5;WET.sniper=.8;WET.heavy=.4;WET.block=.25;WET.shatter=.3;WET.lock=.3;WET.magazine=.22;WET.feed=.15;
 for(const n of names){
   let a=RAW[n]();if(n==='air')a=a.slice(0,SR*3.5|0);if(WET[n])a=wet(a,WET[n]);
   let p=0;for(const v of a)p=Math.max(p,Math.abs(v));const k=p>.98?.98/p:1,b=Buffer.alloc(44+a.length*2);

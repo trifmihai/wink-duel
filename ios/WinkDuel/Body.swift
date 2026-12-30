@@ -59,21 +59,112 @@ struct Stats: View {
         }.accessibilityElement(children: .ignore).accessibilityLabel("\(name) \(n)")
     }
 }
-/// A small square key with a picture and one word.
-struct Tile: View {
-    let icon: String, text: String
-    var on = false
+/// The top of every page: what it is, and the way back, always in the same corner.
+struct Top: View {
+    let text: String, close: () -> Void
+    var body: some View { HStack { Text(text.uppercased()).font(.mono(24, "Bold")).leaning().padding(.leading, 5).accessibilityAddTraits(.isHeader); Spacer(); Button("Done", action: close).font(.mono(16, "SemiBold")).frame(minWidth: 64, minHeight: 44) }.padding(.horizontal, 20).padding(.top, 10) }
+}
+/// One thing to do: a picture, what it is, and in small letters what happens when you tap it. main: the big red one, once on every screen.
+struct Row: View {
+    let icon: String, title: String, note: String
+    var main = false, more = true
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 6) { Image(systemName: icon).font(.system(size: 16, weight: .semibold)).frame(height: 18); Text(text.uppercased()).font(.mono(11, "SemiBold")).lineLimit(1).minimumScaleFactor(0.7) }.foregroundStyle(on ? Color.black : .ink).padding(.horizontal, 2).frame(maxWidth: .infinity, minHeight: 56)
-        }.buttonStyle(TileStyle(on: on))
+            HStack(spacing: 13) {
+                Image(systemName: icon).font(.system(size: main ? 19 : 15, weight: .bold)).foregroundStyle(.black).frame(width: 32, height: 32).background(main ? Color.clear : .ink, in: RoundedRectangle(cornerRadius: 2))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title.uppercased()).font(.mono(main ? 19 : 15, main ? "Bold" : "SemiBold")).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(note).font(.mono(12)).foregroundStyle(main ? Color.black.opacity(0.85) : .dim).multilineTextAlignment(.leading).lineLimit(2).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                if more, !main { Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.dim) }
+            }.foregroundStyle(main ? Color.black : .ink).padding(.horizontal, 12).padding(.vertical, 8)
+        }.buttonStyle(KeyStyle(main: main)).accessibilityElement(children: .combine)
     }
 }
-struct TileStyle: ButtonStyle {
-    let on: Bool
-    @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration c: Configuration) -> some View { c.label.background(c.isPressed ? Color.hot : on ? Color.ink : Color(red: 0.04, green: 0.04, blue: 0.047).opacity(0.78)).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(on ? Color.ink : .edge)).clipShape(RoundedRectangle(cornerRadius: 3)).contentShape(Rectangle()).opacity(enabled ? 1 : 0.5) }
+/// A small heading over things that belong together.
+struct Head: View { let text: String; var body: some View { Text(text.uppercased()).font(.mono(12, "SemiBold")).foregroundStyle(Color.dim).accessibilityAddTraits(.isHeader) } }
+/// The pages that open over the menus.
+enum Page: String, Identifiable { case you, settings, setup, lab, sounds, classes, safety; var id: String { rawValue } }
+struct PageView: View {
+    @ObservedObject var game: Game
+    let page: Page, close: () -> Void
+    var body: some View {
+        switch page {
+        case .you, .classes: ClassesView(game: game, close: close)
+        case .settings: SettingsView(game: game, close: close)
+        case .setup: SetupView(game: game, close: close)
+        case .lab: LabView(game: game, close: close)
+        case .sounds: SoundsView(game: game, close: close)
+        case .safety: SafetyView(close: close)
+        }
+    }
+}
+/// Everything that isn't playing, one step away from the main menu.
+struct SettingsView: View {
+    @ObservedObject var game: Game
+    let close: () -> Void
+    @State private var page: Page?
+    @State private var share: URL?
+    var body: some View {
+        VStack(spacing: 0) {
+            Top(text: "Settings", close: close)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 9) {
+                    let n = Lab.words(game.lab).count
+                    Head(text: "The game")
+                    if !Sounds.slots.isEmpty { Row(icon: "speaker.wave.2.fill", title: "Sounds", note: "Hear every gun and voice, and pick the one you like.") { page = .sounds } }
+                    Row(icon: "slider.horizontal.3", title: "Lab", note: n == 0 ? "All rules, ideas to try, look and feel. Everything is normal." : "All rules, ideas to try, look and feel. \(n) changed.") { page = .lab }
+                    Head(text: "Good to know").padding(.top, 14)
+                    Row(icon: "exclamationmark.triangle.fill", title: "Safety", note: "Flashing lights, distance, the monster.") { page = .safety }
+                    if let u = game.saved { Row(icon: "square.and.arrow.up", title: "Share the last match log", note: "Numbers only, no pictures and no names.") { share = u } }
+                }.padding(.horizontal, 20).padding(.vertical, 16).frame(maxWidth: 560, alignment: .leading).frame(maxWidth: .infinity)
+            }
+        }.font(.mono(13)).foregroundStyle(Color.ink).background(Color(red: 0.03, green: 0.03, blue: 0.036).ignoresSafeArea()).preferredColorScheme(.dark)
+            .fullScreenCover(item: $page) { p in PageView(game: game, page: p) { page = nil } }.sheet(item: $share) { u in ShareSheet(url: u) }
+    }
+}
+/// How the match goes: from the lobby and the result. In practice, how you practise.
+struct SetupView: View {
+    @ObservedObject var game: Game
+    let close: () -> Void
+    @State private var page: Page?
+    private var mine: Bool { game.link?.host == true && game.mayChangeRules }
+    var body: some View {
+        VStack(spacing: 0) {
+            if let c = game.call { Key(icon: "play.fill", text: c, main: true, lines: 2) { game.again(); close() }.padding(.horizontal, 20).padding(.top, 10) }          // "One more?" also reaches whoever is in here
+            Top(text: game.practice ? "Practice" : "Match", close: close)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 9) {
+                    if game.practice, game.classes { Head(text: "Your class"); KindPicker(game: game) } else if !game.practice {
+                        Head(text: mine ? "How it ends, for everyone" : "The host chose this for everyone")
+                        HStack(spacing: 0) {
+                            ForEach([(1, "First to 3 kills"), (4, "2 minutes")], id: \.0) { n, t in
+                                let on = game.pick(.end) == n
+                                Button { game.lab[Opt.end.rawValue] = n } label: { Text(t.uppercased()).font(.mono(13, "SemiBold")).foregroundStyle(on ? Color.black : .ink).frame(maxWidth: .infinity, minHeight: 46).background(on ? Color.ink : .clear).contentShape(Rectangle()) }
+                                    .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                            }
+                        }.overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.edge)).clipShape(RoundedRectangle(cornerRadius: 3)).disabled(!mine).opacity(mine ? 1 : 0.6)
+                        let haunted = game.pick(.monster) > 0
+                        Row(icon: haunted ? "checkmark" : "eye.slash.fill", title: haunted ? "Monster: on" : "Monster: off", note: "Something may appear and scream when nobody is near. It can’t hurt you.", more: false) { game.lab[Opt.monster.rawValue] = haunted ? 0 : 1 }.disabled(!mine).accessibilityValue(haunted ? "On" : "Off")
+                        let c = Lab.words(game.table.rules.lab)
+                        if !c.isEmpty { Text("Changed: " + c.joined(separator: ". ")).font(.mono(12)).foregroundStyle(Color.dim).lineSpacing(3).fixedSize(horizontal: false, vertical: true) }
+                    }
+                    Head(text: "More").padding(.top, 14)
+                    if game.classes { Row(icon: "person.text.rectangle", title: "Compare the classes", note: "Life, damage, bullets and what each one can do.") { page = .classes } }
+                    if !Sounds.slots.isEmpty { Row(icon: "speaker.wave.2.fill", title: "Sounds", note: "Only on this phone.") { page = .sounds } }
+                    Row(icon: "slider.horizontal.3", title: "Lab", note: mine ? "All other rules, look and feel." : "Look and feel of this phone. The rules are the host’s.") { page = .lab }
+                    if game.table.ph == .end, game.speed != nil || game.steadiness != nil {
+                        Head(text: "Finding each other, last match").padding(.top, 14)
+                        if let s = game.speed { Text(s).foregroundStyle(Color.dim) }
+                        if let s = game.steadiness { Text(s).foregroundStyle(Color.dim) }
+                    }
+                }.padding(.horizontal, 20).padding(.vertical, 16).frame(maxWidth: 560, alignment: .leading).frame(maxWidth: .infinity)
+            }
+        }.font(.mono(13)).foregroundStyle(Color.ink).background(Color(red: 0.03, green: 0.03, blue: 0.036).ignoresSafeArea()).preferredColorScheme(.dark)
+            .fullScreenCover(item: $page) { p in PageView(game: game, page: p) { page = nil } }
+    }
 }
 extension View {
     /// A dark plate to read on. strong: the one that is about you.

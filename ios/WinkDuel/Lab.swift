@@ -133,7 +133,7 @@ struct LabView: View {
         VStack(spacing: 0) {
             // "One more?" also reaches whoever is in here.
             if let c = game.call { Key(icon: "play.fill", text: c, main: true, lines: 2) { game.again(); close() }.padding(.horizontal, 20).padding(.top, 10) }
-            HStack { Text("LAB").font(.mono(24, "Bold")).leaning().padding(.leading, 5); Spacer(); Button("Done", action: close).font(.mono(16, "SemiBold")).frame(minWidth: 64, minHeight: 44) }.padding(.horizontal, 20).padding(.top, 10)
+            Top(text: "Lab", close: close)
             HStack(spacing: 16) {
                 ForEach(Opt.Group.allCases) { g in
                     Button { group = g } label: { Text(g.rawValue.uppercased()).font(.mono(13, "SemiBold")).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(group == g ? Color.hot : .ink).frame(minHeight: 44).overlay(alignment: .bottom) { Rectangle().fill(group == g ? Color.hot : .clear).frame(height: 3) } }.accessibilityAddTraits(group == g ? .isSelected : [])

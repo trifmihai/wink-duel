@@ -39,13 +39,16 @@ if [ "$3" = one ]; then
   # Many choices of the Lab at once, to see that they work together.
   play lab 300 0 "Look and feel" end=3,hits=1,bullets=1,reload=2,middle=1,help=1,life=2,heal=1,prize=2,proof=2,early=1,sun=2,speed=2,smooth=2,eyes=1,hold=1,ring=2,dot=2,view=2,dead=1,text=1,voice=2 "$A:a"; Q=$?; say "one phone with many choices changed: $([ $Q = 0 ] && echo PASSED || echo FAILED)"
   # "One more?", "Last fall", phones that go silent, the X on the result, and a log without a shot.
-  MORE="-story result"; play story 480 0 New end=0,more=1,fall=1 "$A:a"; W=$?; say "one phone, the ends of two matches: $([ $W = 0 ] && echo PASSED || echo FAILED)"
+  MORE="-story result"; play story 480 0 Home end=0,more=1,fall=1 "$A:a"; W=$?; say "one phone, the ends of two matches: $([ $W = 0 ] && echo PASSED || echo FAILED)"
   # The three new moves of the Lab, each case with a known right answer.
-  MORE="-story new"; play new 330 0 New end=6,life=0,loud=1,clear=1,cat=1 "$A:a"; N=$?; say "one phone, the new moves: $([ $N = 0 ] && echo PASSED || echo FAILED)"
+  MORE="-story new"; play new 330 0 Safety end=6,life=0,loud=1,clear=1,cat=1 "$A:a"; N=$?; say "one phone, the new moves: $([ $N = 0 ] && echo PASSED || echo FAILED)"
   # Tank, Assassin and Soldier, each rule with a known right answer.
   MORE="-story classes -kinds 1,2"; play classes 330 0 Classes "" "$A:a"; C=$?; say "one phone, the classes: $([ $C = 0 ] && echo PASSED || echo FAILED)"
   MORE=""
-  exit $(( R + Q + W + N + C ))
+  # Every reason for a tap to fire nothing has to be on the screen within 0.1 seconds.
+  MORE="-story taps"; play taps 330 0 Settings fall=1 "$A:a"; K=$?; say "one phone, every reason a tap can do nothing: $([ $K = 0 ] && echo PASSED || echo FAILED)"
+  MORE=""
+  exit $(( R + Q + W + N + C + K ))
 elif [ "$3" = monsters ]; then      # the small phone alone on its own Mac, so that the five monsters get a fair match
   ready "$B" a || exit 1; sim 240 launch "$B" $ID >/dev/null 2>&1; sleep 8; sim 60 terminate "$B" $ID >/dev/null 2>&1
   MORE="-dark 1 -hide 1"      # as dark as a home in the evening, and nobody in sight for a while

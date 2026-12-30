@@ -13,7 +13,7 @@ final class Game: ObservableObject {
     static let here = 3.0, beyond = 7.0, catFloor = 25               // metres: up to there someone is in your room, from there on far away
     static let catFirst = 10000.0...20000.0, fuse = 1500.0, fair = 700.0, hang = -0.707, patience = 5000.0          // the Lab's ideas: when the first Copycat comes, how long it fizzes, the shortest warning that still counts, the phone 45 degrees below level, and how much longer than usual a white can wait for the phone to come up
     static let lifeStays = 9000.0, lifeEvery = 20000.0...34000.0, lifeOften = 9000.0...15000.0
-    static let fastest = 60.0                                         // ms between two shots. Nobody taps faster with one finger
+    static let same = 30.0                                            // ms: fingers that land together are one tap. Two real taps are never that close
     static let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
     static let names = ["Host", "Two", "Three", "Four"]
 
@@ -74,6 +74,62 @@ final class Game: ObservableObject {
     /// Time is up, or someone has 3: nobody can fire any more, and the last hits are being counted.
     var stopped: Bool { table.stop > 0 && time >= table.stop }
     var fighting: Bool { playing && me.dead == 0 && !stopped }
+    /// Everything that can keep a tap from firing. The tap, the screen and the automatic check all ask `stop`, so none of them can know a reason that the others don't.
+    enum Stop: String, CaseIterable { case empty, loading, raised, hidden, blind, hot, out, count, over, slow, test
+        /// These stay on the screen for as long as they last. The others show when you tap.
+        var stays: Bool { [.empty, .loading, .hidden, .hot].contains(self) }
+    }
+    /// Why a tap would fire nothing now. nil: it fires.
+    var stop: Stop? {
+        if table.ph == .count, !practice { return .count }
+        if falling || !playing || stopped { return .over }
+        if me.dead > 0 { return .out }
+        if blind { return .blind }
+        if dark { return .hidden }
+        if me.trouble == 1 { return .hot }
+        if loading { return .loading }
+        if ammo <= 0 { return .empty }
+        let t = clockMs()
+        if t - loadedAt < 350, aimed(loadedSky, lastR * 1.4), !(circles + glass).contains(where: { $0.d < $0.r * law.reach }) { return .raised }          // the tap that was meant for the reload circle, with the phone still up there
+        return t - firedAt < pace - 20 ? .slow : nil
+    }
+    /// The last tap that fired nothing, and why. The screen answers it at once.
+    struct Refusal: Equatable { let stop: Stop, at: Double, n: Int }
+    @Published private(set) var refusal: Refusal?
+    private(set) var refusals = 0
+    private var stops: [String: Int] = [:]          // stops: how many taps each reason kept from firing, for the match log
+    private func refuse(_ s: Stop) {
+        refusals += 1; let r = Refusal(stop: s, at: clockMs(), n: refusals); refusal = r; stops[s.rawValue, default: 0] += 1
+        forget(r)
+        switch s {
+        case .empty: me.dry += 1; sound.play("empty"); haptics.play(.dry)
+        case .loading, .hidden, .blind, .hot: sound.play("empty", 0.6); haptics.play(.dry, 0.6)
+        case .out: haptics.play(.beat, 0.7); if (1...2).contains(pick(.up)) { faster(Game.tapCut) }          // while you're out, a tap is a heartbeat under your finger
+        default: haptics.play(.tick, 0.4)
+        }
+    }
+    private func forget(_ r: Refusal) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            #if targetEnvironment(simulator)
+            if Rehearsal.waiting { return self.forget(r) }          // a picture of it is being taken
+            #endif
+            if self.refusal == r { self.refusal = nil }
+        }
+    }
+    /// Whether the phone knows how it is held. Without that, a reload comes by itself.
+    private var sensors: Bool {
+        #if targetEnvironment(simulator)
+        if Rehearsal.level { return true }
+        #endif
+        return radar.hasMotion
+    }
+    /// Where the reload circle hangs: straight above you.
+    private var overhead: [Double]? {
+        #if targetEnvironment(simulator)
+        if Rehearsal.level { return [0, 2.5, 1] }          // held level, so the circle is out of sight above
+        #endif
+        return radar.above(Game.skyUp)
+    }
     /// Two knockouts, or knocked out twice: from then on you find flashbangs.
     var armed: Bool { guard fighting, !law.range, let n = law.bangAfter else { return false }; return (practice ? downs : max(table.ko[slot], me.kod.reduce(0, +))) >= n }
     /// One more hit and you're out.
@@ -118,7 +174,7 @@ final class Game: ObservableObject {
         } else {
             // Dark once, and lit again once: the same way as when you are knocked out and get up, so never more than 3 flashes in a second.
             torch.stop(); link?.clearChanges()
-            sound.play("cloak"); haptics.play(.reload); show("Hidden. You can’t fire.", Kind.lasts / 1000)
+            sound.play("cloak"); haptics.play(.reload); say = ""
         }
     }
     private func moved() {
@@ -178,7 +234,7 @@ final class Game: ObservableObject {
     private var cut = 0.0, seenLife = 0, taken = [0, 0, 0, 0], fed: [String: Int] = [:], round = -1
     private var ticker: Timer?, beatAt = 0.0, clothAt = 0.0, paceAt = 0.0, seenAt = 0.0, hintAt = 0.0, sayTurn = 0
     private static let finaleFrom = 30000.0
-    private var wasEmpty = false, reloadedAt = 0.0, crowdAt = 0.0, senseAt = 0.0, sensed = false, grudge: Int?          // who knocked you out last
+    private var crowdAt = 0.0, senseAt = 0.0, sensed = false, grudge: Int?          // who knocked you out last
     private struct Late { var born: Double, at: Double, note: Int, who = -1, points = 1, dir: [Double] = [], seen = 0.0 }          // dir: where in the room the shot went. seen: when the picture was taken it was aimed at
     private var late: [Late] = []
     private var looked = 0.0, scale = 1.0, dot = CGPoint.zero            // when the newest picture was taken, screen points per picture point, and where in the picture the dot was
@@ -390,11 +446,11 @@ final class Game: ObservableObject {
             for c in circles where !met.contains(c.light.born) { met.insert(c.light.born); if backAgain.contains(c.light.who) { continue }; if let from = flashFrom[c.light.who], table.ph == .play { let ms = t - max(from, c.light.born); if ms >= 0, ms < 5000 { quick.append(ms) } } }
         }
         func sky(_ s: inout Sky?) { guard s != nil else { return }; let f = radar.find(s!.dir, at: t); s!.at = f.point.map { place($0.x, $0.y) }; s!.side = f.side }
-        if reloadSky != nil, let d = radar.above(Game.skyUp) { reloadSky!.dir = d }          // whichever way you face, it is straight above
-        sky(&reloadSky); sky(&lifeSky); sky(&bangSky); haunt(all, t, w, h)
+        if reloadSky != nil, let d = overhead { reloadSky!.dir = d }          // whichever way you face, it is straight above
+        sky(&reloadSky); if loadedSky != nil { if clockMs() - loadedAt > 400 { loadedSky = nil } else { sky(&loadedSky) } }; sky(&lifeSky); sky(&bangSky); haunt(all, t, w, h)
         // Raise the phone and keep it there for a moment: that reloads, with or without a tap.
         // From half a magazine down its circle already waits there, without a word or an arrow: fill up now, or fight on with what you have.
-        if reloadSky == nil, !loading, fighting, pick(.reload) == 0, law.bullets > 0, ammo > 0, ammo <= full / 2, let d = radar.above(Game.skyUp) { reloadSky = Sky(dir: d, born: clockMs(), spoken: false) } else if let s = reloadSky, !s.spoken, ammo > full / 2 { reloadSky = nil }
+        if reloadSky == nil, !loading, fighting, pick(.reload) == 0, law.bullets > 0, ammo > 0, ammo <= full / 2, let d = overhead { reloadSky = Sky(dir: d, born: clockMs(), spoken: false) } else if let s = reloadSky, !s.spoken, ammo > full / 2 { reloadSky = nil }
         if aimed(reloadSky, aimRadius(w, h) * 1.25), fighting, !blind { if raisedAt == 0 { raisedAt = clockMs() } else if clockMs() - raisedAt > 250 { raisedAt = 0; reload() } } else { raisedAt = 0 }
         spots = on(.eyes) ? radar.spots.map { s in let p = place(s.x, s.y); return CGRect(x: p.x - 7, y: p.y - 7, width: 14, height: 14) } : []
         settle(all)
@@ -451,24 +507,17 @@ final class Game: ObservableObject {
     // ---- tapping. True if something was fired or pressed.
     /// moved: how the shake of the picture has moved the circles on the screen. What you see under the dot is what counts.
     func tap(radius r: Double, moved: CGAffineTransform = .identity) {
-        guard screen == .game, !falling else { return }
-        if me.dead > 0, table.ph == .play { haptics.play(.beat, 0.7); if (1...2).contains(pick(.up)) { faster(Game.tapCut) }; return }           // while you're out, a tap is a heartbeat under your finger
-        guard fighting, clockMs() - firedAt >= max(pace, Game.fastest) else { if classes, fighting, clockMs() - firedAt > 120 { haptics.play(.tick, 0.3) }; return }
-        if blind { return haptics.play(.dry, 0.6) }                       // nothing leaves the barrel while you can't see
-        if dark { return haptics.play(.dry, 0.6) }                     // the words that say why are there already
-        if me.trouble == 1 { haptics.play(.dry); return show("Your flash doesn’t light up, so you can’t fire. Let the phone cool down.", 3) }
-        if let test, !late.isEmpty || !test.ready() { return }
-        let grab = aimed(lifeSky, r), bang = !grab && aimed(bangSky, r)
-        if loading { return haptics.play(.dry, 0.4) }
-        if ammo <= 0, !grab, !bang {
-            if aimed(reloadSky, r * 1.4) { return reload() }
-            me.dry += 1; sound.play("empty"); haptics.play(.dry)
-            if reloadSky?.spoken != true, pick(.reload) == 0, radar.hasMotion { return }          // its circle comes in a moment, with the words that belong to it
-            return show(how)
+        guard screen == .game, practice || table.ph == .count || table.ph == .play || falling, clockMs() - firedAt >= Game.same else { return }          // in the lobby and on the result there is nothing to fire at
+        lastR = r
+        let grab = fighting && aimed(lifeSky, r), bang = !grab && fighting && aimed(bangSky, r)
+        // Every tap fires, except for a reason the screen shows. An empty weapon still takes what hangs in the room.
+        if let s = stop, !([.empty, .raised].contains(s) && (grab || bang)) {
+            if s == .empty, aimed(reloadSky, r * 1.4) { return reload() }
+            return refuse(s)
         }
-        if clockMs() - reloadedAt < 350, wasEmpty, !grab, !bang { return }          // the tap that was meant for the reload circle
+        if let test { if test.hold { _ = test.ready(); return }; if !late.isEmpty || !test.ready() { return refuse(.test) } }          // the first tap of each distance says that you stand there
         if ammo > 0, !grab, !bang, aimed(reloadSky, r * 1.25), !(circles + glass).contains(where: { $0.d < $0.r * law.reach }) { return reload() }          // a tap in the reload circle reloads, it doesn't cost a bullet
-        firedAt = clockMs()
+        firedAt = clockMs(); if refusal != nil { refusal = nil }
         var lastOne = false
         if !law.range, law.bullets > 0, ammo > 0 { ammo -= 1; lastOne = ammo == 0 && on(.last) }
         if me.prot > time, pick(.safe) == 3 { me.prot = 0 }
@@ -537,36 +586,45 @@ final class Game: ObservableObject {
     }
     /// When each opponent was last knocked out: the bullets already on their way then are neither hits nor misses.
     private var fellAt: [Int: Double] = [:]
-    private var how: String { reloadSky?.spoken == true ? "Empty. Raise your phone." : pick(.reload) == 1 && radar.hasMotion ? "Empty. Point your phone at the floor for a moment." : "Reloading…" }
+    /// What to do about an empty weapon.
+    var how: (text: String, icon: String?) { pick(.reload) == 1 && sensors ? ("POINT AT THE FLOOR", "chevron.down") : pick(.reload) == 2 || !sensors ? ("RELOADS BY ITSELF", nil) : ("RAISE YOUR PHONE", "chevron.up") }
     private func empty() {
         guard fighting, ammo == 0, reloadSky?.spoken != true else { return }
-        sound.play("empty"); haptics.play(.dry); if pick(.voice) == 2 { sound.speak("Empty.") }
-        if pick(.reload) == 1, radar.hasMotion { return show(how, 3.5) }
-        guard pick(.reload) == 0, let d = radar.above(Game.skyUp) else {        // chosen, or no motion sensors
-            show("Reloading…", 3); let r = round
+        sound.play("lock"); haptics.play(.empty); if pick(.voice) == 2 { sound.speak("Empty.") }
+        if pick(.reload) == 1, sensors { return }
+        guard pick(.reload) == 0, let d = overhead else {        // chosen, or no motion sensors
+            let r = round
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if r == self.round, self.ammo == 0, self.fighting { self.reload() } }
             return
         }
         reloadSky = Sky(dir: d, born: clockMs())
-        show(how, 3.5)
     }
     /// A big magazine takes longer to fill (Classes.swift). The bullets go in one after the other, and until then you can't fire.
-    private var loadTo = 0.0, loadFrom = 0
+    @Published private(set) var loadTo = 0.0
+    private var loadFrom = 0, fedAt = 0.0
+    /// When the last reload was done, and where its circle hung.
+    @Published private(set) var loadedAt = 0.0
+    private var loadedSky: Sky?, lastR = 0.0
     var loading: Bool { loadTo > 0 }
+    /// How much of the reload is done, 0 to 1, and how many seconds are left.
+    var loadPart: Double { let all = kindOf(slot).load; return loading && all > 0 ? max(0, min(1, 1 - (loadTo - clockMs()) / all)) : 1 }
+    var loadLeft: Double { max(0, loadTo - clockMs()) / 1000 }
+    /// Seconds until Hide is over.
+    var hiddenLeft: Double { max(0, me.moveTo - time) / 1000 }
     private func reload() {
         guard !loading else { return }
         let more = classes ? kindOf(slot).load : 0
         guard more > 0 else { return loaded(full - ammo) }
-        wasEmpty = ammo == 0; loadFrom = ammo; loadTo = clockMs() + more; reloadSky = nil; sound.play("cloth", 1); haptics.play(.tick); show("Loading…", more / 1000)
+        loadFrom = ammo; loadTo = clockMs() + more; reloadSky = nil; sound.play("magazine"); haptics.play(.magazine)
     }
     private func fill() {
         guard loading else { return }
         guard fighting else { loadTo = 0; return }
         let rest = loadTo - clockMs(), n = full - loadFrom
         if rest <= 0 { loadTo = 0; return loaded(n) }
-        let now = loadFrom + Int(Double(n) * (1 - rest / kindOf(slot).load)); if now > ammo { ammo = min(full, now); haptics.play(.tick, 0.5) }
+        let now = loadFrom + Int(Double(n) * (1 - rest / kindOf(slot).load)); if now > ammo { ammo = min(full, now); if clockMs() - fedAt > 160 { fedAt = clockMs(); sound.play("feed"); haptics.play(.tick, 0.45) } }          // a big magazine: not every bullet, or it would be one long buzz
     }
-    private func loaded(_ got: Int) { reloadedAt = clockMs(); wasEmpty = ammo == 0; ammo = full; reloadSky = nil; me.rel += 1; sound.play("reload"); haptics.play(Sounds.choice("reload", picks)?.id.contains("pistol-slide") == true ? .slide : .reload); badge("+\(got) bullets", true); say = ""; publish() }
+    private func loaded(_ got: Int) { loadedAt = clockMs(); loadedSky = reloadSky; ammo = full; reloadSky = nil; me.rel += 1; sound.play("reload"); haptics.play(Sounds.choice("reload", picks)?.id.contains("pistol-slide") == true ? .slide : .reload); badge("+\(got) bullets", true); say = ""; publish() }
     private func gain() { lens.crack(-1); me.pick += 1; badge(me.life < fullLife(slot) ? "+\(min(Game.lifeGain, fullLife(slot) - me.life)) life" : "Yours. Life already full", true); me.life = min(fullLife(slot), me.life + Game.lifeGain); lifeSky = nil; sound.play("pickup"); haptics.play(.revive, 0.7); publish() }
 
     // ---- the monsters, only if the host switched them on
@@ -925,6 +983,10 @@ final class Game: ObservableObject {
     #if targetEnvironment(simulator)
     /// For the automatic checks: something in your pocket, the next circle now, and the picture of a fizz that waits for its photograph.
     func give(_ copycat: Bool) { bangSky = nil; held = true; cat = copycat; ready = true }
+    /// So many bullets left. The phone too hot for its flash, or not. A white that lasts.
+    func leave(bullets n: Int) { ammo = n; if n == 0 { empty() } }
+    func heat(_ hot: Bool) { trouble(hot ? 1 : 0) }
+    func whiten(_ s: Double) { dazzled(); whiteTo = clockMs() + s * 1000; whiteMost = whiteTo; field?.dazzle(whiteTo) }
     func hurry(_ s: Double = 0) { bangAt = clockMs() + s * 1000 }
     func pretend(_ low: Bool?) { sign = low.map { _ in Sign(end: clockMs() + 20000) } }
     #endif
@@ -1027,7 +1089,6 @@ final class Game: ObservableObject {
         offer()
         arm(t)
         if t - healthAt > 1000 { healthAt = t; checkUp() }
-        if fighting, ammo == 0, say.isEmpty, reloadSky?.spoken == true { show(how, 2) }
         if practice, pick(.life) > 0, lifeSky == nil, t > Double(seenLife), t - seenAt > 9000 { seenLife = Int(t) + 22000; if let d = spot(Game.lifeUp, besides: bangSky) { lifeSky = Sky(dir: d, born: t) } }
         if let s = lifeSky, t - s.born > Game.lifeStays { lifeSky = nil }
         sound.setMood(!playing ? .off : me.dead > 0 ? .down : table.ph == .play && on(.heart) && (low || adrenaline > 0.72) ? .hard : .calm)
@@ -1062,7 +1123,7 @@ final class Game: ObservableObject {
 
     // ---- the match
     private func newRound() {
-        me = fresh(); me.rd = table.rd; round = table.rd; quick = []; ringAt = [:]; there = 0; lost = 0; losses = 0; fellAt = [:]; grudge = nil; hurtAt = 0; firedAt = 0; over = ""; falling = false
+        me = fresh(); me.rd = table.rd; round = table.rd; quick = []; ringAt = [:]; there = 0; lost = 0; losses = 0; fellAt = [:]; grudge = nil; hurtAt = 0; firedAt = 0; over = ""; falling = false; stops = [:]
         // Joining a match that is already going: hits from before were meant for someone else.
         late4 = table.ph == .play ? Set(0..<4) : []; if table.ph == .play { me.prot = time + Game.safe }
         radar.reset(players: max(2, table.seats.filter { $0 }.count), me: slot); flashFrom = [:]; met = []; late = []; lens.crack(0); adrenaline = 0; loadTo = 0; ammo = full; taken = [0, 0, 0, 0]; fed = [:]; clearSky(); bangAt = 0; catNext = true; drop(); blind = false; blinds = []; protectedAt = 0; uses = []; watched = []; steps = [:]; catHits = 0
@@ -1243,10 +1304,10 @@ final class Game: ObservableObject {
         saved = nil; logged = drops.count
         let c = radar.count, info = UIDevice.current, ears = sound.report
         for j in watched.indices.reversed() { sum(j, clockMs()) }
-        struct Head: Codable { var app = 5, build = Game.build, there = 0.0, lost = 0.0, losses = 0, phone = "", ios = "", players = 0, slot = 0, frames = 0, quick: [Double] = [], torch: [Double] = [], clock: [Double] = [], delay: [Double] = [], darkest = 1.0, minutes = 0, lab: [String: Int] = [:], stats: [[Int]] = [], blinds: [Double] = [], room = 0.0, outlet = "", moves = 0, silence = 0.0, sounds: [String: String] = [:], why = "", drops: [Drop] = [], uses: [Use] = [], shots: [Shot] = [], kinds: [Int] = [] }
+        struct Head: Codable { var app = 5, build = Game.build, there = 0.0, lost = 0.0, losses = 0, phone = "", ios = "", players = 0, slot = 0, frames = 0, quick: [Double] = [], torch: [Double] = [], clock: [Double] = [], delay: [Double] = [], darkest = 1.0, minutes = 0, lab: [String: Int] = [:], stats: [[Int]] = [], blinds: [Double] = [], room = 0.0, outlet = "", moves = 0, silence = 0.0, sounds: [String: String] = [:], why = "", drops: [Drop] = [], uses: [Use] = [], shots: [Shot] = [], kinds: [Int] = [], guns = "", stops: [String: Int] = [:] }
         var model = utsname(); uname(&model)
         let phone = withUnsafeBytes(of: &model.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
-        let head = Head(there: there.rounded(), lost: lost.rounded(), losses: losses, phone: phone, ios: info.systemVersion, players: seats.count, slot: slot, frames: c.frames, quick: quick.map { $0.rounded() }, torch: torch.times.map { ($0 * 10).rounded() / 10 }, clock: link?.clock ?? [], delay: radar.ownDelay.map { [$0.off, $0.on] } ?? [], darkest: (radar.darkest * 100).rounded() / 100, minutes: table.rules.minutes, lab: Lab.shared(table.rules.lab).merging(lab.filter { Opt(rawValue: $0.key)?.shared == false }) { a, _ in a }, stats: table.stats, blinds: blinds, room: radar.daylight.rounded(), outlet: ears.outlet, moves: ears.moves, silence: ears.slowest, sounds: picks, why: why, drops: drops, uses: uses, shots: shots, kinds: classes ? (0..<4).map { seats.contains($0) ? kindOf($0).id : -1 } : [])
+        let head = Head(there: there.rounded(), lost: lost.rounded(), losses: losses, phone: phone, ios: info.systemVersion, players: seats.count, slot: slot, frames: c.frames, quick: quick.map { $0.rounded() }, torch: torch.times.map { ($0 * 10).rounded() / 10 }, clock: link?.clock ?? [], delay: radar.ownDelay.map { [$0.off, $0.on] } ?? [], darkest: (radar.darkest * 100).rounded() / 100, minutes: table.rules.minutes, lab: Lab.shared(table.rules.lab).merging(lab.filter { Opt(rawValue: $0.key)?.shared == false }) { a, _ in a }, stats: table.stats, blinds: blinds, room: radar.daylight.rounded(), outlet: ears.outlet, moves: ears.moves, silence: ears.slowest, sounds: picks, why: why, drops: drops, uses: uses, shots: shots, kinds: classes ? (0..<4).map { seats.contains($0) ? kindOf($0).id : -1 } : [], guns: sound.guns, stops: stops)
         guard let d = try? JSONEncoder().encode(head) else { return }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("wink-duel-log.txt")
         DispatchQueue.global(qos: .userInitiated).async { [radar] in
@@ -1259,7 +1320,8 @@ final class Game: ObservableObject {
 /// The accuracy test: tells you what to do for each shot, so hits and misses can be counted.
 final class Accuracy {
     private let plan = [2, 5, 10].map { m in (m, (Array(repeating: true, count: 20) + Array(repeating: false, count: 20)).shuffled()) }
-    private var d = 0, i = 0, hold = true, since = 0.0, done: [(m: Int, aim: Bool, hit: Bool)] = []
+    private(set) var hold = true
+    private var d = 0, i = 0, since = 0.0, done: [(m: Int, aim: Bool, hit: Bool)] = []
     private let say: (String) -> Void
     init(_ say: @escaping (String) -> Void) { self.say = say }
     func ask() {

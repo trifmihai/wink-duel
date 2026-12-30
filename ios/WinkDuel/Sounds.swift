@@ -5,10 +5,11 @@ enum Sounds {
     typealias Picks = [String: String]
     struct Choice: Codable, Identifiable { let id: String, name: String, files: [String] }
     struct Slot: Identifiable { let id: String, title: String, note: String }
-    enum Part: String, CaseIterable, Identifiable { case gun = "Gun", people = "People", other = "Other"; var id: String { rawValue }
+    enum Part: String, CaseIterable, Identifiable { case gun = "Guns", people = "People", other = "Abilities", match = "In a match"; var id: String { rawValue }
         var slots: [Slot] {
             switch self {
-            case .gun: return [Slot(id: "shot", title: "Your shot", note: ""), Slot(id: "sniper", title: "The Assassin’s shot", note: ""), Slot(id: "heavy", title: "The Tank’s shot", note: ""), Slot(id: "far", title: "Their shot", note: "When another player fires. A Tank and an Assassin sound like their own gun, from further away."), Slot(id: "reload", title: "Reload", note: ""), Slot(id: "empty", title: "No bullets left", note: ""), Slot(id: "casing", title: "Bullet case falls", note: "Quiet in the game, after every shot."), Slot(id: "whiz", title: "A shot just misses you", note: "")]
+            case .match: return []
+            case .gun: return [Slot(id: "sniper", title: "The Assassin’s shot", note: ""), Slot(id: "heavy", title: "The Tank’s shot", note: ""), Slot(id: "shot", title: "The Soldier’s shot", note: ""), Slot(id: "far", title: "Their shot", note: "When another player fires. A Tank and an Assassin sound like their own gun, from further away."), Slot(id: "reload", title: "Reload", note: ""), Slot(id: "empty", title: "No bullets left", note: ""), Slot(id: "casing", title: "Bullet case falls", note: "Quiet in the game, after every shot."), Slot(id: "whiz", title: "A shot just misses you", note: "")]
             case .people: return [Slot(id: "hit", title: "You hit someone", note: ""), Slot(id: "theirs", title: "Their voice when you kill them", note: ""), Slot(id: "knockout", title: "You kill someone", note: "Together with their voice."), Slot(id: "hurt", title: "You get hit", note: ""), Slot(id: "pain", title: "Your voice when hit", note: "Together with the hit."), Slot(id: "down", title: "You die", note: ""), Slot(id: "death", title: "Your voice when you die", note: "Together with the fall."), Slot(id: "revive", title: "You get up again", note: ""), Slot(id: "hard", title: "Heavy breathing", note: "Quiet in the game, when your life is low.")]
             case .other: return [Slot(id: "cloak", title: "The Assassin goes dark", note: ""), Slot(id: "ward", title: "The Tank’s shield goes up", note: ""), Slot(id: "block", title: "A hit on the shield", note: ""), Slot(id: "shatter", title: "The shield breaks", note: ""), Slot(id: "flashbang", title: "Flashbang", note: ""), Slot(id: "ringing", title: "Ears ringing after it", note: "Quiet in the game."), Slot(id: "crack", title: "Glass cracks", note: "Together with a hit."), Slot(id: "heart", title: "Heartbeat", note: ""), Slot(id: "pickup", title: "Life picked up", note: "")]
             }
@@ -47,23 +48,25 @@ struct SoundsView: View {
     @ObservedObject var game: Game
     let close: () -> Void
     @State private var part = Sounds.Part.gun
+    @State private var sure = false
     private let grid = [GridItem(.adaptive(minimum: 104), spacing: 6)]
     var body: some View {
         VStack(spacing: 0) {
-            HStack { Text("SOUNDS").font(.mono(24, "Bold")).leaning().padding(.leading, 5); Spacer(); Button("Done", action: close).font(.mono(16, "SemiBold")).frame(minWidth: 64, minHeight: 44) }.padding(.horizontal, 20).padding(.top, 10)
-            HStack(spacing: 20) {
+            Top(text: "Sounds", close: close)
+            HStack(spacing: 16) {
                 ForEach(Sounds.Part.allCases) { p in
-                    Button { part = p } label: { Text(p.rawValue.uppercased()).font(.mono(14, "SemiBold")).foregroundStyle(part == p ? Color.hot : .ink).frame(minHeight: 44).overlay(alignment: .bottom) { Rectangle().fill(part == p ? Color.hot : .clear).frame(height: 3) } }.buttonStyle(.plain).accessibilityAddTraits(part == p ? .isSelected : [])
+                    Button { part = p } label: { Text(p.rawValue.uppercased()).font(.mono(13, "SemiBold")).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(part == p ? Color.hot : .ink).frame(minHeight: 44).overlay(alignment: .bottom) { Rectangle().fill(part == p ? Color.hot : .clear).frame(height: 3) } }.buttonStyle(.plain).accessibilityAddTraits(part == p ? .isSelected : [])
                 }
                 Spacer(minLength: 0)
             }.padding(.horizontal, 20)
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    Text("Tap a sound to hear it and pick it. Tap again to hear it again. Your picks count from now on, on this phone.").foregroundStyle(Color.dim).lineSpacing(5).fixedSize(horizontal: false, vertical: true)
+                    Text(part == .match ? "Hear your picks together, the way a match plays them." : "Tap a sound to hear it and use it, on this phone.").foregroundStyle(Color.dim).lineSpacing(5).fixedSize(horizontal: false, vertical: true)
+                    if part == .match { together }
                     ForEach(Sounds.filled(part)) { s in row(s) }
                 }.padding(.horizontal, 20).padding(.vertical, 16).frame(maxWidth: 560, alignment: .leading).frame(maxWidth: .infinity)
             }.id(part)
-            together
+            keep
         }
         .font(.mono(14)).foregroundStyle(Color.ink).background(Color(red: 0.03, green: 0.03, blue: 0.036).ignoresSafeArea()).preferredColorScheme(.dark)
         .onAppear { game.listen(true) }.onDisappear { game.listen(false) }
@@ -81,16 +84,18 @@ struct SoundsView: View {
     private func key(_ t: String, on: Bool, _ act: @escaping () -> Void) -> some View {
         Button(action: act) { Text(t).font(.mono(13, "SemiBold")).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8).padding(.horizontal, 6).frame(maxWidth: .infinity, minHeight: 44).foregroundStyle(on ? Color.black : .ink).background(on ? Color.ink : .clear).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(on ? Color.ink : .edge)).clipShape(RoundedRectangle(cornerRadius: 3)).contentShape(Rectangle()) }.buttonStyle(.plain)
     }
-    /// Always in reach: how the picks sound together, and the list to send.
+    /// How the picks sound together.
     private var together: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("HEAR THEM TOGETHER, AS IN A MATCH").font(.mono(12, "SemiBold")).foregroundStyle(Color.dim)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 2), spacing: 6) {
                 ForEach(Array(Sounds.moments.enumerated()), id: \.offset) { _, m in key(m.name, on: false) { game.sound.hush(); for p in m.parts { game.sound.play(p.0, p.1, after: p.2) } } }
             }
+    }
+    /// Always in reach: the list to send, and the way back.
+    private var keep: some View {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 ShareLink(item: Sounds.list(game.picks)) { Text("Send my picks").font(.mono(13, "SemiBold")).foregroundStyle(.black).frame(maxWidth: .infinity, minHeight: 44).background(Color.ink, in: RoundedRectangle(cornerRadius: 3)) }.buttonStyle(.plain)
-                key("Back to normal", on: false) { game.normalSounds() }.disabled(game.picks.isEmpty).opacity(game.picks.isEmpty ? 0.45 : 1)
+                key("Back to normal", on: false) { sure = true }.confirmationDialog("Put every sound back to normal?", isPresented: $sure, titleVisibility: .visible) { Button("Back to normal", role: .destructive) { game.normalSounds() }; Button("Keep my picks", role: .cancel) {} }.disabled(game.picks.isEmpty).opacity(game.picks.isEmpty ? 0.45 : 1)
             }
         }.padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 8).frame(maxWidth: 560).frame(maxWidth: .infinity).background(Color(red: 0.06, green: 0.06, blue: 0.07).ignoresSafeArea()).overlay(alignment: .top) { Rectangle().fill(Color.edge).frame(height: 1) }
     }

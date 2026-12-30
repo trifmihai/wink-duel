@@ -4,8 +4,8 @@ import AVFoundation
 /// They are played the way a chest camera would hear them: through one overloaded microphone that goes dull for a moment after a hit.
 final class Sound {
     enum Mood { case off, calm, hard, down }
-    private static let level: [String: Float] = ["shot": 1, "far": 0.5, "casing": 0.13, "hit": 1, "hurt": 1, "empty": 0.5, "reload": 0.6, "heart": 0.6, "knockout": 0.8, "down": 1, "pulse": 0.9, "buzz": 0.7, "kick": 0.85, "whiz": 0.55, "crack": 0.5, "revive": 0.5, "pickup": 0.45, "tick": 0.35, "cloth": 0.16, "air": 0.1, "calm": 0.05, "hard": 0.2, "flashbang": 1, "ringing": 0.3, "pain": 0.9, "death": 1, "theirs": 0.7, "scream": 0.6, "roar": 0.75, "shriek": 0.55, "breath": 0.7, "skitter": 0.8, "creak": 0.4, "near": 1, "away": 0.18, "fizz": 0.8, "sniper": 1, "heavy": 1, "cloak": 0.9, "ward": 0.9, "block": 0.8, "shatter": 0.9]          // the six before the last three are the monsters. None is louder than your own fall
-    private static let inside: Set<String> = ["cloak", "ward", "block", "shatter", "fizz", "hurt", "pulse", "buzz", "kick", "crack", "down", "heart", "revive", "flashbang", "ringing", "pain", "death"]     // felt in your own body, so never dulled
+    private static let level: [String: Float] = ["shot": 1, "far": 0.5, "casing": 0.13, "hit": 1, "hurt": 1, "empty": 0.5, "reload": 0.8, "heart": 0.6, "knockout": 0.8, "down": 1, "pulse": 0.9, "buzz": 0.7, "kick": 0.85, "whiz": 0.55, "crack": 0.5, "revive": 0.5, "pickup": 0.45, "tick": 0.35, "cloth": 0.16, "air": 0.1, "calm": 0.05, "hard": 0.2, "flashbang": 1, "ringing": 0.3, "pain": 0.9, "death": 1, "theirs": 0.7, "scream": 0.6, "roar": 0.75, "shriek": 0.55, "breath": 0.7, "skitter": 0.8, "creak": 0.4, "near": 1, "away": 0.18, "fizz": 0.8, "sniper": 1, "heavy": 1, "cloak": 0.9, "ward": 0.9, "block": 0.8, "shatter": 0.9, "lock": 0.9, "magazine": 0.8, "feed": 0.35]          // the six before the last three are the monsters. None is louder than your own fall
+    private static let inside: Set<String> = ["lock", "magazine", "feed", "cloak", "ward", "block", "shatter", "fizz", "hurt", "pulse", "buzz", "kick", "crack", "down", "heart", "revive", "flashbang", "ringing", "pain", "death"]     // felt in your own body, so never dulled
     private static let vary: [String: Double] = ["sniper": 0.03, "heavy": 0.06, "block": 0.12, "shot": 0.05, "far": 0.08, "casing": 0.14, "cloth": 0.3, "hit": 0.08, "whiz": 0.2, "crack": 0.12, "kick": 0.06, "pain": 0.05, "death": 0.04, "theirs": 0.05, "scream": 0.06, "roar": 0.06, "shriek": 0.07, "breath": 0.08, "skitter": 0.08, "creak": 0.12]
     /// Every class has its own gun, and you hear whose it is: "far-2" is the Assassin's rifle from somewhere else.
     static let guns = ["shot", "heavy", "sniper"]
@@ -28,6 +28,9 @@ final class Sound {
     var onMove: ((String, Bool) -> Void)?
     private var ears: (from: Float, start: Double, length: Double)?
     private(set) var problem = ""
+    /// Which files each class’s gun and ability really plays, for the match log: the recordings only exist in the finished app, so this is the proof that a phone uses them.
+    private var playing: [String: [String]] = [:]
+    var guns: String { queue.sync { ["shot", "heavy", "sniper", "cloak", "ward"].map { "\($0)=\((playing[$0] ?? []).joined(separator: "+"))" }.joined(separator: " ") } }
     private var ear: AVAudioPlayerNode?                               // only for trying out sounds in the menu
     private var wick: AVAudioPlayerNode?                              // only for the Copycat's fizz, so that no shot can take its voice away
     private var picked = Sounds.load()
@@ -97,8 +100,10 @@ final class Sound {
         // "Loud means close" plays the same two sounds in another way: someone in your room like a gun beside you, a little deeper than yours, and someone far away through walls.
         let (way, gun) = Self.kind(name), base = gun ?? (name == "near" ? "shot" : name == "away" ? "far" : name)
         let files = Sounds.choice(base, picked)?.files ?? [base], v = Self.vary[base] ?? 0.025, rates: [Double] = gun == nil ? [1, 1 - v, 1 - v / 2, 1 + v / 2, 1 + v] : [1 - v, 1 + v]
+        if name == base { playing[name] = [] }
         return files.flatMap { f -> [AVAudioPCMBuffer] in
             guard let url = Bundle.main.url(forResource: f, withExtension: "wav", subdirectory: "sounds") ?? Bundle.main.url(forResource: f, withExtension: "wav"), let file = try? AVAudioFile(forReading: url), let read = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)), (try? file.read(into: read)) != nil else { problem = "missing \(f)"; return [] }
+            if name == base { playing[name]?.append(f) }
             let k = Self.monsters.contains(name) ? file.processingFormat.sampleRate / format.sampleRate : way == "near" ? 0.86 : 1          // these are files with 48,000 values a second
             return ["air", "calm", "hard", "flashbang", "ringing", "fizz"].contains(name) ? [read] : rates.compactMap { Self.stretch(read, $0 * k, format) }.map { way == "away" ? Self.walls($0) : way == "far" && gun != nil ? Self.walls($0, 0.24) : $0 }
         }
