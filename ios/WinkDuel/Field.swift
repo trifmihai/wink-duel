@@ -5,6 +5,10 @@ import UIKit
 final class Field: UIView {
     enum Kick { case shot, near, hurt }
     private let game: Game, rings = CALayer(), hurtLayer = CAGradientLayer(), red = CALayer(), force = CAShapeLayer(), forceEdge = CAShapeLayer(), dot = CAShapeLayer(), dotEdge = CAShapeLayer(), cross = CAShapeLayer(), crossEdge = CAShapeLayer(), arrow = CAShapeLayer(), arrowEdge = CAShapeLayer(), bulb = CALayer(), slip = CAShapeLayer(), slipText = CATextLayer(), safe = CALayer(), safeEdge = CALayer(), white = CALayer(), eyes = CAShapeLayer(), eyesText = CATextLayer()
+    // Can I fire? See gate().
+    private let gauge = CALayer(), loadEdge = CAShapeLayer(), loadBack = CAShapeLayer(), loadArc = CAShapeLayer(), loadTime = CATextLayer(), loadText = CATextLayer(), arrowText = CATextLayer()
+    private var popN = 0, popAt = 0.0, arrowTurn = 0.0, arrowLoud = 0, gateWas = Gauge.none
+    private enum Gauge { case none, empty, loading, loaded }
     private var aimMark = -1, holding = 0, tappedAt = 0.0, eyesAt = 0.0, eyesFrames = 0
     private var clock: CADisplayLink?, pool: [String: Ring] = [:], last = 0.0, drawn = 0.0
     private let calm = UIAccessibility.isReduceMotionEnabled
@@ -51,7 +55,10 @@ final class Field: UIView {
         Ring.write(eyesText, 12); eyesText.alignmentMode = .left; eyesText.isWrapped = true; eyesText.isHidden = true
         // A flashbang: white once, for a second, and then the picture comes back slowly. Never more than one at a time.
         white.backgroundColor = UIColor.white.cgColor; white.opacity = 0
-        for l in [hurtLayer, eyes, forceEdge, force, dotEdge, dot, crossEdge, cross, slip, arrowEdge, arrow, safe, white, red, eyesText] { layer.addSublayer(l) }
+        for (l, wide, c) in [(loadEdge, 9.0, UIColor(white: 0, alpha: 0.55)), (loadBack, 5.0, UIColor(white: 1, alpha: 0.25)), (loadArc, 5.0, UIColor.white)] { l.path = UIBezierPath(arcCenter: .zero, radius: 29, startAngle: -.pi / 2, endAngle: 1.5 * .pi, clockwise: true).cgPath; l.fillColor = nil; l.strokeColor = c.cgColor; l.lineWidth = wide; gauge.addSublayer(l) }
+        loadArc.lineCap = .round; gauge.isHidden = true
+        for t in [loadTime, loadText, arrowText] { Ring.write(t, 15); t.isHidden = true; t.shadowRadius = 3 }; loadTime.alignmentMode = .left; loadTime.foregroundColor = Ring.amber; loadText.foregroundColor = Ring.amber; arrowText.isWrapped = true; gauge.addSublayer(loadTime); gauge.addSublayer(loadText)
+        for l in [hurtLayer, eyes, gauge, forceEdge, force, dotEdge, dot, crossEdge, cross, slip, arrowEdge, arrow, arrowText, safe, white, red, eyesText] { layer.addSublayer(l) }
         game.field = self
     }
     required init?(coder: NSCoder) { nil }
@@ -65,8 +72,8 @@ final class Field: UIView {
         CATransaction.begin(); CATransaction.setDisableActions(true)
         for l in [hurtLayer, red, safe, white] { l.frame = bounds }; safe.cornerRadius = bounds.height / bounds.width > 2 ? 48 : 0; safeEdge.frame = bounds.insetBy(dx: 6, dy: 6); safeEdge.cornerRadius = max(0, safe.cornerRadius - 6); eyesText.frame = CGRect(x: 24, y: bounds.height * 0.24, width: bounds.width - 48, height: 80)
         let m = CGPoint(x: bounds.midX, y: bounds.midY)
-        rings.bounds = .zero
-        for l in [rings, eyes, forceEdge, force, dotEdge, dot, crossEdge, cross, slip, arrowEdge, arrow] { l.position = m }
+        rings.bounds = .zero; gauge.bounds = .zero
+        for l in [rings, eyes, gauge, forceEdge, force, dotEdge, dot, crossEdge, cross, slip, arrowEdge, arrow] { l.position = m }
         CATransaction.commit()
     }
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -185,14 +192,55 @@ final class Field: UIView {
         }
         red.opacity = Float((out ? min(1, dead * 1.1) : dead * dead) * cover); safe.isHidden = !(g.fighting && (g.moving || !g.practice && g.me.prot > (g.link?.time ?? 0))); safe.borderColor = g.moving ? (g.kindOf(g.slot).move == .shield ? Ring.blue : UIColor(white: 0.45, alpha: 0.85).cgColor) : UIColor(white: 0.95, alpha: 0.85).cgColor; hurtLayer.opacity = Float(hurtness); white.opacity = Float(min(1, whiteness * 1.03) * (calm ? 0.8 : 1))
         dot.isHidden = !g.fighting || dazzled; dotEdge.isHidden = dot.isHidden
-        force.isHidden = dot.isHidden || !g.classes || g.kindOf(g.slot).cool == 0 || g.loading || g.ammo == 0 || g.dark; forceEdge.isHidden = force.isHidden; if !force.isHidden { force.strokeEnd = g.strength }
+        force.isHidden = dot.isHidden || !g.classes || g.kindOf(g.slot).cool == 0 || g.loading || g.ammo == 0; forceEdge.isHidden = force.isHidden; if !force.isHidden { force.strokeEnd = g.strength }
         let since = now - markAt, hold = markBig ? 0.5 : 0.09
         cross.opacity = Float(max(0, min(1, 1 - (since - hold) / 0.3))); cross.strokeColor = markBig ? UIColor(red: 1, green: 0.26, blue: 0.27, alpha: 1).cgColor : UIColor.white.cgColor; cross.lineWidth = markBig ? 4 : 2.5
         let gone = now - missAt
         slip.isHidden = !g.fighting || dazzled || !g.big.isEmpty
         slip.opacity = Float(max(0, min(1, 1 - (gone - 0.1) / 0.18))); slip.setAffineTransform(calm ? CGAffineTransform(translationX: 0, y: 84) : CGAffineTransform(translationX: 0, y: 84 + 26 * gone * gone / 0.27).scaledBy(x: 1 + 0.5 * max(0, 1 - gone / 0.1), y: 1 + 0.5 * max(0, 1 - gone / 0.1)))
         let grow = calm ? 1 : markBig ? 1.9 : 1 + 0.35 * max(0, 1 - since / 0.22); cross.setAffineTransform(CGAffineTransform(scaleX: grow, y: grow)); crossEdge.setAffineTransform(CGAffineTransform(scaleX: grow, y: grow)); crossEdge.opacity = cross.opacity; crossEdge.lineWidth = cross.lineWidth + 3
-        aimAt(g.pick(.dot)); watch(now)
+        aimAt(g.pick(.dot)); gate(now, dazzled); watch(now)
+    }
+    /// Can I fire? The ring around the dot says it, and it hangs on the very same point as the dot: red is empty, yellow fills up while it loads, green for a moment is loaded.
+    /// A tap that fires nothing makes it jump, once and short. Nothing here blinks. More than the ring comes only while somebody keeps tapping, see Game.hint.
+    private func gate(_ now: Double, _ dazzled: Bool) {
+        let g = game, fresh = clockMs() - g.loadedAt, boxed = g.pick(.load) == 2
+        let v: Gauge = !g.fighting || dazzled || g.law.range ? .none : g.loading ? .loading : g.ammo <= 0 ? .empty : fresh < 420 ? .loaded : .none
+        if let r = g.refusal, r.n != popN { popN = r.n; if [.empty, .loading, .raised].contains(r.stop) { popAt = now; seen(r.stop) } }
+        if v != gateWas { gateWas = v; if v == .empty { seen(.empty) } else if v == .loading { seen(.loading) } }
+        gauge.isHidden = v == .none
+        let left = max(0, 1 - (now - popAt) / 0.12), jump = calm ? 1 : 1 + 0.2 * left * left
+        if v != .none {
+            loadArc.strokeColor = v == .empty ? Ring.hot : v == .loading ? Ring.amber : Ring.green
+            loadArc.strokeEnd = v == .loading ? g.loadPart : 1; loadBack.isHidden = v != .loading
+            gauge.opacity = v == .loaded ? Float(max(0, min(1, (420 - fresh) / 120))) : 1
+            loadArc.lineWidth = calm && left > 0 ? 9 : 5; loadEdge.lineWidth = loadArc.lineWidth + 4          // with Reduce Motion it gets thicker instead
+            gauge.setAffineTransform(CGAffineTransform(scaleX: jump, y: jump))
+        }
+        let k = g.on(.text) ? 1.35 : 1.0
+        loadTime.isHidden = v != .loading || boxed
+        if !loadTime.isHidden { put(loadTime, String(format: "%.1f", g.loadLeft), 15 * k, CGRect(x: 41, y: -9 * k, width: 60 * k, height: 19 * k)) }
+        // No arrow for a reload that comes by itself, so its words are below the ring.
+        let alone = v == .empty && g.how.icon == nil
+        loadText.isHidden = boxed || g.hint < 2 || !(v == .loading || alone)
+        if !loadText.isHidden { loadText.foregroundColor = alone ? Ring.hot : Ring.amber; put(loadText, alone ? "EMPTY, RELOADS BY ITSELF" : "WAIT, RELOADING", 14 * k, CGRect(x: -150 * k, y: 44, width: 300 * k, height: 18 * k)) }
+        let turn = CGAffineTransform(rotationAngle: arrowTurn), loud = v == .empty && arrowLoud > 0, big = loud ? jump : 1
+        for l in [arrow, arrowEdge] { l.setAffineTransform(turn.scaledBy(x: big, y: big)) }
+        arrow.lineWidth = loud ? 4.5 : 3; arrowEdge.lineWidth = arrow.lineWidth + 4
+        arrowText.isHidden = !loud || arrow.isHidden || arrowLoud < 2
+        if !arrowText.isHidden {
+            // Just beyond the arrow, never over it, and never beyond the edge of the screen.
+            let x = cos(arrowTurn) * 79, y = sin(arrowTurn) * 79, wide = 170 * k, high = 38 * k, w = Double(bounds.width), h = Double(bounds.height), side = max(0, w / 2 - wide / 2 - 8)
+            let tx = max(-side, min(side, x)), ty = y + (y > 1 ? 1.0 : -1.0) * (18 + high / 2)
+            put(arrowText, "EMPTY\n" + g.how.text, 14 * k, CGRect(x: w / 2 + tx - wide / 2, y: h / 2 + ty - high / 2, width: wide, height: high))
+        }
+    }
+    private func put(_ t: CATextLayer, _ s: String, _ size: CGFloat, _ r: CGRect) { if t.string as? String != s { t.string = s }; if t.fontSize != size { t.fontSize = size }; if t.frame != r { t.frame = r } }
+    /// For the automatic check: the ring says this now.
+    private func seen(_ s: Game.Stop) {
+        #if targetEnvironment(simulator)
+        if game.pick(.load) != 2 { Rehearsal.reasons[s] = clockMs() }; Rehearsal.apart = hypot(gauge.position.x - dot.position.x, gauge.position.y - dot.position.y)
+        #endif
     }
     private func aimAt(_ kind: Int) {
         guard kind != aimMark else { return }
@@ -240,9 +288,15 @@ final class Field: UIView {
         }
         if let p = g.target?.at, g.fighting { bulb.isHidden = g.target?.lit != true; bulb.position = p } else { bulb.isHidden = true }
         for (k, r) in pool where !used.contains(k) { r.root.removeFromSuperlayer(); pool[k] = nil }
-        arrow.isHidden = pointer == nil || !(g.practice || g.on(.arrow))
+        // Empty, and they keep tapping: the arrow turns red and shows the way to the reload, whatever else it was pointing at.
+        arrowLoud = 0
+        if g.fighting, !g.blind, g.ammo <= 0, !g.loading, g.hint > 0, g.pick(.load) != 2, g.how.icon != nil {
+            let way: CGPoint? = g.pick(.reload) == 1 ? CGPoint(x: 0, y: 1) : g.reloadSky.map { $0.at ?? $0.side }
+            if let way, g.pick(.reload) == 1 || hypot(way.x, way.y) > 100 || g.reloadSky?.at == nil { pointer = way; tint = Ring.hot; arrowLoud = g.hint }
+        }
+        arrow.isHidden = pointer == nil || !(g.practice || g.on(.arrow) || arrowLoud > 0)
         arrowEdge.isHidden = arrow.isHidden
-        if let p = pointer { arrow.strokeColor = tint; for l in [arrow, arrowEdge] { l.setAffineTransform(CGAffineTransform(rotationAngle: atan2(p.y, p.x))) } }
+        if let p = pointer { arrow.strokeColor = tint; arrowTurn = atan2(p.y, p.x) }
     }
 
     /// One circle. Opponents get a glowing ring, reload and life a dark scope to look through. Nothing else gets one.

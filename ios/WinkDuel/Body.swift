@@ -31,6 +31,27 @@ struct Badge: View {
     var lit = true, size: CGFloat = 44
     var body: some View { Image(systemName: kind.icon).font(.system(size: size * 0.48, weight: .bold)).foregroundStyle(lit ? Color.black : .ink).frame(width: size, height: size).background(lit ? Color.ink : .white.opacity(0.13), in: RoundedRectangle(cornerRadius: 3)).accessibilityHidden(true) }
 }
+/// The four corners of a viewfinder, around the few words that appear in the middle of a match.
+struct Finder: Shape {
+    func path(in r: CGRect) -> Path { Path { p in let l = 9.0; for (x, y, a, b) in [(r.minX, r.minY, l, l), (r.maxX, r.minY, -l, l), (r.maxX, r.maxY, -l, -l), (r.minX, r.maxY, l, -l)] { p.move(to: CGPoint(x: x + a, y: y)); p.addLine(to: CGPoint(x: x, y: y)); p.addLine(to: CGPoint(x: x, y: y + b)) } } }
+}
+/// Only for developers: the three ways of reloading, to compare them. The host's choice counts for everyone, in practice it is your own.
+struct LoadPicker: View {
+    @ObservedObject var game: Game
+    var body: some View {
+        let v = game.pick(.load), free = game.mayChangeRules
+        VStack(alignment: .leading, spacing: 9) {
+            Head(text: "Developer: reload version")
+            HStack(spacing: 0) {
+                ForEach(Array(Opt.load.info.names.enumerated()), id: \.0) { n, t in
+                    Button { game.lab[Opt.load.rawValue] = n; game.haptics.play(.tick) } label: { Text(t.uppercased()).font(.mono(12.5, "SemiBold")).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(v == n ? Color.black : .ink).padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 46).background(v == n ? Color.ink : .clear).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).accessibilityLabel("Reload version: \(t)").accessibilityAddTraits(v == n ? .isSelected : [])
+                }
+            }.overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.edge)).clipShape(RoundedRectangle(cornerRadius: 3)).disabled(!free).opacity(free ? 1 : 0.6)
+            Text(Opt.load.says(v)).font(.mono(12)).foregroundStyle(Color.dim).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
 /// Soldier, Tank or Assassin with one tap.
 struct KindPicker: View {
     @ObservedObject var game: Game
@@ -116,6 +137,7 @@ struct SettingsView: View {
                     Head(text: "The game")
                     if !Sounds.slots.isEmpty { Row(icon: "speaker.wave.2.fill", title: "Sounds", note: "Hear every gun and voice, and pick the one you like.") { page = .sounds } }
                     Row(icon: "slider.horizontal.3", title: "Lab", note: n == 0 ? "All rules, ideas to try, look and feel. Everything is normal." : "All rules, ideas to try, look and feel. \(n) changed.") { page = .lab }
+                    LoadPicker(game: game).padding(.top, 14)
                     Head(text: "Good to know").padding(.top, 14)
                     Row(icon: "exclamationmark.triangle.fill", title: "Safety", note: "Flashing lights, distance, the monster.") { page = .safety }
                     if let u = game.saved { Row(icon: "square.and.arrow.up", title: "Share the last match log", note: "Numbers only, no pictures and no names.") { share = u } }
@@ -151,6 +173,7 @@ struct SetupView: View {
                         let c = Lab.words(game.table.rules.lab)
                         if !c.isEmpty { Text("Changed: " + c.joined(separator: ". ")).font(.mono(12)).foregroundStyle(Color.dim).lineSpacing(3).fixedSize(horizontal: false, vertical: true) }
                     }
+                    LoadPicker(game: game).padding(.top, 14)
                     Head(text: "More").padding(.top, 14)
                     if game.classes { Row(icon: "person.text.rectangle", title: "Compare the classes", note: "Life, damage, bullets and what each one can do.") { page = .classes } }
                     if !Sounds.slots.isEmpty { Row(icon: "speaker.wave.2.fill", title: "Sounds", note: "Only on this phone.") { page = .sounds } }
@@ -176,7 +199,7 @@ struct Roster: View {
     var body: some View {
         VStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 10) {
-                let k = Kind.of(game.kind)
+                let k = Kind.of(game.kind, game.instant)
                 HStack(spacing: 11) {
                     Badge(kind: k)
                     VStack(alignment: .leading, spacing: 3) { Text(game.name.isEmpty ? "YOU" : "\(game.name.uppercased()), YOU").font(.mono(16, "Bold")).lineLimit(1).minimumScaleFactor(0.7); Text("\(k.life) life, \(k.damage) damage, \(k.bullets) bullets").font(.mono(12)).foregroundStyle(Color.dim).lineLimit(1).minimumScaleFactor(0.7) }
@@ -188,7 +211,7 @@ struct Roster: View {
         }
     }
     private func them(_ s: Int) -> some View {
-        let k = game.kindOf(s), hits = Kind.of(game.kind).hits(k), name = game.nameOf(s)
+        let k = game.kindOf(s), hits = Kind.of(game.kind, game.instant).hits(k), name = game.nameOf(s)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 11) {
                 Badge(kind: k, lit: false)

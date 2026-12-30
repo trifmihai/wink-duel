@@ -18,6 +18,8 @@ enum Rehearsal {
     private(set) static var whites = 0
     /// When each reason for a tap that fires nothing was last put on the screen.
     static var reasons: [Game.Stop: Double] = [:]
+    /// How far the ring that says "empty", "loading" or "loaded" is from the dot. nil: it was never there.
+    static var apart: Double?
     /// The phone is held level and knows it, so the reload circle hangs out of sight above.
     static var level = false
     private static var dimmed = true
@@ -267,7 +269,7 @@ enum Rehearsal {
         let r = g.aimRadius(UIScreen.main.bounds.width, UIScreen.main.bounds.height), life = { g.me.life }
         let on: () -> Bool = { g.circles.contains { $0.d < $0.r * 0.6 && $0.light.state == 2 } }          // the light wanders: tap when it is in the middle
         let tank = Kind.of(1), sneak = Kind.of(2), wall = Kind.ward
-        check(Kind.all.map { [$0.life, $0.damage, $0.bullets] } == [[164, 20, 15], [240, 10, 49], [58, 110, 3]] && wall == 50 && tank.bite(1000 / 3) == 10 && tank.bite(1000 / 6) == 6 && tank.bite(1000 / 9) == 4 && Kind.of(0).bite(100) < 14 && sneak.bite(1) == 110 && Set(Opt.Group.allCases.flatMap { g in Opt.parts(g).flatMap(\.opts).filter { $0.group == g } }) == Set(Opt.allCases), "the classes have the numbers the council's judge chose")
+        check(Kind.all.map { [$0.life, $0.damage, $0.bullets] } == [[156, 19, 15], [240, 10, 49], [55, 110, 3]] && Kind.quick.map { [$0.life, $0.damage, $0.bullets, Int($0.load)] } == [[156, 19, 10, 0], [240, 10, 49, 0], [38, 110, 3, 0]] && Kind.all.map(\.load) == [2600, 4800, 2200] && wall == 50 && tank.bite(1000 / 3) == 10 && tank.bite(1000 / 6) == 6 && tank.bite(1000 / 9) == 4 && Kind.of(0).bite(100) < 14 && sneak.bite(1) == 110 && Set(Opt.Group.allCases.flatMap { g in Opt.parts(g).flatMap(\.opts).filter { $0.group == g } }) == Set(Opt.allCases), "the classes have the numbers the council's judge chose")
         check(Kind.all.map(\.kills) == [0, 25, 75] && Kind.all.allSatisfy { $0.open(0) }, "the menu says 0, 25 and 75 kills, and all are open")
         check(await until(30) { !g.others.isEmpty }, "the guest is in the lobby"); await pause(1)
         // Tank against Assassin.
@@ -298,11 +300,15 @@ enum Rehearsal {
         check(await until(30) { !g.others.isEmpty }, "the guest joined"); await pause(1); g.begin(); check(await until(15) { g.table.ph == .play }, "the match began"); await pause(2)
         check(life() == sneak.life && g.full == sneak.bullets && p.life == tank.life, "Assassin has \(life()) life, their Tank \(p.life)")
         await find(g, "hide", r, "hide-find"); g.useBang(); await pause(0.8); let dark = changes.count, off = clockMs(); shoot("hidden")
-        had = g.shots.count; g.tap(radius: r); check(g.shots.count == had, "no shot leaves while hidden"); g.leave(bullets: g.full)
         await pause(Kind.lasts / 1000 - 1.3); check(changes.count == dark && changes.last?.on == false && g.moving, "the flash stayed dark")
         check(await until(2) { !g.moving && changes.last?.on == true }, String(format: "and came back after %.1f s", (clockMs() - off) / 1000 + 0.8))
         check(await until(6) { on() }, "a circle is on them"); g.tap(radius: r); check(await until(3) { p.life == tank.life - 2 * sneak.damage }, "the first shot afterwards took double: \(p.life) left")
         p.mend(); await pause(0.8); _ = await until(4) { on() }; g.tap(radius: r); check(await until(3) { p.life == tank.life - sneak.damage }, "the next one not: \(p.life) left")
+        // Hidden, and firing all the same: the shot leaves, counts once, and the flash is back at once.
+        p.mend(); g.leave(bullets: g.full); await find(g, "hide", r, nil); _ = await until(6) { on() }; g.useBang(); check(g.dark, "hidden again"); await pause(0.7); check(changes.last?.on == false, "and dark")
+        _ = await until(1.8) { on() }; had = g.shots.count; let lit = clockMs(); g.tap(radius: r); check(g.shots.count == had + 1 && !g.moving && g.me.moveTo == 0, "a shot leaves while hidden, and ends it"); check(await until(1) { changes.last?.on == true }, "the flash is back after \(Int(clockMs() - lit)) ms")
+        if g.shots.last?.result == "hit" || g.shots.last?.result == "waiting" { check(await until(3) { p.life == tank.life - sneak.damage }, "that shot counted once: \(p.life) left") } else { note("NOTE that shot was a \(g.shots.last?.result ?? "none")") }
+        shoot("revealed")
         g.leave(bullets: g.full); await pause(0.7); p.shield(); check(await until(2) { g.shielded(1) }, "their shield is seen here"); if await until(2.5, { on() }) { had = p.life; g.tap(radius: r); check(await until(0.6) { p.ward == max(0, wall - sneak.damage) }, "a shot at their shield: \(g.shots.last?.result ?? "none"), \(p.ward) of it left"); check(p.life == had - max(0, sneak.damage - wall), "and only the rest from the life"); shoot("their-shield") } else { check(false, "no circle on them while their shield was up") }
         g.leave(); await pause(1); partner = nil; p.leave(); await pause(3)
         // Soldier: the flashbang.
@@ -328,7 +334,7 @@ enum Rehearsal {
         let r = g.aimRadius(UIScreen.main.bounds.width, UIScreen.main.bounds.height)
         var seen = Set<Game.Stop>()
         /// Taps five times. The middle one of the five times counts: this Mac draws two phones and a camera without a graphics chip, and now and then stops for a moment.
-        func refused(_ s: Game.Stop, _ times: Int = 5, after shot: Double = 0) async {
+        func refused(_ s: Game.Stop, _ times: Int = 5, after shot: Double = 0, _ name: String? = nil) async {
             var took: [Double] = []
             for _ in 0..<times {
                 if shot > 0 { await pause(shot); g.tap(radius: r); await pause(0.03) }          // a reason that only lasts a moment after a shot
@@ -339,7 +345,7 @@ enum Rehearsal {
             }
             let mid = took.sorted()[took.count / 2]; seen.insert(s)
             check(mid <= 100, "the reason \(s.rawValue) is on the screen after \(Int(mid)) ms (\(took.map { "\(Int($0))" }.joined(separator: ", ")))")
-            await picture("stop-" + s.rawValue)
+            await picture("stop-" + (name ?? s.rawValue))
         }
         calm = true; let q = Partner(); partner = q; q.calm = true; q.told = true; q.kind = 0; g.choose(2)
         check(await until(30) { !g.others.isEmpty }, "the guest is in the lobby"); await pause(1); g.begin()
@@ -347,13 +353,15 @@ enum Rehearsal {
         check(await until(15) { g.table.ph == .play }, "the match began"); g.hurry(600); await pause(1)
         // Empty: the words come with the last bullet, before any tap.
         level = true; g.leave(bullets: 1); let last = clockMs(); g.tap(radius: r); check(g.ammo == 0, "the last bullet is gone")
-        check(await until(1) { (reasons[.empty] ?? 0) >= last }, "EMPTY came by itself, \(Int((reasons[.empty] ?? 0) - last)) ms after the last shot"); await pause(0.4); await refused(.empty)
+        check(await until(1) { (reasons[.empty] ?? 0) >= last }, "the ring turned red by itself, \(Int((reasons[.empty] ?? 0) - last)) ms after the last shot"); check(apart == 0, "the ring and the dot have the same centre: \(apart ?? -1) apart"); await picture("empty-0")
+        g.leave(bullets: 0); check(g.hint == 0, "only the ring at first"); g.tap(radius: r); check(g.hint == 0, "one tap: only the ring"); await pause(0.15); g.tap(radius: r); check(g.hint == 1, "the second tap: the red arrow"); await picture("empty-1")
+        g.leave(bullets: 0); let from = clockMs(); for _ in 0..<8 { g.tap(radius: r); await pause(0.045) }; let early = clockMs() - from < Game.wordsAfter ? g.hint : 1; await pause(1); g.tap(radius: r); check(early < 2 && g.hint == 2, "words only for whoever still taps after a second: \(early), then \(g.hint)"); await refused(.empty)
         // Up with the phone: loaded, and the tap that was meant for the circle costs nothing.
         q.hide(); _ = await until(2) { g.circles.isEmpty }
         let before = g.loadedAt; level = false
         check(await until(9) { g.loadedAt > before }, "raising the phone reloaded it"); g.justLoaded(); await refused(.raised, 1)
         await pause(0.6); let fired = g.me.shot; g.tap(radius: r); check(g.me.shot == fired + 1, "and then it fires again")
-        await pause(0.2); g.give(false); g.useBang(); check(g.moving, "hidden"); await refused(.hidden); _ = await until(5) { !g.moving }
+        await pause(0.2); g.give(false); g.useBang(); check(g.dark, "hidden"); await pause(0.4); await picture("hidden"); _ = await until(5) { !g.moving }
         g.heat(true); await refused(.hot); g.heat(false)
         g.whiten(6); await pause(0.3); await refused(.blind); check(await until(9) { !g.blind }, "the white cleared")
         for _ in 0..<40 where g.me.dead == 0 { q.hit(1); await pause(0.25) }
@@ -366,13 +374,19 @@ enum Rehearsal {
         g.leave(); await pause(1); partner = nil; q.leave(); await pause(2)
         // The Tank's long reload: it says how long, and the bullets go in one after the other.
         g.choose(1); g.start(); check(await until(20) { g.practice && g.screen == .game }, "practice as Tank"); await pause(1.5); g.leave(bullets: 0)
-        check(await until(9) { g.loading }, "it reloads"); let left = g.loadLeft; await refused(.loading)
+        check(await until(9) { g.loading }, "it reloads"); let left = g.loadLeft; check(g.hint == 0, "only the ring and its number at first"); await picture("loading-0"); await pause(1); await refused(.loading); check(g.hint == 2, "words after many taps: \(g.hint)")
         check(left > 1 && abs(left * 1000 - Kind.of(1).load) < 400, String(format: "the ring began with %.1f s", left))
-        check(await until(9) { !g.loading && g.ammo == g.full }, "loaded: \(g.ammo) bullets"); await pause(0.05); shoot("loaded"); await pause(1.5)
+        check(await until(9) { !g.loading && g.ammo == g.full }, "loaded: \(g.ammo) bullets"); g.justLoaded(); shoot("loaded"); await pause(1.5)
         // Whatever happens, every single tap does something: it fires, it starts a reload, or the screen says why not.
         let shot = g.me.shot, no = g.refusals, all = g.full * 2 + 20; var loads = 0
         for _ in 0..<all { let was = g.loading; g.tap(radius: r); if !was, g.loading { loads += 1 }; await pause(0.045) }
         check(g.me.shot - shot + g.refusals - no + loads == all, "\(all) quick taps: \(g.me.shot - shot) shots, \(g.refusals - no) with a reason, \(loads) reloads, none lost")
+        // The two other versions of reloading. "Text box": the words are there without a tap.
+        _ = await until(9) { !g.loading }; g.leave(bullets: g.full); g.lab[Opt.load.rawValue] = 2; await pause(0.5); level = true; g.leave(bullets: 0); await pause(0.5); await refused(.empty, "box-empty"); level = false
+        check(await until(9) { g.loading }, "it reloads"); await refused(.loading, "box-loading"); check(await until(9) { !g.loading && g.ammo == g.full }, "loaded"); await pause(0.05); shoot("box-loaded"); await pause(1.2)
+        // "Instant": no wait, but the phone still has to come up. Practice changes the class numbers at once.
+        level = true; g.lab[Opt.load.rawValue] = 1; g.choose(2); await pause(0.5); check(g.full == 3 && g.fullLife(g.slot) == 38 && g.kindOf(g.slot).load == 0, "instant: the Assassin has \(g.fullLife(g.slot)) life"); g.leave(bullets: 0); await pause(1); check(g.ammo == 0 && !g.loading, "level, so nothing is loaded")
+        level = false; let up = clockMs(); check(await until(5) { g.ammo == 3 }, "raised and loaded after \(Int(clockMs() - up)) ms, without a wait"); check(!g.loading, "no ring that fills"); g.lab[Opt.load.rawValue] = nil; g.choose(1); await pause(0.3)
         g.leave(); await pause(1)
         // Two choices of the Lab can stop a tap as well.
         g.lab[Opt.rate.rawValue] = 3; g.start(); check(await until(20) { g.practice && g.screen == .game }, "practice with slow fire"); await pause(1.5)

@@ -1,31 +1,40 @@
 import SwiftUI
 
 /// The classes. Every number about them is in this file and nowhere else.
-/// They come from simulated matches (tests/duel.c), 20,000 for each pairing, tap speed and aim: every pairing wins 45 to 55 of 100. They belong together: one point of damage more, or 0.03 s of `cool`, and it is 65 to 35. So run that again before you change one.
+/// They come from simulated matches (tests/duel.c), 20,000 for each pairing, tap speed and aim: every pairing wins 44 to 55 of 100. They belong together: one point of damage more, or 0.03 s of `cool`, and it is 65 to 35. So run that again before you change one.
 /// A class is chosen before a match. Each phone only says which one it plays; everyone knows the numbers from here.
 struct Kind: Identifiable {
     enum Move { case flashbang, shield, hide }
     let id: Int, name: String, icon: String
     /// life: at the start. damage: what one hit takes. kills: how many it needs before it opens. bullets: until it has to reload. Every tap fires, there is no limit on speed.
-    let life: Int, damage: Int, kills: Int, bullets: Int
+    var life: Int, damage: Int, kills: Int, bullets: Int
     /// ms: how much longer reloading takes than raising the phone.
-    let load: Double
+    var load: Double
     /// A shot that follows the last one at once does only `least` of its damage (0 to 1), and all of it after `cool` ms. Every tap still fires. 0: every hit is the same.
     var cool = 0.0, least = 1.0
     let move: Move, moveName: String, moveIcon: String, does: String
     /// Its gun, see Sound.swift, and what helps against it, for the others.
-    let gun: String, beat: String
+    let gun: String
+    var beat: String
     /// What it is like, in a few words.
     let role: String
 
     static let all = [
-        Kind(id: 0, name: "Soldier", icon: "star.fill", life: 164, damage: 20, kills: 0, bullets: 15, load: 4200, cool: 300, least: 0.33, move: .flashbang, moveName: "Flashbang", moveIcon: "bolt.fill", does: "Everyone else sees white for a moment and can’t fire.", gun: "shot", beat: "It can blind you. Hit it before it finds its flashbang.", role: "The classic one. Good at everything."),
+        Kind(id: 0, name: "Soldier", icon: "star.fill", life: 156, damage: 19, kills: 0, bullets: 15, load: 2600, cool: 330, least: 0.33, move: .flashbang, moveName: "Flashbang", moveIcon: "bolt.fill", does: "Everyone else sees white for a moment and can’t fire.", gun: "shot", beat: "It can blind you. Hit it before it finds its flashbang.", role: "The classic one. Good at everything."),
         Kind(id: 1, name: "Tank", icon: "shield.fill", life: 240, damage: 10, kills: 25, bullets: 49, load: 4800, cool: 300, least: 0.04, move: .shield, moveName: "Shield", moveIcon: "shield.fill", does: "50 extra life in front of yours, for 3.5 seconds or until it breaks. You can still fire. A flashbang goes through it.", gun: "heavy", beat: "It outlasts you, but reloads slowly. Attack while it loads.", role: "Hard to bring down. Deals little damage."),
-        Kind(id: 2, name: "Assassin", icon: "eye.slash.fill", life: 58, damage: 110, kills: 75, bullets: 3, load: 2400, move: .hide, moveName: "Hide", moveIcon: "eye.slash.fill", does: "Your flash goes dark for 3 seconds, so nobody gets a circle on you. You can’t fire meanwhile. Your first shot afterwards counts double.", gun: "sniper", beat: "Three shots, then a long reload. Count them, then attack.", role: "Three sniper shots. Breaks fast."),
+        Kind(id: 2, name: "Assassin", icon: "eye.slash.fill", life: 55, damage: 110, kills: 75, bullets: 3, load: 2200, move: .hide, moveName: "Hide", moveIcon: "eye.slash.fill", does: "Your flash goes dark for 3 seconds, so nobody gets a circle on you. A shot ends it at once. Wait until it’s over, and your next shot counts double.", gun: "sniper", beat: "Three shots, then it has to reload. Count them, then attack.", role: "Three sniper shots. Breaks fast."),
     ]
+    /// The same three for the reload version "Instant" (Opt.load). Without the wait the Tank would win only 20 of 100 against the Assassin, so four numbers differ: these also come from tests/duel.c.
+    static let quick: [Kind] = {
+        var a = all
+        for i in a.indices { a[i].load = 0 }
+        a[0].bullets = 10; a[0].least = 0.45; a[1].least = 0.12; a[2].life = 38
+        a[1].beat = "It outlasts you, but each hit is soft. Keep your aim on it."; a[2].beat = "It breaks fast. Hit it before it hits you."
+        return a
+    }()
     /// What a hit takes, `since` ms after the shot before it. Always a whole number, and never nothing.
     func bite(_ since: Double) -> Int { cool > 0 ? max(1, Int((Double(damage) * min(1, least + (1 - least) * max(0, since) / cool)).rounded())) : damage }
-    static func of(_ n: Int) -> Kind { all[min(all.count - 1, max(0, n))] }
+    static func of(_ n: Int, _ instant: Bool = false) -> Kind { (instant ? quick : all)[min(all.count - 1, max(0, n))] }
     /// What a shield takes before it breaks. The rest of that hit goes to your life.
     static let ward = 50
     /// ms: how long Hide and Shield last.
@@ -59,7 +68,7 @@ struct ClassesView: View {
                         Text("You have \(game.kills) \(game.kills == 1 ? "kill" : "kills"). In this test version every class is open.").foregroundStyle(Color.dim).lineSpacing(4)
                         if !game.classes { Text("Classes are switched off in the Lab, page New.").foregroundStyle(Color.hot).lineSpacing(4) }
                     }.fixedSize(horizontal: false, vertical: true)
-                    ForEach(Kind.all) { k in card(k) }
+                    ForEach(game.kinds) { k in card(k) }
                 }.padding(.horizontal, 20).padding(.vertical, 14).frame(maxWidth: 560, alignment: .leading).frame(maxWidth: .infinity)
             }
         }
@@ -80,7 +89,7 @@ struct ClassesView: View {
                 if mine {
                 Text("Hits it needs to knock someone out").font(.mono(11)).foregroundStyle(Color.dim)
                 HStack(spacing: 0) {
-                    ForEach(Kind.all) { o in HStack(spacing: 6) { Image(systemName: o.icon).font(.system(size: 11, weight: .bold)); Text("\(k.hits(o)) hits").font(.mono(13, "SemiBold")) }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .ignore).accessibilityLabel("\(k.hits(o)) hits for a \(o.name)") }
+                    ForEach(game.kinds) { o in HStack(spacing: 6) { Image(systemName: o.icon).font(.system(size: 11, weight: .bold)); Text("\(k.hits(o)) hits").font(.mono(13, "SemiBold")) }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .ignore).accessibilityLabel("\(k.hits(o)) hits for a \(o.name)") }
                 }.padding(.vertical, 2)
                 HStack(alignment: .top, spacing: 12) {
                     Image(systemName: k.moveIcon).font(.system(size: 14, weight: .bold)).foregroundStyle(Color.bang).frame(width: 28, height: 18)

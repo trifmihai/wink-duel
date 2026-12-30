@@ -46,29 +46,35 @@ Do this in a lit room first. Stand 3 metres apart.
 
 Then play again at 1 metre, at 8 metres, in the dark, and outside. For sunlight, choose a brighter flash in the **Lab**, page Seeing.
 
-## Classes (test version, build 30)
+## Classes (test version, build 31)
 
 Only in the version from the branch `classes-dev`. Everyone picks a class on the page with their name (main menu, first key), in the lobby or on the result. Before the match every phone shows who plays which class, how many hits you need, and what helps against it. The menu shows how many kills each class needs, but nothing is locked. **Lab**, page **New**, switches classes off for everyone.
 
-Every tap fires. There is no limit on speed. Life, damage, bullets and the time to reload keep the classes even, and one rule for the Soldier and the Tank: **a hurried shot hits softer**. The small ring around the aim mark shows how hard the next one hits. It is full again 0.3 seconds after a shot. A Tank's hit takes 10 at 3 taps a second, 6 at 6 and 4 at 9, a Soldier's 20, 14 and 12.
+Every tap fires. There is no limit on speed. Life, damage, bullets and the time to reload keep the classes even, and one rule for the Soldier and the Tank: **a hurried shot hits softer**. The small ring around the aim mark shows how hard the next one hits. It is full again 0.3 seconds after a shot. A Tank's hit takes 10 at 3 taps a second, 6 at 6 and 4 at 9, a Soldier's 19, 13 and 11.
 
 | | Kills | Life | Damage | Bullets | Reload | Gun | Ability |
 |---|---|---|---|---|---|---|---|
-| Soldier | 0 | 164 | 20 | 15 | 4.2 s longer | As before | Flashbang: everyone else sees white for a second |
+| Soldier | 0 | 156 | 19 | 15 | 2.6 s longer | As before | Flashbang: everyone else sees white for a second |
 | Tank | 25 | 240 | 10 | 49 | 4.8 s longer | Heavy machine gun | Shield: 50 extra life in front of yours, for 3.5 seconds or until it breaks. You can fire meanwhile, and a flashbang goes through it |
-| Assassin | 75 | 58 | 110 | 3 | 2.4 s longer | Sniper rifle | Hide: your flash is dark for 3 seconds, but you can't fire. Your first shot afterwards counts double |
+| Assassin | 75 | 55 | 110 | 3 | 2.2 s longer | Sniper rifle | Hide: your flash is dark for 3 seconds. A shot ends that at once and counts once. After the whole 3 seconds the next shot counts double |
 
 Nobody starts with an ability. Its circle comes somewhere in the room 8 to 15 seconds into the match and stays for 12 seconds. Shoot it, then press the button at the bottom left whenever you like. The next one comes 30 to 45 seconds after you used it, and sooner if you missed it.
 
 **The circle around an opponent** has one piece for each hit they can still take from you. Each full hit breaks one off. Yellow means half or less, red and LAST HIT mean the next one knocks them out.
 
-**How even they are**, in simulated matches (`tests/duel.c`, set to the 6 to 10 taps a second and 27% hits measured on 28 December): with two players every pairing wins 45 to 55 of 100, at 3, 6 and 9 taps a second and with poor, usual and good aim. A Tank with 9 taps a second beats an Assassin with 3 in 58 of 100 (build 29: 97). Not even yet: with three or four players the Assassin wins 51 to 61 of 100 and the Tank 6 to 13, rooms where you see each other only briefly or for long move the pairings by up to 17, and Tank against Tank takes about 4 minutes.
+**How even they are**, in simulated matches (`tests/duel.c`, set to the 6 to 10 taps a second and 27% hits measured on 28 December): with two players every pairing wins 44 to 55 of 100, at 3, 6 and 9 taps a second and with poor, usual and good aim. A Tank with 9 taps a second beats an Assassin with 3 in 60 of 100 (build 29: 97). Not even yet: with three or four players the Assassin wins 52 to 61 of 100 and the Tank 5 to 13, rooms where you see each other only briefly or for long move the pairings by up to 17, and Tank against Tank takes about 4 minutes.
 
 All numbers are in `WinkDuel/Classes.swift`. Every phone in the match needs this version.
 
 ## When a tap fires nothing
 
-The screen says why, just below the aim mark, and there is no reason it doesn't show: `Game.stop` is the only place that can hold back a shot, and the screen reads the same place. EMPTY and RAISE YOUR PHONE, RELOADING with a ring that closes and the seconds left, LOADED, HIDDEN with the seconds left, blinded, out, no flash, not started yet, over, phone still up after reloading, and two that only the Lab can switch on. `rehearse.sh` tries all of them and measures how long the words take. The match log counts them (`stops`) and names the gun sounds that were really played (`guns`).
+The screen says why, and there is no reason it doesn't show: `Game.stop` is the only place that can hold back a shot, and the screen reads the same place.
+
+The ring around the aim mark says whether you can fire: **red** is empty, **yellow** fills up while it loads, with the seconds beside it, and **green** for a moment is loaded. Each tap in vain makes it jump. From the second tap on an empty weapon the arrow turns red and points at the reload. After 5 taps and at least a second there are words as well: whoever has just emptied a magazine is still tapping, and doesn't need them.
+
+Three versions of reloading can be compared, under **Developer** in the Settings and in the match setup: **Ring** (as above), **Instant** (no wait, with four other class numbers so that the pairings stay at 44 to 56 of 100) and **Text box** (the ring, and a small box that says it in words). The host's choice counts for everyone.
+
+The other reasons have a small box below the aim mark: blinded, out, no flash, not started yet, over, phone still up after reloading, and two that only the Lab can switch on. `rehearse.sh` tries all of them and measures how long the words take. The match log counts them (`stops`, also how often the arrow and the words were needed), notes how long each empty weapon stayed empty (`toLoad`), and names the gun sounds that were really played (`guns`).
 
 ## Three new things to try
 

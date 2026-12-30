@@ -80,7 +80,7 @@ private struct Message: Codable {
     var player: Player? = nil, table: Table? = nil, changes: [Change]? = nil, delay: [Double]? = nil
     /// Half of the key for measuring the distance to player `to`, see Distance.swift.
     var key: Data? = nil, to: Int? = nil
-    static let version = 12
+    static let version = 13
 }
 private struct Version: Decodable { var v: Int }
 

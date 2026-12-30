@@ -138,6 +138,7 @@ struct TryView: View {
             case .end: return (["1\nkill", "3\nkills", "5\nkills", "1:00", "2:00", "3:00", "5:00"][v], 26)
             case .bullets: let n = [6, 10, 20, 0][v], left = n - min(n, Int(at * 3)); return (n == 0 ? "∞" : (0..<n).map { ($0 > 0 && $0 % 5 == 0 ? "\n" : "") + ($0 < left ? "●" : "○") }.joined(), n == 0 ? 44 : 17)
             case .reload: return (["▲\nraise", "▼\nlower", "\(max(1, 3 - Int(at)))"][v], v == 2 ? 44 : 24)
+            case .load: let left = max(0, 2.4 - at); return ([left > 0 ? String(format: "◔ %.1f", left) : "●", at < 0.4 ? "0" : "15", left > 0 ? String(format: "RELOADING\n%.1f", left) : "LOADED"][v], v == 2 ? 18 : 28)
             case .rate: let n = [6, 7, 3, 2][v], on = Int(at * Double(n)); return (String(repeating: "|", count: min(14, on)), 22)
             case .out: return ("\(max(1, [5, 8, 12][v] - Int(at)))", 48)
             case .up: return (["shake", "tap tap", "shake\n+ tap", "wait"][v], 22)
@@ -194,6 +195,7 @@ extension Opt {
         case .touch: return ["You feel nothing.", "Hits, reload, knockouts.", "Everything, softly.", "Everything."][v]
         case .more: return v == 1 ? "One tick for the others, once." : "Nobody is told."
         case .fall: return v == 1 ? "4 seconds before the result." : "The result comes after a second."
+        case .load: return ["No box. The ring around the dot is red when empty, fills up yellow with the seconds beside it, and turns green when loaded.", "Raise the phone and it’s loaded. No wait.", "The same ring, and a small box that says it in words."][v]
         case .kinds: return v == 1 ? "Everyone picks a class." : "Everyone is the same."
         case .last: return v == 1 ? "50 life with the last bullet." : "Every bullet is the same."
         case .revenge: return v == 1 ? "Your first hit back: 50 life." : "Every hit is the same."
@@ -228,7 +230,7 @@ extension Game {
         case .rate: for i in 0..<([6, 7, 3, 2][v]) { fire(Double(i) / Double([6, 7, 3, 2][v])) }
         case .hold: for i in 0..<(v == 1 ? 6 : 1) { fire(0.3 + Double(i) / 6) }
         case .bullets: if v < 3 { sound.play("empty", 1); feel(.dry) } else { fire(0) }
-        case .reload: sing("reload", 1, 0.2); feel(.reload, 0.2)
+        case .reload, .load: sing("reload", 1, 0.2); feel(.reload, 0.2)
         case .hurt: sing("hurt", 1, 1.1); sing("pain", 1, 1.2); if v != 1 { sing("crack", 1, 1.13) }; feel(.hurt, 1.1)
         case .dead, .out, .up: sing("down", 1, o == .dead ? 1.1 : 0); sing("death", 1, o == .dead ? 1.16 : 0.06); feel(.out, o == .dead ? 1.1 : 0)
         case .safe: sound.play("revive"); feel(.revive)

@@ -6,6 +6,7 @@
 // S T A: Soldier, Tank, Assassin = life, damage, bullets, seconds longer to reload, and if wanted: charge, least, armour, heal.
 //   charge, least: a shot does its full damage only this many seconds after the last one, and at once only this part of it (0 to 1). Every tap still fires.
 //   armour: what each hit loses on this class (at least 1 is left). heal: life a second, once nobody has hit you for 4 seconds.
+// HF=1: the Assassin may fire while hidden, which ends Hide; it waits until its aim is on. HFA=1: it also hides just to do that. HFD=2: that shot counts double (1: once). DOUBLE: what the first shot counts after the whole of Hide.
 // N: matches for each number. SEED: other random matches. ROUND=0: hits that aren't whole numbers. ABIL=0: no abilities. SEE UNSEEN ON OFF PON POFF SPRAY LOAD0 LOAD1: what it assumes about rooms and people.
 #include <pthread.h>
 #include <stdio.h>
@@ -15,7 +16,7 @@
 #include <stdint.h>
 typedef struct { double life, dmg, mag, load, charge, least, armour, heal; } K;
 static K k[3]; static double WARD=40, WARDT=4, BLIND=1, HIDE=3, DOUBLE=2, FIRST0=8, FIRST1=15, EV0=30, EV1=45; static int ABIL=1;
-static _Thread_local long SH=0,HT=0; static double SEE=2.5, UNSEEN=3, ON=.6, OFF=.9, PON=.6, POFF=.05, SPRAY=.7, LOAD0=.8, LOAD1=2.3, FAR=1, ROUND=1, SEED=0;
+static _Thread_local long SH=0,HT=0; static double SEE=2.5, UNSEEN=3, ON=.6, OFF=.9, PON=.6, POFF=.05, SPRAY=.7, LOAD0=.8, LOAD1=2.3, FAR=1, ROUND=1, SEED=0, HF=0, HFA=0, HFD=1;
 typedef struct { uint64_t s; } Rn; static double U(Rn*r){ r->s^=r->s<<13; r->s^=r->s>>7; r->s^=r->s<<17; return (r->s>>11)*(1./9007199254740992.); }
 static double X(Rn*r,double m){ return -m*log(1-U(r)); } static double B(Rn*r,double a,double b){ return a+(b-a)*U(r); }
 typedef struct { int c, ko, ammo, on, dbl, has, target, shots, hits; double tap, skill, life, dead, prot, next, load, aimf, blind, hide, wardt, ward, abil, last, hurt; } P;
@@ -42,10 +43,11 @@ static int match(Rn*r,int n,const int*c,const double*tap,const double*skill,int 
       if(a->load>0){ if(t>=a->load){ a->load=0; a->ammo=kk->mag; } } else if(a->ammo<=0||(g<0&&a->ammo*2<=kk->mag)) a->load=t+B(r,LOAD0,LOAD1)+kk->load;
       // the ability
       if(a->has&&t>=a->blind&&a->hide==0){ int threat=0; for(int j=0;j<n;j++) if(j!=i&&vis[i][j]&&p[j].dead==0&&p[j].hide==0) threat=1;
-        int use=a->c==0?threat&&a->ammo>1&&a->load==0:a->c==1?threat&&(a->life<kk->life):threat&&(a->load>0||a->life<=kk->life*.6);
+        int use=a->c==0?threat&&a->ammo>1&&a->load==0:a->c==1?threat&&(a->life<kk->life):threat&&(a->load>0||a->life<=kk->life*.6||(HF>0&&HFA>0&&a->ammo>0));
         if(use){ a->has=0; a->abil=t+B(r,EV0,EV1)+X(r,2.5); if(a->c==0){ for(int j=0;j<n;j++) if(j!=i&&p[j].dead==0&&t>p[j].prot) p[j].blind=t+BLIND+.3; } else if(a->c==1){ a->ward=WARD; a->wardt=t+WARDT; } else a->hide=t+HIDE; } }
-      if(g<0||a->load>0||a->ammo<=0||t<a->blind||a->hide>0||t<a->next) continue;
+      if(g<0||a->load>0||a->ammo<=0||t<a->blind||t<a->next||(a->hide>0&&(HF==0||!a->on))) continue;
       if(!a->on&&U(r)>SPRAY){ a->next=t+1/a->tap; continue; }
+      if(a->hide>0){ a->hide=0; a->dbl=HFD>1; }          // a shot out of the dark ends Hide
       P*b=&p[g]; double gap=1/a->tap; a->next=(a->next>t-dt?a->next:t)+gap*B(r,.7,1.3); a->ammo--; a->shots++; SH++; int two=a->dbl; a->dbl=0; double full=kk->charge>0?fmin(1,kk->least+(1-kk->least)*(t-a->last)/kk->charge):1; a->last=t;
       if(t<b->prot||U(r)>(a->on?PON:POFF)) continue;
       double d=kk->dmg*full*(two?DOUBLE:1)-k[b->c].armour; if(ROUND) d=floor(d+.5); d=fmax(1,d);  b->hurt=t; a->hits++; HT++; if(fh[g]<0) fh[g]=t;
@@ -62,7 +64,7 @@ static void group(J*j){ int w[3]={0},cn[3]={0},nt=0,M=N/2; double len,tk=0; for(
 static void*work(void*u){ (void)u; for(;;){ pthread_mutex_lock(&lock); int i=nextJob<jobs?nextJob++:-1; pthread_mutex_unlock(&lock); if(i<0) return 0; J*j=&q[i]; SH=HT=0; if(j->m) group(j); else j->w=duel(j->a,j->b,j->ta,j->tb,j->sa,j->sb,N,&j->T,&j->L); j->sh=SH; j->ht=HT; } }
 static J*ask(int a,int b,double ta,double tb,double sa,double sb){ J*j=&q[jobs++]; *j=(J){.a=a,.b=b,.ta=ta,.tb=tb,.sa=sa,.sb=sb}; return j; }
 static void run(void){ pthread_t t[64]; int n=THREADS<64?THREADS:64; nextJob=0; for(int i=0;i<n;i++) pthread_create(&t[i],0,work,0); for(int i=0;i<n;i++) pthread_join(t[i],0); }
-static int take(const char*v){ static const struct{ const char*n; double*d; } to[]={{"WARD",&WARD},{"WARDT",&WARDT},{"BLIND",&BLIND},{"HIDE",&HIDE},{"DOUBLE",&DOUBLE},{"FIRST0",&FIRST0},{"FIRST1",&FIRST1},{"EV0",&EV0},{"EV1",&EV1},{"SEE",&SEE},{"UNSEEN",&UNSEEN},{"ON",&ON},{"OFF",&OFF},{"PON",&PON},{"POFF",&POFF},{"SPRAY",&SPRAY},{"LOAD0",&LOAD0},{"LOAD1",&LOAD1},{"ROUND",&ROUND},{"SEED",&SEED}};
+static int take(const char*v){ static const struct{ const char*n; double*d; } to[]={{"WARD",&WARD},{"WARDT",&WARDT},{"BLIND",&BLIND},{"HIDE",&HIDE},{"DOUBLE",&DOUBLE},{"FIRST0",&FIRST0},{"FIRST1",&FIRST1},{"EV0",&EV0},{"EV1",&EV1},{"SEE",&SEE},{"UNSEEN",&UNSEEN},{"ON",&ON},{"OFF",&OFF},{"PON",&PON},{"POFF",&POFF},{"SPRAY",&SPRAY},{"LOAD0",&LOAD0},{"LOAD1",&LOAD1},{"ROUND",&ROUND},{"SEED",&SEED},{"HF",&HF},{"HFA",&HFA},{"HFD",&HFD}};
   const char*e=strchr(v,'='); if(!e) return 0; int n=e-v; double x=atof(e+1); const char*c=n==1?strchr("STA",v[0]):0;
   if(c){ K*z=&k[c-"STA"]; double y[8]={0}; const char*h=e+1; int i=0; c=0; for(;i<8;i++){ char*o; y[i]=strtod(h,&o); if(o==h) break; h=*o==','?o+1:o; } if(i<4) return 0; z=&k[v[0]=='S'?0:v[0]=='T'?1:2]; *z=(K){y[0],y[1],y[2],y[3],y[4],y[5],y[6],y[7]}; return 1; }
   if(n==1&&v[0]=='N'){ N=x; return 1; } if(!strncmp(v,"ABIL=",5)){ ABIL=x; return 1; } if(!strncmp(v,"MORE=",5)){ MORE=x; return 1; } if(!strncmp(v,"THREADS=",8)){ THREADS=x; return 1; }

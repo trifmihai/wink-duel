@@ -268,7 +268,7 @@ struct PhoneSign: View {
         }.font(.system(size: 10, weight: .black)).frame(width: 40, height: 50)
     }
 }
-/// Why you can't fire right now, just below the middle, where you are looking. Reloading has three moments: empty and what to do, how long it still takes, and that you can fire again.
+/// Why you can't fire right now, just below the middle, where you are looking. Empty, loading and loaded are said by the ring around the dot (Field.gate); only the reload version "Text box" says them here as well.
 /// Nothing here blinks: it comes, stays and goes. A tap makes it jump once.
 struct Gate: View {
     @ObservedObject var game: Game
@@ -277,31 +277,19 @@ struct Gate: View {
     @State private var fresh = false
     /// The others stay a moment longer than their reason, so that you can read them. The next shot takes them away.
     private func now(_ s: Game.Stop?) -> Game.Stop? { guard let r = game.refusal?.stop, !r.stays, r != .blind, r != .out, r == s || [.raised, .slow, .test].contains(r) else { return nil }; return r }
-    private var shown: Game.Stop? { guard let s = game.stop else { return now(nil) }; if s == .blind || s == .out { return nil }; return s.stays ? s : now(s) }
+    private var boxed: Bool { game.pick(.load) == 2 }
+    private var shown: Game.Stop? { let s = reason; return !boxed && [.empty, .loading, .raised].contains(s) ? nil : s }
+    private var reason: Game.Stop? { guard let s = game.stop else { return now(nil) }; if s == .blind || s == .out { return nil }; return s.stays ? s : now(s) }
     var body: some View {
         ZStack {
-            if let s = shown { plate(s).modifier(Pop(on: game.refusal?.n ?? 0)).modifier(Seen(stop: s, n: game.refusal?.n ?? 0)) } else if fresh, game.stop == nil {
-                sign(Color.life) { HStack(spacing: 9) { Image(systemName: "checkmark").font(.system(size: 17 * k, weight: .black)); Text("LOADED").font(.mono(22 * k, "Bold")) }.foregroundStyle(.black) }
-            }
-            if game.stop == .loading { ring }
+            if let s = shown { plate(s).modifier(Pop(on: game.refusal?.n ?? 0)).modifier(Seen(stop: s, n: game.refusal?.n ?? 0)) } else if boxed, fresh, game.stop == nil { sign { title("LOADED", .life) } }
         }.allowsHitTesting(false)
         .onChange(of: game.loadedAt) { _, _ in fresh = true }.task(id: game.loadedAt) { try? await Task.sleep(for: .seconds(0.9)); if !Task.isCancelled { fresh = false } }
     }
-    /// Around the aim mark: closed means loaded.
-    private var ring: some View {
-        TimelineView(.animation) { _ in
-            ZStack {
-                Circle().stroke(.black.opacity(0.55), lineWidth: 9)
-                Circle().stroke(.white.opacity(0.25), lineWidth: 5)
-                Circle().trim(from: 0, to: game.loadPart).stroke(Color.bang, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90))
-            }.frame(width: 58, height: 58)
-        }.accessibilityHidden(true)
-    }
     @ViewBuilder private func plate(_ s: Game.Stop) -> some View {
         switch s {
-        case .empty: sign(.hot) { VStack(spacing: 5) { Text("EMPTY").font(.mono(28 * k, "Bold")); line(game.how.text, game.how.icon) }.foregroundStyle(.black) }
-        case .loading: sign(.black.opacity(0.78), .bang) { TimelineView(.periodic(from: .now, by: 0.1)) { _ in VStack(spacing: 5) { Text("RELOADING").font(.mono(20 * k, "Bold")); Text(String(format: "%.1f s", game.loadLeft)).font(.mono(26 * k, "Bold")) }.foregroundStyle(Color.bang) } }
-        case .hidden: sign(.black.opacity(0.78), .ink) { TimelineView(.periodic(from: .now, by: 0.1)) { _ in VStack(spacing: 5) { Text(String(format: "HIDDEN %.1f s", game.hiddenLeft)).font(.mono(20 * k, "Bold")); line("YOU CAN’T FIRE YET") } } }
+        case .empty: sign { VStack(spacing: 5) { title("EMPTY", .hot); line(game.how.text, game.how.icon) } }
+        case .loading: sign { TimelineView(.periodic(from: .now, by: 0.1)) { _ in title(String(format: "RELOADING %.1f", game.loadLeft), .bang) } }
         case .hot: say("NO FLASH", "LET THE PHONE COOL DOWN")
         case .raised: say("LOADED", "LOWER YOUR PHONE")
         case .slow: say("NOT SO FAST", "THE LAB LIMITS HOW FAST YOU FIRE")
@@ -311,10 +299,12 @@ struct Gate: View {
         case .blind, .out: EmptyView()          // these two fill the whole screen, see Hud
         }
     }
-    private func say(_ a: String, _ b: String) -> some View { sign(.black.opacity(0.78), .ink) { VStack(spacing: 5) { Text(a).font(.mono(20 * k, "Bold")); line(b) } } }
-    private func line(_ t: String, _ icon: String? = nil) -> some View { HStack(spacing: 7) { if let icon { Image(systemName: icon).font(.system(size: 13 * k, weight: .black)) }; Text(t).font(.mono(14 * k, "Bold")).lineLimit(1).minimumScaleFactor(0.7); if let icon { Image(systemName: icon).font(.system(size: 13 * k, weight: .black)) } } }
-    private func sign<V: View>(_ fill: Color, _ edge: Color = .clear, @ViewBuilder _ v: () -> V) -> some View {
-        v().padding(.horizontal, 16).padding(.vertical, 10).background(fill, in: RoundedRectangle(cornerRadius: 3)).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(edge, lineWidth: 2)).compositingGroup().offset(y: 122 * max(1, k * 0.95)).accessibilityElement(children: .combine)
+    private func say(_ a: String, _ b: String) -> some View { sign { VStack(spacing: 5) { title(a, .ink); line(b) } } }
+    private func title(_ t: String, _ c: Color) -> some View { HStack(spacing: 8) { Rectangle().fill(c).frame(width: 7 * k, height: 7 * k); Text(t).font(.mono(16 * k, "Bold")).foregroundStyle(c) } }
+    private func line(_ t: String, _ icon: String? = nil) -> some View { HStack(spacing: 7) { if let icon { Image(systemName: icon).font(.system(size: 11 * k, weight: .black)) }; Text(t).font(.mono(12.5 * k, "SemiBold")).lineLimit(1).minimumScaleFactor(0.7) }.foregroundStyle(Color.ink) }
+    /// Like the menus: dark glass with the corners of a viewfinder. Small, and low enough to leave the middle free.
+    private func sign<V: View>(@ViewBuilder _ v: () -> V) -> some View {
+        v().padding(.horizontal, 15).padding(.vertical, 9).background(.black.opacity(0.5)).overlay { Finder().stroke(Color.white.opacity(0.65), lineWidth: 1.5) }.compositingGroup().offset(y: 112 * max(1, k * 0.95)).accessibilityElement(children: .combine)
     }
     /// For the automatic check: this reason is on the screen now.
     struct Seen: ViewModifier {
@@ -357,7 +347,8 @@ struct Hud: View {
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(.top, 12)
             if on, !out {
                 HStack(alignment: .bottom) { life; Spacer(); ammo }.frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 16)
-                if let t = game.tag { Text(t.text).font(.mono(15 * k, "SemiBold")).padding(.horizontal, 8).padding(.vertical, 4).background(t.good ? Color(red: 0.06, green: 0.29, blue: 0.14).opacity(0.8) : Color(red: 0.35, green: 0.06, blue: 0.07).opacity(0.8)).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(t.good ? Color.life.opacity(0.6) : Color.hot.opacity(0.6))).id(t.id).transition(.opacity).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.leading, game.held ? 72 : 0).padding(.bottom, 74 + 12 * k) }
+                if let t = game.tag { news(t).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.leading, game.held ? 72 : 0).padding(.bottom, 74 + 12 * k + (game.me.ward > 0 || game.dark ? 26 * k : 0)) }
+                if let t = game.ammoTag { news(t).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.bottom, 74 + 12 * k) }
             }
             if game.blind, on, !out {
                 VStack(spacing: 14) {
@@ -377,8 +368,9 @@ struct Hud: View {
             else if out { if !game.hush { revive } } else if !game.big.isEmpty, on { Text(game.big).font(.mono(120, "Bold")).leaning() }
         }
         .padding(.horizontal, 24).shadow(color: out ? .clear : .black, radius: 2).shadow(color: out ? .clear : .black.opacity(0.6), radius: 4)
-        .animation(.easeOut(duration: 0.15), value: game.tag)
+        .animation(.easeOut(duration: 0.15), value: game.tag).animation(.easeOut(duration: 0.15), value: game.ammoTag)
     }
+    private func news(_ t: Game.Tag) -> some View { Text(t.text).font(.mono(15 * k, "SemiBold")).padding(.horizontal, 8).padding(.vertical, 4).background(t.good ? Color(red: 0.06, green: 0.29, blue: 0.14).opacity(0.8) : Color(red: 0.35, green: 0.06, blue: 0.07).opacity(0.8)).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(t.good ? Color.life.opacity(0.6) : Color.hot.opacity(0.6))).id(t.id).transition(.opacity) }
     /// A Copycat fizzes: the ring runs out, and the small phone in it is held like yours. At the end it stays for a moment as it was then.
     private func fizzing(_ s: Game.Sign) -> some View {
         ZStack {
@@ -415,6 +407,7 @@ struct Hud: View {
     private var life: some View {
         VStack(alignment: .leading, spacing: 7) {
             if game.me.ward > 0 { Text("SHIELD \(game.me.ward)").font(.mono(16 * k, "Bold")).foregroundStyle(Color.copy).modifier(Pop(on: game.me.ward)) }
+            if game.dark { TimelineView(.periodic(from: .now, by: 0.1)) { _ in Text(String(format: "HIDDEN %.1f", game.hiddenLeft)).font(.mono(16 * k, "Bold")).foregroundStyle(Color.copy) } }
             Text("LIFE \(game.me.life)").font(.mono(19 * k, "Bold")).padding(.horizontal, game.low ? 7 : 0).padding(.vertical, game.low ? 2 : 0).background(game.low ? Color(red: 0.55, green: 0.04, blue: 0.06).opacity(0.9) : .clear, in: RoundedRectangle(cornerRadius: 3)).modifier(Pop(on: game.me.life))
             HStack(spacing: 4) { ForEach(0..<4, id: \.self) { i in Rectangle().fill(game.me.life * 4 > i * game.fullLife(game.slot) ? (game.low ? Color.hot : .ink) : .white.opacity(0.27)).frame(width: 24, height: 7) } }
         }

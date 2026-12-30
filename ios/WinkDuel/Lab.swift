@@ -3,7 +3,7 @@ import SwiftUI
 /// Everything about the game that can be switched, for trying out different ways of doing it. The first version of each choice is what the game normally does.
 enum Opt: String, CaseIterable, Identifiable {
     // the match: the host decides for everyone
-    case kinds, loud, clear, cat, more, fall, last, revenge, steal, sense, finale          // ideas: all off unless you want them. The page "New"
+    case kinds, load, loud, clear, cat, more, fall, last, revenge, steal, sense, finale          // ideas: all off unless you want them. The page "New"
     case end, hits, bullets, reload, rate, size, help, middle, out, up, safe, life, bang, blind, monster, heal, prize, start, secret, arrow, titles, range
     // seeing each other: only this phone
     case proof, early, flash, sun, day, speed, smooth, mirror, eyes, record
@@ -31,7 +31,7 @@ enum Opt: String, CaseIterable, Identifiable {
             Part(title: "Sound and vibration", note: "Shaking, voice, heartbeat.", icon: "speaker.wave.2.fill", opts: [.recoil, .touch, .voice, .heart]),
             Part(title: "Firing and practice", note: "Hold to fire, how the target moves.", icon: "hand.tap.fill", opts: [.hold, .pace])]
         case .new: return [
-            Part(title: "Classes", note: "Soldier, Tank, Assassin.", icon: "person.3.fill", opts: [.kinds]),
+            Part(title: "Classes and reload", note: "Soldier, Tank, Assassin. Three ways to reload.", icon: "person.3.fill", opts: [.kinds, .load]),
             Part(title: "Abilities", note: "A harder flashbang, the Copycat.", icon: "bolt.fill", opts: [.clear, .cat]),
             Part(title: "Shooting", note: "Three rules for bold shots.", icon: "scope", opts: [.last, .revenge, .steal]),
             Part(title: "How it ends", note: "One more, last fall, the last 30 seconds.", icon: "flag.checkered", opts: [.more, .fall, .finale]),
@@ -42,7 +42,7 @@ enum Opt: String, CaseIterable, Identifiable {
     var group: Group {
         switch self {
         case .end, .hits, .bullets, .reload, .rate, .size, .help, .middle, .out, .up, .safe, .life, .bang, .blind, .monster, .heal, .prize, .start, .secret, .arrow, .titles, .range: return .match
-        case .kinds, .loud, .clear, .cat, .more, .fall, .last, .revenge, .steal, .sense, .finale: return .new
+        case .kinds, .load, .loud, .clear, .cat, .more, .fall, .last, .revenge, .steal, .sense, .finale: return .new
         case .proof, .early, .flash, .sun, .day, .speed, .smooth, .mirror, .eyes, .record: return .seeing
         default: return .feel
         }
@@ -58,6 +58,7 @@ enum Opt: String, CaseIterable, Identifiable {
         func box(_ t: String, _ on: Bool, _ note: String = "") -> Info { Info(title: t, names: Opt.offOn, normal: on ? 1 : 0, note: note) }
         switch self {
         case .kinds: return box("Classes", true, "Everyone picks Soldier, Tank or Assassin before the match. Every tap fires; each has its own life, damage, bullets and ability. Shoot the ability’s circle to take it, then use its button. While this is on, “Hits to knock someone out”, the number of “Bullets”, “Flashbangs” and “Copycat” do nothing. Off: the game as in build 26.")
+        case .load: return Info(title: "Reload version", names: ["Ring", "Instant", "Text box"], normal: 0, note: "To compare while testing. With “Instant” the Soldier has 10 bullets instead of 15 and the Assassin 38 life instead of 55, so that the classes stay even.")
         case .loud: return box("Loud means close", false, "When someone fires, you hear how near they are: loud and sharp in your room, softer from the next one, faint and dull from far away. Fun because every shot gives away where you are. The iPhones measure it by radio: 11 or later on both sides, but not SE or 16e. When they can’t, shots sound as always.")
         case .clear: return box("Flashbang: the white only clears while you hold your phone up", false, "Fun because hiding your light no longer saves you. After 6 seconds it clears in any case. Flashbangs also come after 1 kill or death, not 2.")
         case .cat: return box("Copycat", false, "A blue circle comes in the first 20 seconds. Shoot it, then press its button whenever you like. Every phone fizzes for 1.5 seconds. Whoever then holds their phone like you is hit: pointed ahead goes white, pointed at the floor loses 50 life, but never the last 25. Fun because you have to guess their arm, and they yours.")
