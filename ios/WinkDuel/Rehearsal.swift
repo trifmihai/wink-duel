@@ -334,7 +334,7 @@ enum Rehearsal {
         let r = g.aimRadius(UIScreen.main.bounds.width, UIScreen.main.bounds.height)
         var seen = Set<Game.Stop>()
         /// Taps five times. The middle one of the five times counts: this Mac draws two phones and a camera without a graphics chip, and now and then stops for a moment.
-        func refused(_ s: Game.Stop, _ times: Int = 5, after shot: Double = 0, _ name: String? = nil) async {
+        func refused(_ s: Game.Stop, _ times: Int = 5, after shot: Double = 0, name: String? = nil) async {
             var took: [Double] = []
             for _ in 0..<times {
                 if shot > 0 { await pause(shot); g.tap(radius: r); await pause(0.03) }          // a reason that only lasts a moment after a shot
@@ -382,8 +382,8 @@ enum Rehearsal {
         for _ in 0..<all { let was = g.loading; g.tap(radius: r); if !was, g.loading { loads += 1 }; await pause(0.045) }
         check(g.me.shot - shot + g.refusals - no + loads == all, "\(all) quick taps: \(g.me.shot - shot) shots, \(g.refusals - no) with a reason, \(loads) reloads, none lost")
         // The two other versions of reloading. "Text box": the words are there without a tap.
-        _ = await until(9) { !g.loading }; g.leave(bullets: g.full); g.lab[Opt.load.rawValue] = 2; await pause(0.5); level = true; g.leave(bullets: 0); await pause(0.5); await refused(.empty, "box-empty"); level = false
-        check(await until(9) { g.loading }, "it reloads"); await refused(.loading, "box-loading"); check(await until(9) { !g.loading && g.ammo == g.full }, "loaded"); await pause(0.05); shoot("box-loaded"); await pause(1.2)
+        _ = await until(9) { !g.loading }; g.leave(bullets: g.full); g.lab[Opt.load.rawValue] = 2; await pause(0.5); level = true; g.leave(bullets: 0); await pause(0.5); await refused(.empty, name: "box-empty"); level = false
+        check(await until(9) { g.loading }, "it reloads"); await refused(.loading, name: "box-loading"); check(await until(9) { !g.loading && g.ammo == g.full }, "loaded"); await pause(0.05); shoot("box-loaded"); await pause(1.2)
         // "Instant": no wait, but the phone still has to come up. Practice changes the class numbers at once.
         level = true; g.lab[Opt.load.rawValue] = 1; g.choose(2); await pause(0.5); check(g.full == 3 && g.fullLife(g.slot) == 38 && g.kindOf(g.slot).load == 0, "instant: the Assassin has \(g.fullLife(g.slot)) life"); g.leave(bullets: 0); await pause(1); check(g.ammo == 0 && !g.loading, "level, so nothing is loaded")
         level = false; let up = clockMs(); check(await until(5) { g.ammo == 3 }, "raised and loaded after \(Int(clockMs() - up)) ms, without a wait"); check(!g.loading, "no ring that fills"); g.lab[Opt.load.rawValue] = nil; g.choose(1); await pause(0.3)
