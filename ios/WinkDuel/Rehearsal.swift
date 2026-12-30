@@ -351,7 +351,7 @@ enum Rehearsal {
         // Up with the phone: loaded, and the tap that was meant for the circle costs nothing.
         q.hide(); _ = await until(2) { g.circles.isEmpty }
         let before = g.loadedAt; level = false
-        check(await until(9) { g.loadedAt > before }, "raising the phone reloaded it"); await refused(.raised, 1)
+        check(await until(9) { g.loadedAt > before }, "raising the phone reloaded it"); g.justLoaded(); await refused(.raised, 1)
         await pause(0.6); let fired = g.me.shot; g.tap(radius: r); check(g.me.shot == fired + 1, "and then it fires again")
         await pause(0.2); g.give(false); g.useBang(); check(g.moving, "hidden"); await refused(.hidden); _ = await until(5) { !g.moving }
         g.heat(true); await refused(.hot); g.heat(false)

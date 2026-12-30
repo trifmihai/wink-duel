@@ -574,7 +574,7 @@ final class Game: ObservableObject {
                 if l.who >= 0, l.who != c.light.who { return done("someone else after all") }
                 if others.count > 1 && l.who < 0 || !there(l, c) { return done("someone else after all") }
                 if o.dead > 0 || o.prot > time { return done("protected") }
-                shots[l.note].who = c.light.who; landed(c.light.who, l.amount); return done("hit")
+                shots[l.note].who = c.light.who; shots[l.note].took = l.amount; landed(c.light.who, l.amount); return done("hit")
             }
             return t - l.at < (others.count > 1 ? 450 : 1300) ? false : done("light not confirmed")
         }
@@ -990,6 +990,8 @@ final class Game: ObservableObject {
     /// So many bullets left. The phone too hot for its flash, or not. A white that lasts.
     func leave(bullets n: Int) { ammo = n; if n == 0 { empty() } }
     private var stoodAt = 0.0
+    /// As if the reload had ended right now: a slow Mac needs longer than the short moment after it.
+    func justLoaded() { loadedAt = clockMs() }
     func mend() { me.life = fullLife(slot); publish() }
     func heat(_ hot: Bool) { trouble(hot ? 1 : 0) }
     func whiten(_ s: Double) { dazzled(); whiteTo = clockMs() + s * 1000; whiteMost = whiteTo; field?.dazzle(whiteTo) }
