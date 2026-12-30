@@ -328,9 +328,10 @@ enum Rehearsal {
         let r = g.aimRadius(UIScreen.main.bounds.width, UIScreen.main.bounds.height)
         var seen = Set<Game.Stop>()
         /// Taps five times. The middle one of the five times counts: this Mac draws two phones and a camera without a graphics chip, and now and then stops for a moment.
-        func refused(_ s: Game.Stop, _ times: Int = 5) async {
+        func refused(_ s: Game.Stop, _ times: Int = 5, after shot: Double = 0) async {
             var took: [Double] = []
             for _ in 0..<times {
+                if shot > 0 { await pause(shot); g.tap(radius: r); await pause(0.03) }          // a reason that only lasts a moment after a shot
                 let fired = g.me.shot, n = g.refusals, t = clockMs(); g.tap(radius: r)
                 guard g.refusals == n + 1, g.refusal?.stop == s, g.me.shot == fired else { check(false, "a tap should be stopped by \(s.rawValue), but was \(g.refusals == n ? "not stopped" : "stopped by \(g.refusal?.stop.rawValue ?? "nothing")")"); return }
                 while (reasons[s] ?? 0) < t, clockMs() - t < 1000 { try? await Task.sleep(for: .milliseconds(4)) }
@@ -352,7 +353,7 @@ enum Rehearsal {
         let before = g.loadedAt; level = false
         check(await until(9) { g.loadedAt > before }, "raising the phone reloaded it"); await refused(.raised, 1)
         await pause(0.6); let fired = g.me.shot; g.tap(radius: r); check(g.me.shot == fired + 1, "and then it fires again")
-        g.give(false); g.useBang(); check(g.moving, "hidden"); await refused(.hidden); _ = await until(5) { !g.moving }
+        await pause(0.2); g.give(false); g.useBang(); check(g.moving, "hidden"); await refused(.hidden); _ = await until(5) { !g.moving }
         g.heat(true); await refused(.hot); g.heat(false)
         g.whiten(6); await pause(0.3); await refused(.blind); check(await until(9) { !g.blind }, "the white cleared")
         for _ in 0..<40 where g.me.dead == 0 { q.hit(1); await pause(0.25) }
@@ -375,10 +376,10 @@ enum Rehearsal {
         g.leave(); await pause(1)
         // Two choices of the Lab can stop a tap as well.
         g.lab[Opt.rate.rawValue] = 3; g.start(); check(await until(20) { g.practice && g.screen == .game }, "practice with slow fire"); await pause(1.5)
-        g.tap(radius: r); await pause(0.05); await refused(.slow, 3); g.leave(); await pause(1); g.lab[Opt.rate.rawValue] = nil
+        await refused(.slow, 3, after: 0.7); g.leave(); await pause(1); g.lab[Opt.rate.rawValue] = nil
         g.lab[Opt.range.rawValue] = 1; g.start(host: true); check(await until(20) { g.screen == .game }, "the accuracy test"); let p = Partner(id: 8); partner = p; p.calm = true
         check(await until(30) { !g.others.isEmpty }, "the guest joined"); await pause(1); g.begin(); check(await until(15) { g.table.ph == .play }, "it began"); await pause(1)
-        g.tap(radius: r); await pause(0.04); await refused(.test, 3); g.leave(); await pause(1); g.lab[Opt.range.rawValue] = nil; partner = nil; p.leave()
+        await refused(.test, 1, after: 0.1); g.leave(); await pause(1); g.lab[Opt.range.rawValue] = nil; partner = nil; p.leave()
         check(seen == Set(Game.Stop.allCases), "all \(Game.Stop.allCases.count) reasons were tried: \(Game.Stop.allCases.filter { !seen.contains($0) }.map(\.rawValue))")
         check(most <= 3, "the flash never changed the same way more than \(most) times in one second")
         note("FLASH " + pattern); note("NUMBERS none"); note("NUMBERS none"); await pause(1)

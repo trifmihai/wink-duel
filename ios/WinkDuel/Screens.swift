@@ -160,7 +160,7 @@ struct Play: View {
         .sheet(item: $share) { u in ShareSheet(url: u) }
         .fullScreenCover(item: $page) { p in PageView(game: game, page: p) { page = nil } }
         .onChange(of: game.table.ph) { _, p in if p == .count { page = nil; share = nil }; if p == .end && !game.falling || p == .count { asking = false } }          // nobody misses the start
-        .confirmationDialog(ended ? "End the duel?" : "Leave the match?", isPresented: $asking, titleVisibility: .visible) {
+        .alert(ended ? "End the duel?" : "Leave the match?", isPresented: $asking) {          // an alert: it always shows the way back as a key of its own
             Button(ended ? "End the duel for everyone" : host ? "End the match for everyone" : "Leave the match", role: .destructive) { game.leave() }
             if !ended { Button("Look and feel") { page = .lab } }
             Button(ended ? "Stay" : "Keep playing", role: .cancel) {}
@@ -191,6 +191,7 @@ struct Play: View {
             ViewThatFits(in: .vertical) { people; ScrollView { people }.scrollIndicators(.visible) }.frame(maxHeight: .infinity, alignment: .top)
             // Said, never forbidden: without any Wi-Fi network the phones still find each other.
             if host, let u = game.unheard { Text(u + (game.link?.hadWifi == true && game.link?.wifi == false ? " This phone’s Wi-Fi is off." : "") + " Wait a moment, or start anyway.").foregroundStyle(Color.hot).lineSpacing(5) }
+            else if game.quiet { Text(game.away ? "The host can’t be reached. Still trying. Tap X to stop." : "Connection lost. Reconnecting…").foregroundStyle(Color.hot).lineSpacing(5) }
             rules
             if host { Row(icon: "play.fill", title: "Start", note: game.others.isEmpty ? "Waits until someone has joined." : "The match begins for everyone.", main: true) { game.begin() }.disabled(game.others.isEmpty) } else { Text("Waiting for the host to start. You can still change your class.").foregroundStyle(Color.dim).lineSpacing(5).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading) }
         }.padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 12).frame(maxWidth: 540).frame(maxWidth: .infinity, maxHeight: .infinity).background { LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .black.opacity(0.82), location: 0.3)], startPoint: .top, endPoint: .bottom).ignoresSafeArea() }
@@ -368,7 +369,8 @@ struct Hud: View {
             if on || game.falling { Gate(game: game, k: k) }
             if let s = game.sign, on, !out { fizzing(s).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.bottom, 176 + 24 * k) }
             let alone = game.link?.host == true && !game.silent.isEmpty && game.others.keys.allSatisfy { game.silent.contains($0) }
-            if game.quiet || alone, !game.practice, game.table.ph != .end || game.falling { Text((game.link?.wifi == false && game.link?.hadWifi == true ? "YOUR WI-FI IS OFF. " : game.away ? "THE HOST CAN’T BE REACHED. " : "CONNECTION LOST. ") + (game.away ? "STILL TRYING. TAP X TO STOP." : "RECONNECTING…")).multilineTextAlignment(.center).lineSpacing(4).font(.mono(15 * k, "Bold")).padding(10).background(.black.opacity(0.75)).foregroundStyle(Color.hot).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 120) }
+            if game.quiet || alone, !game.practice, on || game.falling {          // the lobby and the result have their own line for it
+                Text((game.link?.wifi == false && game.link?.hadWifi == true ? "YOUR WI-FI IS OFF. " : game.away ? "THE HOST CAN’T BE REACHED. " : "CONNECTION LOST. ") + (game.away ? "STILL TRYING. TAP X TO STOP." : "RECONNECTING…")).multilineTextAlignment(.center).lineSpacing(4).font(.mono(15 * k, "Bold")).padding(10).background(.black.opacity(0.75)).foregroundStyle(Color.hot).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 120) }
             if on { Text(game.say).font(.mono(16 * k, "SemiBold")).multilineTextAlignment(.center).lineSpacing(5).padding(.horizontal, 10).padding(.vertical, 5).background(.black.opacity(game.say.isEmpty || out ? 0 : 0.55), in: RoundedRectangle(cornerRadius: 3)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.horizontal, 6).padding(.bottom, 116 + 24 * k) }
             // "Last fall": whoever fell sees only red. Everyone else keeps the room, and a few small words.
             if game.falling { if !out { Text(game.winner.uppercased()).font(.mono(22 * k, "Bold")).padding(.horizontal, 12).padding(.vertical, 6).background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 3)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.bottom, 116) } }

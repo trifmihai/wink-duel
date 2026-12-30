@@ -292,7 +292,7 @@ final class Game: ObservableObject {
     private func faster(_ ms: Double) { let most = law.out / 2; cut = min(most, cut + ms); shaken = cut / most }
     private func trouble(_ n: Int) {
         guard screen == .game, link != nil, me.trouble != n else { return }
-        me.trouble = n; if n == 1 { show("Your flash doesn’t light up. The phone may be too hot. You can’t fire until it works again.", 5) }; publish()
+        me.trouble = n; if n == 1 { say = "" }; publish()          // the plate under the aim mark says it for as long as it lasts
     }
     /// A clean player, still the same person.
     private func fresh() -> Player { var p = Player(); p.name = name; p.id = ident; p.trouble = me.trouble; p.kind = kind; if classes { p.life = Kind.of(kind).life }; return p }
@@ -349,7 +349,7 @@ final class Game: ObservableObject {
                 }
                 if host { kod = .init(repeating: 0, count: 16); var t = Table(); t.rules = Rules(lab: Lab.shared(lab)); table = t; l.open(name: name); l.tell(me); l.share(t); enter() } else { message = "Connecting…"; l.tell(me); if let join { l.join(join) } else { l.joinHere() } }
             } else {
-                practice = true; table = Table(); table.rd = 0; me.life = fullLife(slot) / 2; ammo = full
+                practice = true; table = Table(); table.rd = 0; me.life = fullLife(slot) / 2; loadTo = 0; ammo = full
                 radar.reset(players: 2, me: 0); seenLife = 0; targets = 0; target = nil; targetAt = 0; waitedFrom = 0; enter()
                 show("Shoot the flashing target. Follow the arrow when you can’t see it.", 4)
             }
@@ -362,7 +362,7 @@ final class Game: ObservableObject {
     }
     private func enter() {
         busy = false; message = ""; screen = .game
-        clearSky(); beastAt = 0; frights = 0; emptyFrom = clockMs(); blind = false; bangAt = 0; catNext = true; drop(); adrenaline = 0; late = []; met = []; ammo = full; shaken = 0; left = -1; if pick(.voice) > 0 { sound.speak(" ") }; seenAt = clockMs(); hintAt = seenAt; big = ""
+        clearSky(); beastAt = 0; frights = 0; emptyFrom = clockMs(); blind = false; bangAt = 0; catNext = true; drop(); adrenaline = 0; late = []; met = []; loadTo = 0; ammo = full; shaken = 0; left = -1; if pick(.voice) > 0 { sound.speak(" ") }; seenAt = clockMs(); hintAt = seenAt; big = ""
         UIApplication.shared.isIdleTimerDisabled = true
         radar.start(); sound.start(); haptics.start(); sound.muffle(16000)
         ticker?.invalidate()
@@ -1191,7 +1191,7 @@ final class Game: ObservableObject {
     private func prize() {
         guard me.dead == 0 else { return }
         if pick(.prize) == 1, me.life < fullLife(slot) { lens.crack(-1); me.life = min(fullLife(slot), me.life + Game.lifeGain); badge("+\(Game.lifeGain) life", true) }
-        if pick(.prize) == 2, law.bullets > 0 { ammo = full; reloadSky = nil; badge("+\(full) bullets", true) }
+        if pick(.prize) == 2, law.bullets > 0 { loadTo = 0; ammo = full; reloadSky = nil; badge("+\(full) bullets", true) }
         if pick(.prize) > 0 { publish() }
     }
     private func onTable(_ t: Table) {
@@ -1210,7 +1210,7 @@ final class Game: ObservableObject {
             if t.pickWho == -2, lifeSky != nil { lifeSky = nil }
             if t.pickWho >= 0, fed["pick"] != t.pickN { fed["pick"] = t.pickN; lifeSky = nil; if t.pickWho == slot { if me.dead == 0 { gain() } } else { if me.dead == 0 { show(theyAre(t.pickWho, "They got the life", "got the life")) } } }
         }
-        if t.ph == .lobby, before.ph != .lobby { if before.ph == .play { write(t.note) }; falling = false; torch.stop(); link?.clearChanges(); me = fresh(); over = ""; big = ""; ammo = full; clearSky(); drop(); blind = false; lens.crack(0); sound.muffle(16000); publish() }
+        if t.ph == .lobby, before.ph != .lobby { if before.ph == .play { write(t.note) }; falling = false; torch.stop(); link?.clearChanges(); me = fresh(); over = ""; big = ""; loadTo = 0; ammo = full; clearSky(); drop(); blind = false; lens.crack(0); sound.muffle(16000); publish() }
         if t.ph == .end, before.ph != .end {
             fall(t); torch.stop(); link?.clearChanges(); if !falling { me.dead = 0 }; clearSky(); drop(); blind = false; big = ""; say = ""; sound.muffle(16000)
             guard me.rd == t.rd else { return }                               // you only just came in: this was not your match

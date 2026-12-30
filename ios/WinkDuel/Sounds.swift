@@ -95,7 +95,7 @@ struct SoundsView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 ShareLink(item: Sounds.list(game.picks)) { Text("Send my picks").font(.mono(13, "SemiBold")).foregroundStyle(.black).frame(maxWidth: .infinity, minHeight: 44).background(Color.ink, in: RoundedRectangle(cornerRadius: 3)) }.buttonStyle(.plain)
-                key("Back to normal", on: false) { sure = true }.confirmationDialog("Put every sound back to normal?", isPresented: $sure, titleVisibility: .visible) { Button("Back to normal", role: .destructive) { game.normalSounds() }; Button("Keep my picks", role: .cancel) {} }.disabled(game.picks.isEmpty).opacity(game.picks.isEmpty ? 0.45 : 1)
+                key("Back to normal", on: false) { sure = true }.alert("Put every sound back to normal?", isPresented: $sure) { Button("Back to normal", role: .destructive) { game.normalSounds() }; Button("Keep my picks", role: .cancel) {} }.disabled(game.picks.isEmpty).opacity(game.picks.isEmpty ? 0.45 : 1)
             }
         }.padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 8).frame(maxWidth: 560).frame(maxWidth: .infinity).background(Color(red: 0.06, green: 0.06, blue: 0.07).ignoresSafeArea()).overlay(alignment: .top) { Rectangle().fill(Color.edge).frame(height: 1) }
     }
