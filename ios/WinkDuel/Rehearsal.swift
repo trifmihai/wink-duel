@@ -267,7 +267,7 @@ enum Rehearsal {
         let r = g.aimRadius(UIScreen.main.bounds.width, UIScreen.main.bounds.height), life = { g.me.life }
         let on: () -> Bool = { g.circles.contains { $0.d < $0.r * 0.6 && $0.light.state == 2 } }          // the light wanders: tap when it is in the middle
         let tank = Kind.of(1), sneak = Kind.of(2), wall = Kind.ward
-        check(Kind.all.map { [$0.life, $0.damage, $0.bullets] } == [[164, 20, 15], [240, 10, 49], [58, 110, 3]] && wall == 50 && tank.bite(1000 / 3) == 10 && tank.bite(1000 / 6) == 6 && tank.bite(1000 / 9) == 4 && Kind.of(0).bite(100) < 14 && sneak.bite(1) == 110, "the classes have the numbers the council's judge chose")
+        check(Kind.all.map { [$0.life, $0.damage, $0.bullets] } == [[164, 20, 15], [240, 10, 49], [58, 110, 3]] && wall == 50 && tank.bite(1000 / 3) == 10 && tank.bite(1000 / 6) == 6 && tank.bite(1000 / 9) == 4 && Kind.of(0).bite(100) < 14 && sneak.bite(1) == 110 && Set(Opt.Group.allCases.flatMap { g in Opt.parts(g).flatMap(\.opts).filter { $0.group == g } }) == Set(Opt.allCases), "the classes have the numbers the council's judge chose")
         check(Kind.all.map(\.kills) == [0, 25, 75] && Kind.all.allSatisfy { $0.open(0) }, "the menu says 0, 25 and 75 kills, and all are open")
         check(await until(30) { !g.others.isEmpty }, "the guest is in the lobby"); await pause(1)
         // Tank against Assassin.

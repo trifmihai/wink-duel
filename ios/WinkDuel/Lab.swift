@@ -12,6 +12,32 @@ enum Opt: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     enum Group: String, CaseIterable, Identifiable { case match = "Match", seeing = "Seeing", feel = "Look and feel", new = "New"; var id: String { rawValue } }
+    /// What belongs together on a page. Only one part is open at a time, so there are never more than a few things to choose from.
+    struct Part: Identifiable { let title: String, note: String, icon: String, opts: [Opt]; var id: String { title } }
+    static func parts(_ g: Group) -> [Part] {
+        switch g {
+        case .match: return [
+            Part(title: "The match", note: "How it ends, how it starts, your last matches.", icon: "flag.checkered", opts: [.end, .start, .titles]),
+            Part(title: "Shooting", note: "Bullets, reloading, how exact you have to be.", icon: "scope", opts: [.hits, .bullets, .reload, .rate, .size, .help, .middle, .range]),
+            Part(title: "Life and knockouts", note: "How long you’re out, what a knockout gives.", icon: "heart.fill", opts: [.out, .up, .safe, .heal, .prize, .secret]),
+            Part(title: "Things in the room", note: "Life circles, flashbangs, the monster.", icon: "circle.dashed", opts: [.life, .bang, .blind, .monster, .arrow])]
+        case .seeing: return [
+            Part(title: "Finding players", note: "How fast and how sure circles appear.", icon: "viewfinder", opts: [.proof, .early, .smooth, .day, .sun, .speed]),
+            Part(title: "Your flash", note: "How bright it is, and mirrors.", icon: "flashlight.on.fill", opts: [.flash, .mirror]),
+            Part(title: "For testing", note: "What the game sees, more in the match log.", icon: "waveform.path.ecg", opts: [.eyes, .record])]
+        case .feel: return [
+            Part(title: "On the screen", note: "Circle, aim mark, camera picture, text.", icon: "iphone", opts: [.ring, .dot, .view, .night, .text]),
+            Part(title: "Hits", note: "What you see when you hit, miss or get hit.", icon: "burst.fill", opts: [.hit, .miss, .hurt, .dead]),
+            Part(title: "Sound and vibration", note: "Shaking, voice, heartbeat.", icon: "speaker.wave.2.fill", opts: [.recoil, .touch, .voice, .heart]),
+            Part(title: "Firing and practice", note: "Hold to fire, how the target moves.", icon: "hand.tap.fill", opts: [.hold, .pace])]
+        case .new: return [
+            Part(title: "Classes", note: "Soldier, Tank, Assassin.", icon: "person.3.fill", opts: [.kinds]),
+            Part(title: "Abilities", note: "A harder flashbang, the Copycat.", icon: "bolt.fill", opts: [.clear, .cat]),
+            Part(title: "Shooting", note: "Three rules for bold shots.", icon: "scope", opts: [.last, .revenge, .steal]),
+            Part(title: "How it ends", note: "One more, last fall, the last 30 seconds.", icon: "flag.checkered", opts: [.more, .fall, .finale]),
+            Part(title: "Hear and feel", note: "Loud means close, a soft tick.", icon: "ear.fill", opts: [.loud, .sense])]
+        }
+    }
     struct Info { let title: String, names: [String], normal: Int; var note = "" }
     var group: Group {
         switch self {
@@ -127,6 +153,7 @@ struct LabView: View {
     let close: () -> Void
     @State private var group = Opt.Group.match
     @State private var tried: Try?
+    @State private var open: String?          // the part that is unfolded
     /// A guest sees the host's choices, and nobody changes the rules in the middle of a match.
     private var locked: Bool { !game.mayChangeRules }
     var body: some View {
@@ -136,15 +163,14 @@ struct LabView: View {
             Top(text: "Lab", close: close)
             HStack(spacing: 16) {
                 ForEach(Opt.Group.allCases) { g in
-                    Button { group = g } label: { Text(g.rawValue.uppercased()).font(.mono(13, "SemiBold")).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(group == g ? Color.hot : .ink).frame(minHeight: 44).overlay(alignment: .bottom) { Rectangle().fill(group == g ? Color.hot : .clear).frame(height: 3) } }.accessibilityAddTraits(group == g ? .isSelected : [])
+                    Button { group = g; open = nil } label: { Text(g.rawValue.uppercased()).font(.mono(13, "SemiBold")).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(group == g ? Color.hot : .ink).frame(minHeight: 44).overlay(alignment: .bottom) { Rectangle().fill(group == g ? Color.hot : .clear).frame(height: 3) } }.accessibilityAddTraits(group == g ? .isSelected : [])
                 }
                 Spacer(minLength: 0)
             }.padding(.horizontal, 20)
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 9) {
                     if group == .match { top } else if group == .new { Text(locked ? "The host chooses these for everyone, except the soft tick." : "Ideas to try. In this test version Classes are on, everything else is off until you want it.").foregroundStyle(Color.dim) } else { EmptyView() }
-                    ForEach(Opt.allCases.filter { $0.group == group }) { o in row(o) }
-                    if group == .match { history }
+                    ForEach(Opt.parts(group)) { p in fold(p.title, p.note, p.icon, p.opts.filter { game.pick($0) != $0.normal }.count) { ForEach(p.opts) { o in row(o) }; if group == .match, p.opts.contains(.end) { history } } }
                 }.padding(.horizontal, 20).padding(.vertical, 16).frame(maxWidth: 560, alignment: .leading).frame(maxWidth: .infinity)
             }.id(group)
             if let tried { TryView(t: tried) { self.tried = nil } }
@@ -152,7 +178,7 @@ struct LabView: View {
         .onAppear { game.listen(true) }.onDisappear { game.listen(false) }
         .font(.mono(14)).foregroundStyle(Color.ink).background(Color(red: 0.03, green: 0.03, blue: 0.036).ignoresSafeArea()).preferredColorScheme(.dark)
         #if targetEnvironment(simulator)
-        .onAppear { if let g = Opt.Group.allCases.first(where: { $0.rawValue == Rehearsal.value("-page") }) { group = g }; if let q = Rehearsal.value("-try")?.split(separator: "="), q.count == 2, let o = Opt(rawValue: String(q[0])), let v = Int(q[1]) { choose(o, v) } }
+        .onAppear { if let g = Opt.Group.allCases.first(where: { $0.rawValue == Rehearsal.value("-page") }) { group = g; open = Opt.parts(g).first?.title }; if let q = Rehearsal.value("-try")?.split(separator: "="), q.count == 2, let o = Opt(rawValue: String(q[0])), let v = Int(q[1]) { group = o.group; open = Opt.parts(o.group).first { $0.opts.contains(o) }?.title; choose(o, v) } }
         #endif
     }
     /// Picks it, and shows, plays and shakes at once what that changes.
@@ -161,8 +187,7 @@ struct LabView: View {
         if locked {
             Text(game.link?.host == false ? "The host chose these for everyone. “Seeing” and “Look and feel” are yours, and work at once." : "The match can be changed again when this one is over. “Seeing” and “Look and feel” work at once.").foregroundStyle(Color.dim).lineSpacing(4)
         } else {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("START FROM").font(.mono(12, "SemiBold")).foregroundStyle(Color.dim)
+            fold("Ready-made rules", "Normal, Quick, Tense, Garden and more.", "square.stack.fill", 0) {
                 ForEach(Array(Lab.presets.enumerated()), id: \.0) { _, p in
                     let on = Lab.clean(game.lab) == Lab.clean(Lab.picks(p.picks))
                     Button { game.lab = Lab.picks(p.picks) } label: {
@@ -172,6 +197,22 @@ struct LabView: View {
                 Text("This replaces everything on all pages. Then change what you like.").font(.mono(12)).foregroundStyle(Color.dim).lineSpacing(4)
             }
         }
+    }
+    /// A part of the page: its name and what is in it. A tap unfolds it and folds the one that was open.
+    private func fold<C: View>(_ title: String, _ note: String, _ icon: String, _ n: Int, @ViewBuilder _ inside: () -> C) -> some View {
+        let on = open == title
+        return VStack(alignment: .leading, spacing: 0) {
+            Button { open = on ? nil : title } label: {
+                HStack(spacing: 13) {
+                    Image(systemName: icon).font(.system(size: 15, weight: .bold)).foregroundStyle(.black).frame(width: 32, height: 32).background(Color.ink, in: RoundedRectangle(cornerRadius: 2))
+                    VStack(alignment: .leading, spacing: 3) { Text(title.uppercased()).font(.mono(15, "SemiBold")).lineLimit(1).minimumScaleFactor(0.7); Text(note).font(.mono(12)).foregroundStyle(Color.dim).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
+                    Spacer(minLength: 0)
+                    if n > 0 { Text("\(n) CHANGED").font(.mono(11, "SemiBold")).foregroundStyle(Color.hot).fixedSize() }
+                    Image(systemName: on ? "chevron.up" : "chevron.down").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.dim)
+                }.padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 52).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityValue(on ? "Open" : "Closed")
+            if on { VStack(alignment: .leading, spacing: 20) { inside() }.padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 16) }
+        }.background(.white.opacity(0.03)).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(on ? Color.ink.opacity(0.7) : Color.edge))
     }
     private func mark(_ on: Bool, round: Bool = false) -> some View {
         ZStack { RoundedRectangle(cornerRadius: round ? 10 : 2).strokeBorder(Color.ink, lineWidth: 2); if on { RoundedRectangle(cornerRadius: round ? 5 : 0).fill(Color.hot).frame(width: 10, height: 10) } }.frame(width: 20, height: 20)

@@ -7,7 +7,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: "app-${{ github.run_id }}"
+  group: "app-${{ github.ref }}"
   cancel-in-progress: true
 jobs:
   recognise:
