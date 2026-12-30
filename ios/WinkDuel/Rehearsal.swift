@@ -308,7 +308,7 @@ enum Rehearsal {
         p.mend(); g.leave(bullets: g.full); await find(g, "hide", r, nil); _ = await until(6) { on() }; g.useBang(); check(g.dark, "hidden again"); await pause(0.7); check(changes.last?.on == false, "and dark")
         _ = await until(1.8) { on() }; had = g.shots.count; let lit = clockMs(); g.tap(radius: r); check(g.shots.count == had + 1 && !g.moving && g.me.moveTo == 0, "a shot leaves while hidden, and ends it"); check(await until(1) { changes.last?.on == true }, "the flash is back after \(Int(clockMs() - lit)) ms")
         if g.shots.last?.result == "hit" || g.shots.last?.result == "waiting" { check(await until(3) { p.life == tank.life - sneak.damage }, "that shot counted once: \(p.life) left") } else { note("NOTE that shot was a \(g.shots.last?.result ?? "none")") }
-        shoot("revealed")
+        await picture("revealed")
         g.leave(bullets: g.full); await pause(0.7); p.shield(); check(await until(2) { g.shielded(1) }, "their shield is seen here"); if await until(2.5, { on() }) { had = p.life; g.tap(radius: r); check(await until(0.6) { p.ward == max(0, wall - sneak.damage) }, "a shot at their shield: \(g.shots.last?.result ?? "none"), \(p.ward) of it left"); check(p.life == had - max(0, sneak.damage - wall), "and only the rest from the life"); shoot("their-shield") } else { check(false, "no circle on them while their shield was up") }
         g.leave(); await pause(1); partner = nil; p.leave(); await pause(3)
         // Soldier: the flashbang.
@@ -356,6 +356,7 @@ enum Rehearsal {
         check(await until(1) { (reasons[.empty] ?? 0) >= last }, "the ring turned red by itself, \(Int((reasons[.empty] ?? 0) - last)) ms after the last shot"); check(apart == 0, "the ring and the dot have the same centre: \(apart ?? -1) apart"); await picture("empty-0")
         g.leave(bullets: 0); check(g.hint == 0, "only the ring at first"); g.tap(radius: r); check(g.hint == 0, "one tap: only the ring"); await pause(0.15); g.tap(radius: r); check(g.hint == 1, "the second tap: the red arrow"); await picture("empty-1")
         g.leave(bullets: 0); let from = clockMs(); for _ in 0..<8 { g.tap(radius: r); await pause(0.045) }; let early = clockMs() - from < Game.wordsAfter ? g.hint : 1; await pause(1); g.tap(radius: r); check(early < 2 && g.hint == 2, "words only for whoever still taps after a second: \(early), then \(g.hint)"); await refused(.empty)
+        g.leave(bullets: 0); let quiet = clockMs(); check(await until(9) { g.hint == 1 } && clockMs() - quiet >= Game.arrowAfter, "empty and not one tap: the arrow turns red by itself after \(Int(clockMs() - quiet)) ms")
         // Up with the phone: loaded, and the tap that was meant for the circle costs nothing.
         q.hide(); _ = await until(2) { g.circles.isEmpty }
         let before = g.loadedAt; level = false
@@ -376,14 +377,14 @@ enum Rehearsal {
         g.choose(1); g.start(); check(await until(20) { g.practice && g.screen == .game }, "practice as Tank"); await pause(1.5); g.leave(bullets: 0)
         check(await until(9) { g.loading }, "it reloads"); let left = g.loadLeft; check(g.hint == 0, "only the ring and its number at first"); await picture("loading-0"); await pause(1); await refused(.loading); check(g.hint == 2, "words after many taps: \(g.hint)")
         check(left > 1 && abs(left * 1000 - Kind.of(1).load) < 400, String(format: "the ring began with %.1f s", left))
-        check(await until(9) { !g.loading && g.ammo == g.full }, "loaded: \(g.ammo) bullets"); g.justLoaded(); shoot("loaded"); await pause(1.5)
+        check(await until(9) { !g.loading && g.ammo == g.full }, "loaded: \(g.ammo) bullets"); g.justLoaded(); await picture("loaded"); await pause(1.5)
         // Whatever happens, every single tap does something: it fires, it starts a reload, or the screen says why not.
         let shot = g.me.shot, no = g.refusals, all = g.full * 2 + 20; var loads = 0
         for _ in 0..<all { let was = g.loading; g.tap(radius: r); if !was, g.loading { loads += 1 }; await pause(0.045) }
         check(g.me.shot - shot + g.refusals - no + loads == all, "\(all) quick taps: \(g.me.shot - shot) shots, \(g.refusals - no) with a reason, \(loads) reloads, none lost")
         // The two other versions of reloading. "Text box": the words are there without a tap.
         _ = await until(9) { !g.loading }; g.leave(bullets: g.full); g.lab[Opt.load.rawValue] = 2; await pause(0.5); level = true; g.leave(bullets: 0); await pause(0.5); await refused(.empty, name: "box-empty"); level = false
-        check(await until(9) { g.loading }, "it reloads"); await refused(.loading, name: "box-loading"); check(await until(9) { !g.loading && g.ammo == g.full }, "loaded"); await pause(0.05); shoot("box-loaded"); await pause(1.2)
+        check(await until(9) { g.loading }, "it reloads"); await refused(.loading, name: "box-loading"); check(await until(9) { !g.loading && g.ammo == g.full }, "loaded"); g.justLoaded(); await picture("box-loaded"); await pause(1.2)
         // "Instant": no wait, but the phone still has to come up. Practice changes the class numbers at once.
         level = true; g.lab[Opt.load.rawValue] = 1; g.choose(2); await pause(0.5); check(g.full == 3 && g.fullLife(g.slot) == 38 && g.kindOf(g.slot).load == 0, "instant: the Assassin has \(g.fullLife(g.slot)) life"); g.leave(bullets: 0); await pause(1); check(g.ammo == 0 && !g.loading, "level, so nothing is loaded")
         level = false; let up = clockMs(); check(await until(5) { g.ammo == 3 }, "raised and loaded after \(Int(clockMs() - up)) ms, without a wait"); check(!g.loading, "no ring that fills"); g.lab[Opt.load.rawValue] = nil; g.choose(1); await pause(0.3)
@@ -450,8 +451,11 @@ enum Rehearsal {
             if g.me.bang + g.me.cat != bangsBefore { note("FAIL the flashbang went off by itself") }
             if g.ready, g.fighting { shoot("have-flashbang", still: true); if !frozen, clockMs() - keptFrom > 3000 { g.useBang(); if !g.held { note("CHECK kept a flashbang \(Int((clockMs() - keptFrom) / 1000)) s, then used it"); keptFrom = 0; if g.me.bang + g.me.cat != bangsBefore + 1 { note("FAIL the button didn't set it off") } } } }
         } else { keptFrom = 0 }
-        guard isOn, g.fighting, playFrom > 0, clockMs() > playFrom, clockMs() - lastTap > (me == "a" ? 900 : 700), !frozen, !g.circles.isEmpty else { return }
-        lastTap = clockMs(); g.tap(radius: g.aimRadius(UIScreen.main.bounds.width, UIScreen.main.bounds.height))
+        guard isOn, g.fighting, playFrom > 0, clockMs() > playFrom, clockMs() - lastTap > (me == "a" ? 900 : 700), !frozen else { return }
+        // It also takes a flashbang that hangs right in front of it, as anybody would. Before, that only happened when an opponent was in view at the same time.
+        let r = g.aimRadius(UIScreen.main.bounds.width, UIScreen.main.bounds.height), found = g.bangSky?.at.map { hypot($0.x, $0.y) < r } ?? false
+        guard found || !g.circles.isEmpty else { return }
+        lastTap = clockMs(); g.tap(radius: r)
         if let r = g.shots.last?.result { if r == "hit" { shoot("hit", after: 0.16, still: true) } else if r == "miss" { shoot("miss", after: 0.08, still: true) } }
     }
 }

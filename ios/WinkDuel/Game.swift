@@ -104,6 +104,8 @@ final class Game: ObservableObject {
     private(set) var hint = 0
     private var vain = 0, vainFrom = 0.0
     static let arrowTaps = 2, wordTaps = 5, wordsAfter = 1000.0
+    /// In the recordings of build 30 people stood empty for 20 seconds and more, three times without a single tap in between. So the arrow also turns red by itself.
+    static let arrowAfter = 6000.0
     private func unhint() { hint = 0; vain = 0; vainFrom = clockMs() }
     private func nudge(_ s: Stop) {
         vain += 1
@@ -1132,6 +1134,7 @@ final class Game: ObservableObject {
         extras(t)
         offer()
         arm(t)
+        if hint == 0, fighting, !blind, law.bullets > 0, ammo <= 0, !loading, pick(.load) != 2, clockMs() - vainFrom > Game.arrowAfter { hint = 1; stops["empty: arrow, by itself", default: 0] += 1 }
         if t - healthAt > 1000 { healthAt = t; checkUp() }
         if practice, pick(.life) > 0, lifeSky == nil, t > Double(seenLife), t - seenAt > 9000 { seenLife = Int(t) + 22000; if let d = spot(Game.lifeUp, besides: bangSky) { lifeSky = Sky(dir: d, born: t) } }
         if let s = lifeSky, t - s.born > Game.lifeStays { lifeSky = nil }

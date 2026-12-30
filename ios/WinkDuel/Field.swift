@@ -57,7 +57,7 @@ final class Field: UIView {
         white.backgroundColor = UIColor.white.cgColor; white.opacity = 0
         for (l, wide, c) in [(loadEdge, 9.0, UIColor(white: 0, alpha: 0.55)), (loadBack, 5.0, UIColor(white: 1, alpha: 0.25)), (loadArc, 5.0, UIColor.white)] { l.path = UIBezierPath(arcCenter: .zero, radius: 29, startAngle: -.pi / 2, endAngle: 1.5 * .pi, clockwise: true).cgPath; l.fillColor = nil; l.strokeColor = c.cgColor; l.lineWidth = wide; gauge.addSublayer(l) }
         loadArc.lineCap = .round; gauge.isHidden = true
-        for t in [loadTime, loadText, arrowText] { Ring.write(t, 15); t.isHidden = true; t.shadowRadius = 3 }; loadTime.alignmentMode = .left; loadTime.foregroundColor = Ring.amber; loadText.foregroundColor = Ring.amber; arrowText.isWrapped = true; gauge.addSublayer(loadTime); gauge.addSublayer(loadText)
+        for t in [loadTime, loadText, arrowText] { let face = CATextLayer(); for l in [t, face] { Ring.write(l, 15); l.isWrapped = t === arrowText }; face.shadowOpacity = 0; t.addSublayer(face); t.isHidden = true }; gauge.addSublayer(loadTime); gauge.addSublayer(loadText)
         for l in [hurtLayer, eyes, gauge, forceEdge, force, dotEdge, dot, crossEdge, cross, slip, arrowEdge, arrow, arrowText, safe, white, red, eyesText] { layer.addSublayer(l) }
         game.field = self
     }
@@ -192,7 +192,7 @@ final class Field: UIView {
         }
         red.opacity = Float((out ? min(1, dead * 1.1) : dead * dead) * cover); safe.isHidden = !(g.fighting && (g.moving || !g.practice && g.me.prot > (g.link?.time ?? 0))); safe.borderColor = g.moving ? (g.kindOf(g.slot).move == .shield ? Ring.blue : UIColor(white: 0.45, alpha: 0.85).cgColor) : UIColor(white: 0.95, alpha: 0.85).cgColor; hurtLayer.opacity = Float(hurtness); white.opacity = Float(min(1, whiteness * 1.03) * (calm ? 0.8 : 1))
         dot.isHidden = !g.fighting || dazzled; dotEdge.isHidden = dot.isHidden
-        force.isHidden = dot.isHidden || !g.classes || g.kindOf(g.slot).cool == 0 || g.loading || g.ammo == 0; forceEdge.isHidden = force.isHidden; if !force.isHidden { force.strokeEnd = g.strength }
+        force.isHidden = dot.isHidden || !g.classes || g.kindOf(g.slot).cool == 0 || g.loading || g.ammo == 0 || clockMs() - g.loadedAt < 420; forceEdge.isHidden = force.isHidden; if !force.isHidden { force.strokeEnd = g.strength }
         let since = now - markAt, hold = markBig ? 0.5 : 0.09
         cross.opacity = Float(max(0, min(1, 1 - (since - hold) / 0.3))); cross.strokeColor = markBig ? UIColor(red: 1, green: 0.26, blue: 0.27, alpha: 1).cgColor : UIColor.white.cgColor; cross.lineWidth = markBig ? 4 : 2.5
         let gone = now - missAt
@@ -219,11 +219,11 @@ final class Field: UIView {
         }
         let k = g.on(.text) ? 1.35 : 1.0
         loadTime.isHidden = v != .loading || boxed
-        if !loadTime.isHidden { put(loadTime, String(format: "%.1f", g.loadLeft), 15 * k, CGRect(x: 41, y: -9 * k, width: 60 * k, height: 19 * k)) }
+        if !loadTime.isHidden { put(loadTime, String(format: "%.1f", g.loadLeft), 15 * k, CGRect(x: 38, y: -9 * k, width: 36 * k, height: 19 * k), Ring.amber) }
         // No arrow for a reload that comes by itself, so its words are below the ring.
         let alone = v == .empty && g.how.icon == nil
         loadText.isHidden = boxed || g.hint < 2 || !(v == .loading || alone)
-        if !loadText.isHidden { loadText.foregroundColor = alone ? Ring.hot : Ring.amber; put(loadText, alone ? "EMPTY, RELOADS BY ITSELF" : "WAIT, RELOADING", 14 * k, CGRect(x: -150 * k, y: 44, width: 300 * k, height: 18 * k)) }
+        if !loadText.isHidden { put(loadText, alone ? "EMPTY, RELOADS BY ITSELF" : "WAIT, RELOADING", 14 * k, CGRect(x: -150 * k, y: 44, width: 300 * k, height: 18 * k), alone ? Ring.hot : Ring.amber) }
         let turn = CGAffineTransform(rotationAngle: arrowTurn), loud = v == .empty && arrowLoud > 0, big = loud ? jump : 1
         for l in [arrow, arrowEdge] { l.setAffineTransform(turn.scaledBy(x: big, y: big)) }
         arrow.lineWidth = loud ? 4.5 : 3; arrowEdge.lineWidth = arrow.lineWidth + 4
@@ -232,10 +232,21 @@ final class Field: UIView {
             // Just beyond the arrow, never over it, and never beyond the edge of the screen.
             let x = cos(arrowTurn) * 79, y = sin(arrowTurn) * 79, wide = 170 * k, high = 38 * k, w = Double(bounds.width), h = Double(bounds.height), side = max(0, w / 2 - wide / 2 - 8)
             let tx = max(-side, min(side, x)), ty = y + (y > 1 ? 1.0 : -1.0) * (18 + high / 2)
-            put(arrowText, "EMPTY\n" + g.how.text, 14 * k, CGRect(x: w / 2 + tx - wide / 2, y: h / 2 + ty - high / 2, width: wide, height: high))
+            put(arrowText, "EMPTY\n" + g.how.text, 14 * k, CGRect(x: w / 2 + tx - wide / 2, y: h / 2 + ty - high / 2, width: wide, height: high), UIColor(white: 0.97, alpha: 1).cgColor)
         }
     }
-    private func put(_ t: CATextLayer, _ s: String, _ size: CGFloat, _ r: CGRect) { if t.string as? String != s { t.string = s }; if t.fontSize != size { t.fontSize = size }; if t.frame != r { t.frame = r } }
+    /// Letters with a black edge of 1.7 points and no box: also readable on a white sheet under a lamp, where people stood empty in the recordings of build 30.
+    private func put(_ t: CATextLayer, _ s: String, _ size: CGFloat, _ r: CGRect, _ color: CGColor) {
+        guard let face = t.sublayers?.first as? CATextLayer else { return }
+        let what = "\(s) \(size) \(color === Ring.hot)"
+        if t.name != what {
+            t.name = what
+            let font = UIFont(name: "WinkMono-Bold", size: size) ?? UIFont.monospacedSystemFont(ofSize: size, weight: .bold)
+            t.string = NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: UIColor.black, .strokeColor: UIColor.black, .strokeWidth: -24])
+            face.string = NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: UIColor(cgColor: color)])
+        }
+        if t.frame != r { t.frame = r; face.frame = CGRect(origin: .zero, size: r.size) }
+    }
     /// For the automatic check: the ring says this now.
     private func seen(_ s: Game.Stop) {
         #if targetEnvironment(simulator)
