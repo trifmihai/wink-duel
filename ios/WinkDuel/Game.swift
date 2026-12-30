@@ -90,7 +90,11 @@ final class Game: ObservableObject {
     /// What one hit by this player takes, and how much life they start with.
     func harm(_ s: Int) -> Int { classes ? kindOf(s).damage : law.damage }
     func fullLife(_ s: Int) -> Int { classes ? kindOf(s).life : 100 }
-    var pace: Double { classes ? max(law.gap, law.freely ? Kind.quickest : kindOf(slot).gap) : law.gap }
+    var pace: Double { law.gap }          // with classes too: every tap fires
+    /// What your next bullet takes: more after hiding, or if the last one counts double.
+    var next: Int { harm(slot) * (ambush ? 2 : 1) * (ammo == 1 && on(.last) && law.bullets > 0 ? 2 : 1) }
+    /// The class somebody plays in the next round.
+    func wants(_ s: Int) -> Kind { let w = s == slot ? kind + 1 : others[s]?.want ?? 0; return w > 0 ? Kind.of(w - 1) : kindOf(s) }
     /// Your Shield or Hide is on. While you hide you can't fire.
     var moving: Bool { classes && me.moveTo > 0 }
     var dark: Bool { moving && kindOf(slot).move == .hide }
@@ -102,7 +106,7 @@ final class Game: ObservableObject {
     func choose(_ k: Int) {
         guard Kind.of(k).open(kills) else { return }
         kind = Kind.of(k).id; UserDefaults.standard.set(kind, forKey: "kind"); haptics.play(.tick)
-        if practice { drop(); me.kind = kind; me.life = fullLife(slot) / 2; me.prot = 0; bangSky = nil; bangAt = 0; ammo = full } else if link != nil, table.ph == .lobby { me.kind = kind; publish() }
+        if practice { drop(); me.kind = kind; me.life = fullLife(slot) / 2; me.prot = 0; bangSky = nil; bangAt = 0; ammo = full } else if link != nil, table.ph == .lobby { me.kind = kind; publish() } else if link != nil, table.ph == .end { me.want = kind + 1; publish() }
     }
     /// Shield or Hide begins. It ends by itself, see pulse().
     private func move(_ m: Kind.Move) {
@@ -110,11 +114,11 @@ final class Game: ObservableObject {
         me.moveTo = time + (m == .shield ? Kind.wardLasts : Kind.lasts); used(m == .shield ? "shield" : "hide", by: slot)
         if m == .shield {
             me.ward = Kind.ward
-            sound.play("kick"); sound.play("revive", 0.8); haptics.play(.reload); show("Shield up: \(Kind.ward) extra, for \(Int(Kind.wardLasts / 1000)) seconds.", 2)
+            sound.play("ward"); haptics.play(.reload); show("Shield up: \(Kind.ward) extra, for \(Int(Kind.wardLasts / 1000)) seconds.", 2)
         } else {
             // Dark once, and lit again once: the same way as when you are knocked out and get up, so never more than 3 flashes in a second.
             torch.stop(); link?.clearChanges()
-            sound.play("cloth", 2); sound.play("whiz", 0.6); haptics.play(.reload); show("Hidden. You can’t fire.", Kind.lasts / 1000)
+            sound.play("cloak"); haptics.play(.reload); show("Hidden. You can’t fire.", Kind.lasts / 1000)
         }
     }
     private func moved() {
@@ -133,7 +137,7 @@ final class Game: ObservableObject {
     func on(_ o: Opt) -> Bool { pick(o) == 1 }
     var mayChangeRules: Bool { link == nil || (link?.host == true && (table.ph == .lobby || table.ph == .end)) }
     /// How full the weapon gets. Endless: always 1.
-    var full: Int { law.bullets == 0 ? 1 : law.freely ? kindOf(slot).bullets : law.bullets }
+    var full: Int { law.bullets == 0 ? 1 : classes ? kindOf(slot).bullets : law.bullets }
     /// How much light the camera lets in at the moment, 1: all.
     var shade: Double { let s = pick(.sun); return s == 1 ? 1 : s == 2 ? Camera.dark : radar.opening }
     /// How bright this phone's flash is. In the dark always the same. In daylight it would drown, so there it is brighter, unless the phone is hot.
@@ -469,7 +473,7 @@ final class Game: ObservableObject {
         if me.prot > time, pick(.safe) == 3 { me.prot = 0 }
         sneaked = ambush && !grab && !bang; if sneaked { ambush = false; if say == Game.double { say = "" } }
         me.shot += 1; rush(0.05)
-        sound.play("shot"); sound.play("kick"); sound.play("casing", 1, after: 0.36 + .random(in: 0...0.2), side: 0.35); haptics.play(.shot); field?.kick(.shot)
+        sound.play(classes ? kindOf(slot).gun : "shot"); sound.play("kick"); sound.play("casing", 1, after: 0.36 + .random(in: 0...0.2), side: 0.35); haptics.play(classes ? [.shot, .heavy, .sniper][kindOf(slot).id] : .shot); field?.kick(.shot)
         let t = clockMs(), seen = circles + glass, zoomed = hypot(moved.a, moved.b)
         func off(_ c: Circle) -> Double { let p = c.at.applying(moved); return min(c.d / c.r, hypot(p.x, p.y) / (c.r * zoomed)) }          // 0 the middle of a circle, 1 its edge
         // First the circles you see, exactly as they are drawn at this moment, and of two the nearer one. Then where they really are, then a reflection. Only if there is none, the nearest one beside the dot.
@@ -528,7 +532,7 @@ final class Game: ObservableObject {
         if on(.steal), me.life < fullLife(slot) { me.life = min(fullLife(slot), me.life + 10) }
         if on(.finale), !practice, table.stop > 0, table.stop - time < Game.finaleFrom { points = max(points, Int((Double(fullLife(who) + (shielded(who) ? Kind.ward : 0)) / Double(harm(slot))).rounded(.up))) }
         me.hit += 1; rush(0.08); me.dmg[who] += points; landedAt = clockMs()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.055) { self.sound.play("hit", 1, after: 0.015); self.haptics.play(.hit); self.field?.mark(who, false, self.harm(self.slot) * points) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.055) { self.sound.play(self.shielded(who) ? "block" : "hit", 1, after: 0.015); self.haptics.play(.hit); self.field?.mark(who, false, self.harm(self.slot) * points) }
     }
     /// When each opponent was last knocked out: the bullets already on their way then are neither hits nor misses.
     private var fellAt: [Int: Double] = [:]
@@ -917,12 +921,13 @@ final class Game: ObservableObject {
     }
     /// Another player fired.
     private func report(_ s: Int, _ side: Float) {
-        guard on(.loud) else { return sound.play("far", 1, side: side) }
+        let gun = classes && kindOf(s).id > 0 ? "-\(kindOf(s).id)" : ""          // you hear which class it was
+        guard on(.loud) else { return sound.play("far" + gun, 1, side: side) }
         let a = nearby(s)
         #if targetEnvironment(simulator)
         Rehearsal.heard.append(a.step)
         #endif
-        sound.play(["far", "near", "far", "away"][a.step], a.step == 2 ? 0.55 : 1, side: side)          // each step at least 5 dB softer than the one before, and duller
+        sound.play(["far", "near", "far", "away"][a.step] + gun, a.step == 2 ? 0.55 : 1, side: side)          // each step at least 5 dB softer than the one before, and duller
         if !watched.contains(where: { uses[$0.i].what == "shot heard" }) { used("shot heard", by: s, step: a.step, metres: a.metres) }
     }
     private func arm(_ t: Double) {
@@ -951,11 +956,11 @@ final class Game: ObservableObject {
         me.got += min(hits, (had + held + one - 1) / one)
         // The shield takes it first. What it can't take goes to your life.
         if held > 0 {
-            me.ward -= held; sound.play("kick"); haptics.play(.near); badge("-\(held) shield" + (n == "Them" ? "" : ", " + n), false)
-            if me.ward == 0 { me.moveTo = 0; if let i = uses.lastIndex(where: { $0.what == "shield" && $0.by == slot }) { tell(i, "broken") }; sound.play("crack"); haptics.play(.hurt); show("Your shield broke.", 1.5) }
+            me.ward -= held; sound.play("block"); haptics.play(.near); badge("-\(held) shield" + (n == "Them" ? "" : ", " + n), false)
+            if me.ward == 0 { me.moveTo = 0; if let i = uses.lastIndex(where: { $0.what == "shield" && $0.by == slot }) { tell(i, "broken") }; sound.play("shatter"); haptics.play(.hurt); show("Your shield broke.", 1.5) }
             if held == one * hits { return publish() }
         }
-        hurtAt = clockMs(); me.life = max(0, had + held - one * hits); badge("-\(had - me.life) life" + (n == "Them" ? "" : ", " + n), false); field?.kick(.hurt, from: side(from) ?? 0); rush(0.45)
+        hurtAt = clockMs(); me.life = max(0, had + held - one * hits); badge("-\(had - me.life) life" + (n == "Them" ? "" : ", " + n), false); field?.kick(.hurt, from: side(from) ?? 0, weight: Double(had - me.life) / 30); rush(0.45)
         if me.life > 0 {
             smart(); return publish()
         }
@@ -1064,9 +1069,9 @@ final class Game: ObservableObject {
         if classes, table.ph == .play, p.rd == table.rd, p.moveTo > 0, was.map({ $0.moveTo == 0 || $0.moveTo + 1000 < p.moveTo }) ?? true, p.moveTo > time {
             let hid = Kind.of(p.kind).move == .hide; used(hid ? "hide" : "shield", by: s)
             if hid { radar.gone(s); flashFrom[s] = nil; ringAt[s] = nil }
-            sound.play(hid ? "whiz" : "revive", 0.45, side: Float(side(s) ?? 0)); if fighting, !blind { show(hid ? theyAre(s, "They went dark", "went dark") : theyAre(s, "Their shield is up", "has the shield up"), 1.6) }
+            sound.play(hid ? "cloak" : "ward", 0.45, side: Float(side(s) ?? 0)); if fighting, !blind { show(hid ? theyAre(s, "They went dark", "went dark") : theyAre(s, "Their shield is up", "has the shield up"), 1.6) }
         }
-        if classes, table.ph == .play, let was, was.rd == p.rd, was.ward > 0, p.ward == 0, p.dead == 0, was.moveTo - time > 200 { sound.play("crack", 0.6, side: Float(side(s) ?? 0)); if fighting, !blind { show(theyAre(s, "Their shield broke", "lost the shield"), 1.4) } }
+        if classes, table.ph == .play, let was, was.rd == p.rd, was.ward > 0, p.ward == 0, p.dead == 0, was.moveTo - time > 200 { sound.play("shatter", 0.5, side: Float(side(s) ?? 0)); if fighting, !blind { show(theyAre(s, "Their shield broke", "lost the shield"), 1.4) } }
         if table.ph == .play, p.rd == table.rd, me.rd == table.rd { felt(s, p) }
         if link?.host == true { referee() }
     }

@@ -4,9 +4,13 @@ import AVFoundation
 /// They are played the way a chest camera would hear them: through one overloaded microphone that goes dull for a moment after a hit.
 final class Sound {
     enum Mood { case off, calm, hard, down }
-    private static let level: [String: Float] = ["shot": 1, "far": 0.5, "casing": 0.13, "hit": 1, "hurt": 1, "empty": 0.5, "reload": 0.6, "heart": 0.6, "knockout": 0.8, "down": 1, "pulse": 0.9, "buzz": 0.7, "kick": 0.85, "whiz": 0.55, "crack": 0.5, "revive": 0.5, "pickup": 0.45, "tick": 0.35, "cloth": 0.16, "air": 0.1, "calm": 0.05, "hard": 0.2, "flashbang": 1, "ringing": 0.3, "pain": 0.9, "death": 1, "theirs": 0.7, "scream": 0.6, "roar": 0.75, "shriek": 0.55, "breath": 0.7, "skitter": 0.8, "creak": 0.4, "near": 1, "away": 0.18, "fizz": 0.8]          // the six before the last three are the monsters. None is louder than your own fall
-    private static let inside: Set<String> = ["fizz", "hurt", "pulse", "buzz", "kick", "crack", "down", "heart", "revive", "flashbang", "ringing", "pain", "death"]     // felt in your own body, so never dulled
-    private static let vary: [String: Double] = ["shot": 0.05, "far": 0.08, "casing": 0.14, "cloth": 0.3, "hit": 0.08, "whiz": 0.2, "crack": 0.12, "kick": 0.06, "pain": 0.05, "death": 0.04, "theirs": 0.05, "scream": 0.06, "roar": 0.06, "shriek": 0.07, "breath": 0.08, "skitter": 0.08, "creak": 0.12]
+    private static let level: [String: Float] = ["shot": 1, "far": 0.5, "casing": 0.13, "hit": 1, "hurt": 1, "empty": 0.5, "reload": 0.6, "heart": 0.6, "knockout": 0.8, "down": 1, "pulse": 0.9, "buzz": 0.7, "kick": 0.85, "whiz": 0.55, "crack": 0.5, "revive": 0.5, "pickup": 0.45, "tick": 0.35, "cloth": 0.16, "air": 0.1, "calm": 0.05, "hard": 0.2, "flashbang": 1, "ringing": 0.3, "pain": 0.9, "death": 1, "theirs": 0.7, "scream": 0.6, "roar": 0.75, "shriek": 0.55, "breath": 0.7, "skitter": 0.8, "creak": 0.4, "near": 1, "away": 0.18, "fizz": 0.8, "sniper": 1, "heavy": 1, "cloak": 0.9, "ward": 0.9, "block": 0.8, "shatter": 0.9]          // the six before the last three are the monsters. None is louder than your own fall
+    private static let inside: Set<String> = ["cloak", "ward", "block", "shatter", "fizz", "hurt", "pulse", "buzz", "kick", "crack", "down", "heart", "revive", "flashbang", "ringing", "pain", "death"]     // felt in your own body, so never dulled
+    private static let vary: [String: Double] = ["sniper": 0.03, "heavy": 0.06, "block": 0.12, "shot": 0.05, "far": 0.08, "casing": 0.14, "cloth": 0.3, "hit": 0.08, "whiz": 0.2, "crack": 0.12, "kick": 0.06, "pain": 0.05, "death": 0.04, "theirs": 0.05, "scream": 0.06, "roar": 0.06, "shriek": 0.07, "breath": 0.08, "skitter": 0.08, "creak": 0.12]
+    /// Every class has its own gun, and you hear whose it is: "far-2" is the Assassin's rifle from somewhere else.
+    static let guns = ["shot", "heavy", "sniper"]
+    private static let others = ["far", "near", "away"].flatMap { d in (1..<guns.count).map { "\(d)-\($0)" } }
+    private static func kind(_ name: String) -> (way: String, gun: String?) { let p = name.split(separator: "-"); return (String(p[0]), p.count > 1 ? guns[Int(p[1])!] : nil) }
     private static let monsters: Set<String> = ["scream", "roar", "shriek", "breath", "skitter", "creak"]
     private var engine = AVAudioEngine(), world = AVAudioMixerNode(), body = AVAudioMixerNode(), dull = AVAudioUnitEQ(numberOfBands: 1), squash = Sound.squasher()
     private static func squasher() -> AVAudioUnitEffect { AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_DynamicsProcessor, componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0)) }
@@ -40,7 +44,7 @@ final class Sound {
         try? session.setCategory(.playback)                      // sound stays on when the silent switch is set, and goes to headphones by itself
         try? session.setPreferredIOBufferDuration(0.005)
         let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)!, wide = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!
-        if store.isEmpty { for name in Self.level.keys { store[name] = read(name, format) } }
+        if store.isEmpty { for name in Self.level.keys + Self.others { store[name] = read(name, format) } }
         for n in [world, body, dull, squash] as [AVAudioNode] { engine.attach(n) }
         dull.bands[0].filterType = .lowPass; dull.bands[0].frequency = 16000; dull.bands[0].bypass = false
         engine.connect(world, to: dull, format: wide)
@@ -91,12 +95,12 @@ final class Sound {
     /// The sound picked for this moment of the game. It can have several recordings: every time another one is played.
     private func read(_ name: String, _ format: AVAudioFormat) -> [AVAudioPCMBuffer] {
         // "Loud means close" plays the same two sounds in another way: someone in your room like a gun beside you, a little deeper than yours, and someone far away through walls.
-        let base = name == "near" ? "shot" : name == "away" ? "far" : name
-        let files = Sounds.choice(base, picked)?.files ?? [base], v = Self.vary[base] ?? 0.025
+        let (way, gun) = Self.kind(name), base = gun ?? (name == "near" ? "shot" : name == "away" ? "far" : name)
+        let files = Sounds.choice(base, picked)?.files ?? [base], v = Self.vary[base] ?? 0.025, rates: [Double] = gun == nil ? [1, 1 - v, 1 - v / 2, 1 + v / 2, 1 + v] : [1 - v, 1 + v]
         return files.flatMap { f -> [AVAudioPCMBuffer] in
             guard let url = Bundle.main.url(forResource: f, withExtension: "wav", subdirectory: "sounds") ?? Bundle.main.url(forResource: f, withExtension: "wav"), let file = try? AVAudioFile(forReading: url), let read = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)), (try? file.read(into: read)) != nil else { problem = "missing \(f)"; return [] }
-            let k = Self.monsters.contains(name) ? file.processingFormat.sampleRate / format.sampleRate : name == "near" ? 0.86 : 1          // these are files with 48,000 values a second
-            return ["air", "calm", "hard", "flashbang", "ringing", "fizz"].contains(name) ? [read] : [1, 1 - v, 1 - v / 2, 1 + v / 2, 1 + v].compactMap { Self.stretch(read, $0 * k, format) }.map { name == "away" ? Self.walls($0) : $0 }
+            let k = Self.monsters.contains(name) ? file.processingFormat.sampleRate / format.sampleRate : way == "near" ? 0.86 : 1          // these are files with 48,000 values a second
+            return ["air", "calm", "hard", "flashbang", "ringing", "fizz"].contains(name) ? [read] : rates.compactMap { Self.stretch(read, $0 * k, format) }.map { way == "away" ? Self.walls($0) : way == "far" && gun != nil ? Self.walls($0, 0.24) : $0 }
         }
     }
     /// Another sound for one moment of the game, from now on.
@@ -105,7 +109,7 @@ final class Sound {
             self.build(); self.picked = picks
             let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)!
             self.store[name] = self.read(name, format)
-            if name == "shot" { self.store["near"] = self.read("near", format) }; if name == "far" { self.store["away"] = self.read("away", format) }
+            if name == "shot" { self.store["near"] = self.read("near", format) }; if name == "far" { self.store["away"] = self.read("away", format) }; for o in Self.others where Self.kind(o).gun == name { self.store[o] = self.read(o, format) }
             if let bed = self.beds[name] { bed.player.stop(); if self.engine.isRunning { self.wake() } }
         }
     }
@@ -126,9 +130,9 @@ final class Sound {
     func cut() { queue.async { guard let p = self.cry else { return }; self.cry = nil; let v = p.volume; for i in 1...4 { self.queue.asyncAfter(deadline: .now() + Double(i) * 0.01) { p.volume = v * (1 - Float(i) / 4); if i == 4 { p.stop(); if p.engine === self.engine, self.engine.isRunning { p.play() } } } } } }
     func hush() { queue.async { self.ear?.stop(); self.wick?.stop() } }
     /// What walls leave of a sound: nothing sharp. As loud as before at its loudest, so that `level` alone says how soft it is.
-    private static func walls(_ a: AVAudioPCMBuffer) -> AVAudioPCMBuffer {
+    private static func walls(_ a: AVAudioPCMBuffer, _ k: Float = 0.075) -> AVAudioPCMBuffer {
         guard let d = a.floatChannelData?[0] else { return a }
-        let n = Int(a.frameLength), k: Float = 0.075; var p = (Float(0), Float(0), Float(0)), had: Float = 0, has: Float = 0          // about 550 Hz, three times over
+        let n = Int(a.frameLength); var p = (Float(0), Float(0), Float(0)), had: Float = 0, has: Float = 0          // about 550 Hz, three times over
         for i in 0..<n { had = max(had, abs(d[i])); p.0 += k * (d[i] - p.0); p.1 += k * (p.0 - p.1); p.2 += k * (p.1 - p.2); d[i] = p.2; has = max(has, abs(p.2)) }
         if has > 0 { let g = min(4, had / has); for i in 0..<n { d[i] *= g } }
         return a
@@ -199,10 +203,10 @@ final class Sound {
         queue.asyncAfter(deadline: .now() + after) {
             guard CACurrentMediaTime() - due < 0.12, self.running, self.engine.isRunning, let b = self.store[name]?.randomElement() else { return }
             let monster = Self.monsters.contains(name); if monster { self.cry = nil }
-            let own = Self.inside.contains(name), list = own ? self.inner : self.outer, i = own ? 1 : 0
+            let own = Self.inside.contains(name), way = Self.kind(name).way, list = own ? self.inner : self.outer, i = own ? 1 : 0
             self.turn[i] = (self.turn[i] + 1) % list.count
             let p = list[self.turn[i]]
-            p.volume = (Self.level[name] ?? 0.5) * gain * ((name == "far" || name == "away") && self.onPhone ? 1.5 : 1); p.pan = side          // the phone's own speaker hardly plays the deep part of a shot far away
+            p.volume = (Self.level[way] ?? 0.5) * gain * ((way == "far" || way == "away") && self.onPhone ? 1.5 : 1); p.pan = side          // the phone's own speaker hardly plays the deep part of a shot far away
             p.scheduleBuffer(b, at: nil, options: .interrupts)
             if !p.isPlaying { p.play() }
             if monster { self.cry = p } else if self.cry === p { self.cry = nil }          // that voice belongs to another sound now

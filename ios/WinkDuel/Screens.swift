@@ -23,18 +23,23 @@ struct Root: View {
     }
 }
 
-/// One row of the screen's menu: a white key, then what it does.
+/// One row of a menu: a white key, then what it does. main: the big red one.
 struct Key: View {
     let icon: String, text: String
     var main = false, lines = 1
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 14) {
-                Image(systemName: icon).font(.system(size: 14, weight: .bold)).foregroundStyle(.black).frame(width: 28, height: 28).background(Color.ink, in: RoundedRectangle(cornerRadius: 2))
-                Text(text.uppercased()).font(.mono(15, "SemiBold")).multilineTextAlignment(.leading).lineLimit(lines).minimumScaleFactor(0.7)
-                Spacer(minLength: 0)
-            }.padding(.horizontal, 12)
+            // The one thing to do next is red and in the middle. Everything else is a dark row.
+            if main {
+                HStack(spacing: 12) { Image(systemName: icon).font(.system(size: 17, weight: .black)); Text(text.uppercased()).font(.mono(19, "Bold")).multilineTextAlignment(.center).lineLimit(lines).minimumScaleFactor(0.6) }.foregroundStyle(.black).padding(.horizontal, 12)
+            } else {
+                HStack(spacing: 14) {
+                    Image(systemName: icon).font(.system(size: 14, weight: .bold)).foregroundStyle(.black).frame(width: 28, height: 28).background(Color.ink, in: RoundedRectangle(cornerRadius: 2))
+                    Text(text.uppercased()).font(.mono(15, "SemiBold")).multilineTextAlignment(.leading).lineLimit(lines).minimumScaleFactor(0.7)
+                    Spacer(minLength: 0)
+                }.padding(.horizontal, 12)
+            }
         }.buttonStyle(KeyStyle(main: main))
     }
 }
@@ -42,8 +47,8 @@ struct KeyStyle: ButtonStyle {
     let main: Bool
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration c: Configuration) -> some View {
-        c.label.frame(maxWidth: .infinity, minHeight: 54).background(c.isPressed ? Color.hot : Color(red: 0.04, green: 0.04, blue: 0.047).opacity(0.72))
-            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(c.isPressed ? Color.hot : main ? Color.ink : Color.edge, lineWidth: main ? 2 : 1)).clipShape(RoundedRectangle(cornerRadius: 3)).contentShape(Rectangle()).opacity(enabled ? 1 : 0.45)
+        c.label.frame(maxWidth: .infinity, minHeight: main ? 60 : 54).background(main ? (c.isPressed ? Color.ink : .hot) : c.isPressed ? Color.hot : Color(red: 0.04, green: 0.04, blue: 0.047).opacity(0.78))
+            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(main || c.isPressed ? Color.clear : Color.edge)).clipShape(RoundedRectangle(cornerRadius: 3)).contentShape(Rectangle()).opacity(enabled ? 1 : 0.45)
     }
 }
 struct Bar: View {
@@ -58,7 +63,7 @@ extension View {
 struct Home: View {
     @ObservedObject var game: Game
     @ObservedObject var finder: Finder
-    @State private var tab = 0
+    @State private var safety = false
     @State private var share: URL?
     @State private var lab = false
     @State private var sounds = false
@@ -68,14 +73,14 @@ struct Home: View {
         ZStack {
             Scene().ignoresSafeArea()
             VStack(alignment: .leading, spacing: 10) {
-                Bar(text: game.screen == .seek ? "Join a duel" : "Main menu").padding(.top, 14)
-                Text("WINK DUEL").font(.mono(42, "Bold")).tracking(-1.2).leaning().shadow(color: .black, radius: 14).padding(.leading, 8).lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
-                Text("2 to 4 iPhones, in real life. Build \(Game.build)").font(.mono(11.5)).foregroundStyle(Color(white: 0.82)).padding(.horizontal, 8).padding(.vertical, 4).background(.black.opacity(0.5)).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.edge))
-                Spacer(minLength: 20)
+                Rec(unit: game.name).padding(.top, 8)
+                Spacer(minLength: 8)
+                Text("WINK DUEL").font(.mono(46, "Bold")).tracking(-1.3).leaning().shadow(color: .black, radius: 14).padding(.leading, 8).lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
+                if game.screen == .seek { Bar(text: "Join a duel") }
                 if !game.message.isEmpty { Text(game.message).lineSpacing(5).padding(.leading, 12).padding(.vertical, 3).frame(maxWidth: .infinity, alignment: .leading).background(LinearGradient(colors: [.black.opacity(0.75), .clear], startPoint: .leading, endPoint: .trailing)).overlay(alignment: .leading) { Rectangle().fill(Color.hot).frame(width: 3) } }
                 if game.screen == .seek { seek } else { menu }
-            }.padding(.horizontal, 24).padding(.bottom, 14).frame(maxWidth: 540)
-        }.onTapGesture { typing = false }.sheet(item: $share) { u in ShareSheet(url: u) }.fullScreenCover(isPresented: $lab) { LabView(game: game) { lab = false } }.fullScreenCover(isPresented: $sounds) { SoundsView(game: game) { sounds = false } }.fullScreenCover(isPresented: $classes) { ClassesView(game: game) { classes = false } }
+            }.padding(.horizontal, 20).padding(.bottom, 12).frame(maxWidth: 540)
+        }.onTapGesture { typing = false }.sheet(item: $share) { u in ShareSheet(url: u) }.fullScreenCover(isPresented: $lab) { LabView(game: game) { lab = false } }.fullScreenCover(isPresented: $sounds) { SoundsView(game: game) { sounds = false } }.fullScreenCover(isPresented: $classes) { ClassesView(game: game) { classes = false } }.fullScreenCover(isPresented: $safety) { SafetyView { safety = false } }
         #if targetEnvironment(simulator)
         .task { if Rehearsal.value("-page") != nil, !Rehearsal.labShown { Rehearsal.labShown = true; let s = Rehearsal.value("-page") == "Sounds"; if s { sounds = true; try? await Task.sleep(for: .seconds(1.5)); await Rehearsal.trySounds(game) } else if Rehearsal.value("-page") == "Classes" { classes = true } else { lab = true }; while !Rehearsal.go { try? await Task.sleep(for: .seconds(0.2)) }; lab = false; sounds = false; classes = false } }
         #endif
@@ -91,41 +96,50 @@ struct Home: View {
     }
     private var menu: some View {
         VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 22) {
-                ForEach(Array(["Duel", "Safety"].enumerated()), id: \.0) { i, t in
-                    Button { tab = i; typing = false } label: { Text(t.uppercased()).font(.mono(15, "SemiBold")).foregroundStyle(tab == i ? Color.hot : .ink).frame(minHeight: 44).overlay(alignment: .bottom) { Rectangle().fill(tab == i ? Color.hot : .clear).frame(height: 3) } }.accessibilityAddTraits(tab == i ? .isSelected : [])
+            VStack(alignment: .leading, spacing: 11) {
+                HStack(spacing: 11) {
+                    Badge(kind: Kind.of(game.kind))
+                    VStack(alignment: .leading, spacing: 1) {
+                        TextField("", text: Binding(get: { game.name }, set: { game.name = String($0.prefix(10)) }), prompt: Text("YOUR NAME").foregroundStyle(Color.dim)).font(.mono(18, "Bold")).textInputAutocapitalization(.characters).autocorrectionDisabled().focused($typing).submitLabel(.done).frame(minHeight: 28).accessibilityLabel("Your name")
+                        Text("\(game.kills) \(game.kills == 1 ? "kill" : "kills") so far").font(.mono(12)).foregroundStyle(Color.dim)
+                    }
+                    Button { typing = false; classes = true } label: { HStack(spacing: 5) { Text("Details"); Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)) }.font(.mono(13, "SemiBold")).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel("About the classes")
                 }
-            }
-            Group { if tab == 0 { duel } else { safety } }.frame(minHeight: 262, alignment: .top)
-        }
-    }
-    private var duel: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack { Text("Your name").foregroundStyle(Color.dim); TextField("", text: Binding(get: { game.name }, set: { game.name = String($0.prefix(10)) }), prompt: Text("Optional").foregroundStyle(Color.dim)).multilineTextAlignment(.trailing).font(.mono(16, "SemiBold")).textInputAutocapitalization(.characters).autocorrectionDisabled().focused($typing).submitLabel(.done) }
-                .frame(minHeight: 46).overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.2)).frame(height: 1) }
-            if game.refused, let u = URL(string: UIApplication.openSettingsURLString) { Key(icon: "gearshape.fill", text: "Open iPhone Settings", main: true) { UIApplication.shared.open(u) } }
-            Key(icon: "plus", text: "Start a duel", main: true) { typing = false; game.start(host: true) }
+                Stats(kind: Kind.of(game.kind))
+                KindPicker(game: game)
+            }.plate()
+            if game.refused, let u = URL(string: UIApplication.openSettingsURLString) { Key(icon: "gearshape.fill", text: "Open iPhone Settings") { UIApplication.shared.open(u) } }
+            Key(icon: "play.fill", text: "Start a duel", main: true) { typing = false; game.start(host: true) }
             Key(icon: "arrow.right", text: "Join a duel") { typing = false; game.message = ""; game.screen = .seek; finder.start() }
-            HStack(spacing: 9) {
-                Key(icon: "scope", text: "Practise") { typing = false; game.start() }.accessibilityLabel("Practise alone")
-                Key(icon: Kind.of(game.kind).icon, text: "Class: \(Kind.of(game.kind).name)", lines: 2) { typing = false; classes = true }
+            HStack(spacing: 8) {
+                Tile(icon: "scope", text: "Practise") { typing = false; game.start() }.accessibilityLabel("Practise alone")
+                let n = Lab.words(game.lab).count
+                Tile(icon: "slider.horizontal.3", text: n == 0 ? "Lab" : "Lab (\(n))") { typing = false; lab = true }.accessibilityLabel("Lab, \(n) changed")
+                if !Sounds.slots.isEmpty { Tile(icon: "speaker.wave.2.fill", text: "Sounds") { typing = false; sounds = true } }
+                if let u = game.saved { Tile(icon: "square.and.arrow.up", text: "Log") { share = u }.accessibilityLabel("Share the last match log") }
+                Tile(icon: "exclamationmark.triangle", text: "Safety") { typing = false; safety = true }
             }
-            HStack(spacing: 9) {
-                Key(icon: "slider.horizontal.3", text: Lab.words(game.lab).isEmpty ? "Lab" : "Lab (\(Lab.words(game.lab).count))") { typing = false; lab = true }.accessibilityLabel("Lab, \(Lab.words(game.lab).count) changed")
-                if !Sounds.slots.isEmpty { Key(icon: "speaker.wave.2.fill", text: "Sounds") { typing = false; sounds = true } }
-            }
-            if let u = game.saved { Key(icon: "square.and.arrow.up", text: "Share the last match log") { share = u } }
             Text("This game uses flashing lights. If they can affect you, read Safety first.").font(.mono(12)).foregroundStyle(Color.white.opacity(0.85)).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
         }.disabled(game.busy)
     }
-    private var safety: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Each phone flashes just under 3 times a second. With three or four players the flashes add up to many more in the room, most of all in the dark: then keep the room lights on. Don’t play if flashing lights can affect you or anyone near you.")
-            Text("Stay at least a metre apart, and don’t stare into a flash up close.")
-            Text("A flashbang turns your screen white once, for a second. Reduce Motion makes it softer, and the Lab can switch it off. One idea in the Lab keeps it white, without blinking, until you hold the phone up: 6 seconds at most.")
-            Text("With the Monster switched on, something can appear and scream at you. Stand still when it comes. Leave it off for anyone who is easily frightened or has a weak heart.")
-            Text("Watch your step, and grip the phone when you shake it.")
-        }.lineSpacing(5).fixedSize(horizontal: false, vertical: true)
+}
+
+struct SafetyView: View {
+    let close: () -> Void
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack { Text("SAFETY").font(.mono(24, "Bold")).leaning().padding(.leading, 5); Spacer(); Button("Done", action: close).font(.mono(16, "SemiBold")).frame(minWidth: 64, minHeight: 44) }.padding(.horizontal, 20).padding(.top, 10)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Each phone flashes just under 3 times a second. With three or four players the flashes add up to many more in the room, most of all in the dark: then keep the room lights on. Don’t play if flashing lights can affect you or anyone near you.")
+                    Text("Stay at least a metre apart, and don’t stare into a flash up close.")
+                    Text("A flashbang turns your screen white once, for a second. Reduce Motion makes it softer, and the Lab can switch it off. One idea in the Lab keeps it white, without blinking, until you hold the phone up: 6 seconds at most.")
+                    Text("With the Monster switched on, something can appear and scream at you. Stand still when it comes. Leave it off for anyone who is easily frightened or has a weak heart.")
+                    Text("Watch your step, and grip the phone when you shake it.")
+                }.lineSpacing(5).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 20).padding(.vertical, 16).frame(maxWidth: 560, alignment: .leading).frame(maxWidth: .infinity)
+            }
+        }
+        .font(.mono(14)).foregroundStyle(Color.ink).background(Color(red: 0.03, green: 0.03, blue: 0.036).ignoresSafeArea()).preferredColorScheme(.dark)
     }
 }
 
@@ -155,7 +169,7 @@ struct Play: View {
             VStack(spacing: 0) {
                 // One stray touch must not end it for everyone, in the middle of a match or when someone wants another one.
                 Button { cross() } label: { symbol("xmark") }.accessibilityLabel("Leave the duel")
-                if game.practice || game.table.ph == .lobby { Button { lab = true } label: { symbol("slider.horizontal.3") }.accessibilityLabel("Lab"); if !Sounds.slots.isEmpty { Button { sounds = true } label: { symbol("speaker.wave.2") }.accessibilityLabel("Sounds") } }
+                if game.practice { Button { lab = true } label: { symbol("slider.horizontal.3") }.accessibilityLabel("Lab"); if !Sounds.slots.isEmpty { Button { sounds = true } label: { symbol("speaker.wave.2") }.accessibilityLabel("Sounds") } }
                 if game.practice || ended && !game.falling { Button { classes = true } label: { symbol("person.crop.square") }.accessibilityLabel("Classes") }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.trailing, 10).padding(.top, 4)
         }
@@ -189,25 +203,34 @@ struct Play: View {
     private var battery: Int? { let d = UIDevice.current; d.isBatteryMonitoringEnabled = true; let v = Int((d.batteryLevel * 100).rounded()); return d.batteryState == .unplugged && v > 0 && v < 26 ? v : nil }
     private var crew: String { "\(game.seats.count) players in: " + game.seats.map { game.titled($0, "you") }.joined(separator: ", ") + "." }
     private var lobby: some View {
-        panel(Group {
-            Bar(text: "Duel")
-            if !game.table.note.isEmpty { Text(game.table.note) }
-            if host, game.others.isEmpty {
-                Text("Waiting for your friend").font(.mono(22, "Bold"))
-                Text("On the other iPhone: open Wink Duel and tap Join a duel. Your name shows up there. Keep Wi-Fi and Bluetooth on. You don’t need internet.").lineSpacing(5)
-                if game.hidden { Text("Other phones can’t find this duel yet. Turn Wi-Fi on, and allow Local Network in iPhone Settings, Apps, Wink Duel.").foregroundStyle(Color.hot).lineSpacing(5) }
-            } else { Text(crew + (host ? game.others.count < 3 ? " Room for \(3 - game.others.count) more." : "" : " Waiting for the host to start.")).lineSpacing(5) }
-            if let b = battery { Text("This phone’s battery is at \(b)%. At 20 and 10% the iPhone shows a warning on top of the match.").foregroundStyle(Color.dim).lineSpacing(5) }
-            length
-            if game.classes { Key(icon: Kind.of(game.kind).icon, text: "Class: \(Kind.of(game.kind).name)") { classes = true } }
+        VStack(alignment: .leading, spacing: 10) {
+            Bar(text: game.others.isEmpty ? "Waiting for your friend" : game.classes ? "Who you are up against" : "Duel").padding(.trailing, 52)
+            ViewThatFits(in: .vertical) { people; ScrollView { people }.scrollIndicators(.visible) }.frame(maxHeight: .infinity, alignment: .top)
             // Said, never forbidden: without any Wi-Fi network the phones still find each other.
             if host, let u = game.unheard { Text(u + (game.link?.hadWifi == true && game.link?.wifi == false ? " This phone’s Wi-Fi is off." : "") + " Wait a moment, or start anyway.").foregroundStyle(Color.hot).lineSpacing(5) }
-            if host { Key(icon: "play.fill", text: "Start", main: true) { game.begin() }.disabled(game.others.isEmpty) }
-        }, full: false)
+            length
+            if host { Key(icon: "play.fill", text: "Start", main: true) { game.begin() }.disabled(game.others.isEmpty) } else { Text("Waiting for the host to start. You can still change your class.").foregroundStyle(Color.dim).lineSpacing(5).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading) }
+        }.padding(.horizontal, 20).padding(.top, 58).padding(.bottom, 12).frame(maxWidth: 540).frame(maxWidth: .infinity, maxHeight: .infinity).background { LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .black.opacity(0.82), location: 0.3)], startPoint: .top, endPoint: .bottom).ignoresSafeArea() }
+    }
+    /// Everyone who is in, on every phone.
+    private var people: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !game.table.note.isEmpty { Text(game.table.note) }
+            if game.classes { Roster(game: game) } else if !game.others.isEmpty { Text(crew).lineSpacing(5) }
+            if host, game.others.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("On the other iPhone: open Wink Duel and tap Join a duel. Your name shows up there. Keep Wi-Fi and Bluetooth on. You don’t need internet.").lineSpacing(5)
+                    if game.hidden { Text("Other phones can’t find this duel yet. Turn Wi-Fi on, and allow Local Network in iPhone Settings, Apps, Wink Duel.").foregroundStyle(Color.hot).lineSpacing(5) }
+                }.fixedSize(horizontal: false, vertical: true).plate()
+            } else if game.others.count < 3 { Text("Room for \(3 - game.others.count) more").font(.mono(12)).foregroundStyle(Color.dim).frame(maxWidth: .infinity, minHeight: 38).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.edge, style: StrokeStyle(lineWidth: 1, dash: [4, 4]))) }
+            if let b = battery { Text("This phone’s battery is at \(b)%. At 20 and 10% the iPhone shows a warning on top of the match.").foregroundStyle(Color.dim).lineSpacing(5).fixedSize(horizontal: false, vertical: true) }
+        }
     }
     /// The choices most people want at hand. Everything else is in the Lab.
     private var length: some View {
         VStack(alignment: .leading, spacing: 8) {
+            let c = Lab.words(game.table.rules.lab)
+            if !c.isEmpty { Text("Changed: " + c.joined(separator: ". ")).font(.mono(12)).foregroundStyle(Color.dim).lineSpacing(3).lineLimit(2) }
             HStack(spacing: 0) {
                 ForEach([(1, "First to 3"), (4, "2 minutes")], id: \.0) { n, t in
                     let on = game.pick(.end) == n
@@ -215,12 +238,13 @@ struct Play: View {
                         .buttonStyle(.plain).disabled(!host).accessibilityAddTraits(on ? .isSelected : [])
                 }
             }.overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.edge)).clipShape(RoundedRectangle(cornerRadius: 3))
-            let haunted = game.pick(.monster) > 0
-            Button { game.lab[Opt.monster.rawValue] = haunted ? 0 : 1 } label: {
-                HStack(spacing: 12) { ZStack { RoundedRectangle(cornerRadius: 2).strokeBorder(Color.ink, lineWidth: 2); if haunted { Rectangle().fill(Color.hot).frame(width: 10, height: 10) } }.frame(width: 20, height: 20); Text(haunted ? "Monster on: something may come" : "Monster").font(.mono(14, "SemiBold")); Spacer(minLength: 0) }.frame(minHeight: 44).contentShape(Rectangle())
-            }.buttonStyle(.plain).disabled(!host).accessibilityValue(haunted ? "On" : "Off")
-            let c = Lab.words(game.table.rules.lab)
-            if !c.isEmpty { Text("Changed: " + c.joined(separator: ". ")).font(.mono(12)).foregroundStyle(Color.dim).lineSpacing(3).lineLimit(5) }
+            HStack(spacing: 8) {
+                let haunted = game.pick(.monster) > 0
+                Tile(icon: "eye.fill", text: haunted ? "Monster on" : "Monster", on: haunted) { game.lab[Opt.monster.rawValue] = haunted ? 0 : 1 }.disabled(!host).accessibilityValue(haunted ? "On" : "Off")
+                Tile(icon: "slider.horizontal.3", text: "Lab") { lab = true }
+                if !Sounds.slots.isEmpty { Tile(icon: "speaker.wave.2.fill", text: "Sounds") { sounds = true } }
+                if game.classes { Tile(icon: "person.text.rectangle", text: "Classes") { classes = true } }
+            }
         }
     }
     private func numbers(_ a: String, _ b: String, _ font: Font, _ colour: Color) -> some View {
@@ -247,7 +271,13 @@ struct Play: View {
             else if host, game.waiting, patient, game.deserted { Key(icon: "chevron.left", text: "Back to the lobby", main: true) { game.again() } }
             else if host, game.waiting, patient { Key(icon: "play.fill", text: "Start without " + missing, main: true, lines: 2) { game.begin() } }
             else { Key(icon: "arrow.clockwise", text: game.waiting ? "Waiting for " + missing : "Play again", main: true, lines: 2) { game.again() }.disabled(game.waiting) }
-            if game.classes, game.rows.count < 4 { Key(icon: Kind.of(game.kind).icon, text: "Class: \(Kind.of(game.kind).name)") { classes = true } }
+            if game.classes, game.over.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    let rest = game.others.keys.sorted()
+                    Text("Next round" + (rest.isEmpty ? "" : ": " + rest.map { "\(game.nameOf($0) == "Them" ? "they play" : game.nameOf($0)) \(game.wants($0).name)" }.joined(separator: ", "))).font(.mono(12)).foregroundStyle(Color.dim).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                    KindPicker(game: game)
+                }
+            }
             HStack(spacing: 9) {
                 Key(icon: "slider.horizontal.3", text: "Lab") { lab = true }
                 Key(icon: "square.and.arrow.up", text: "Log") { share = game.saved }.disabled(game.saved == nil).accessibilityLabel("Share the match log")
@@ -361,7 +391,11 @@ struct Hud: View {
     private var ammo: some View {
         VStack(alignment: .trailing, spacing: 7) {
             Text(game.law.bullets == 0 ? "ENDLESS" : "\(game.ammo)/\(game.full)").font(.mono(19 * k, "SemiBold")).modifier(Pop(on: game.ammo))
-            if game.law.bullets > 0 { HStack(spacing: 3) { ForEach(0..<game.full, id: \.self) { i in Rectangle().fill(Color.ink.opacity(i < game.ammo ? 1 : 0.25)).frame(width: 3, height: 16) } } }
+            if game.law.bullets > 0 { 
+                // A big magazine is thinner bars, not a longer row.
+                let many = game.full > 14
+                HStack(spacing: many ? 1.5 : 3) { ForEach(0..<game.full, id: \.self) { i in Rectangle().fill(Color.ink.opacity(i < game.ammo ? 1 : 0.25)).frame(width: many ? max(1.5, min(3, 120 / Double(game.full) - 1.5)) : 3, height: 16) } }
+            }
         }.accessibilityElement(children: .ignore).accessibilityLabel(game.law.bullets == 0 ? "Endless bullets" : "\(game.ammo) bullets")
     }
 }

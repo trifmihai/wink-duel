@@ -8,9 +8,9 @@ enum Sounds {
     enum Part: String, CaseIterable, Identifiable { case gun = "Gun", people = "People", other = "Other"; var id: String { rawValue }
         var slots: [Slot] {
             switch self {
-            case .gun: return [Slot(id: "shot", title: "Your shot", note: ""), Slot(id: "far", title: "Their shot", note: "When another player fires."), Slot(id: "reload", title: "Reload", note: ""), Slot(id: "empty", title: "No bullets left", note: ""), Slot(id: "casing", title: "Bullet case falls", note: "Quiet in the game, after every shot."), Slot(id: "whiz", title: "A shot just misses you", note: "")]
+            case .gun: return [Slot(id: "shot", title: "Your shot", note: ""), Slot(id: "sniper", title: "The Assassin’s shot", note: ""), Slot(id: "heavy", title: "The Tank’s shot", note: ""), Slot(id: "far", title: "Their shot", note: "When another player fires. A Tank and an Assassin sound like their own gun, from further away."), Slot(id: "reload", title: "Reload", note: ""), Slot(id: "empty", title: "No bullets left", note: ""), Slot(id: "casing", title: "Bullet case falls", note: "Quiet in the game, after every shot."), Slot(id: "whiz", title: "A shot just misses you", note: "")]
             case .people: return [Slot(id: "hit", title: "You hit someone", note: ""), Slot(id: "theirs", title: "Their voice when you kill them", note: ""), Slot(id: "knockout", title: "You kill someone", note: "Together with their voice."), Slot(id: "hurt", title: "You get hit", note: ""), Slot(id: "pain", title: "Your voice when hit", note: "Together with the hit."), Slot(id: "down", title: "You die", note: ""), Slot(id: "death", title: "Your voice when you die", note: "Together with the fall."), Slot(id: "revive", title: "You get up again", note: ""), Slot(id: "hard", title: "Heavy breathing", note: "Quiet in the game, when your life is low.")]
-            case .other: return [Slot(id: "flashbang", title: "Flashbang", note: ""), Slot(id: "ringing", title: "Ears ringing after it", note: "Quiet in the game."), Slot(id: "crack", title: "Glass cracks", note: "Together with a hit."), Slot(id: "heart", title: "Heartbeat", note: ""), Slot(id: "pickup", title: "Life picked up", note: "")]
+            case .other: return [Slot(id: "cloak", title: "The Assassin goes dark", note: ""), Slot(id: "ward", title: "The Tank’s shield goes up", note: ""), Slot(id: "block", title: "A hit on the shield", note: ""), Slot(id: "shatter", title: "The shield breaks", note: ""), Slot(id: "flashbang", title: "Flashbang", note: ""), Slot(id: "ringing", title: "Ears ringing after it", note: "Quiet in the game."), Slot(id: "crack", title: "Glass cracks", note: "Together with a hit."), Slot(id: "heart", title: "Heartbeat", note: ""), Slot(id: "pickup", title: "Life picked up", note: "")]
             }
         }
     }
@@ -36,6 +36,8 @@ enum Sounds {
         ("You kill", [("shot", 1, 0), ("kick", 1, 0), ("hit", 1, 0.07), ("knockout", 1, 0.12), ("theirs", 1, 0.2), ("kick", 0.8, 0.42)]),
         ("You get hit", [("far", 1, 0), ("hurt", 1, 0.06), ("crack", 1, 0.09), ("pain", 1, 0.15), ("kick", 1, 0.06), ("buzz", 1, 0.11)]),
         ("You die", [("far", 1, 0), ("down", 1, 0.06), ("death", 1, 0.12), ("pulse", 0.7, 0.41)]),
+        ("Assassin", [("cloak", 1, 0), ("sniper", 1, 1.9), ("kick", 1, 1.9), ("hit", 1, 1.97)]),
+        ("Tank", [("ward", 1, 0), ("block", 1, 1.2), ("heavy", 1, 1.7), ("heavy", 1, 1.85), ("heavy", 1, 2), ("shatter", 1, 2.6)]),
         ("Flashbang", [("flashbang", 1, 0), ("ringing", 1, 0.12)]),
     ]
 }

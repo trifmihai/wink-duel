@@ -261,52 +261,56 @@ enum Rehearsal {
         calm = true; let q = Partner(); partner = q; q.calm = true; q.kind = 2
         let r = g.aimRadius(UIScreen.main.bounds.width, UIScreen.main.bounds.height), life = { g.me.life }
         let on: () -> Bool = { g.circles.contains { $0.d < $0.r * 0.6 && $0.light.state == 2 } }          // the light wanders: tap when it is in the middle
+        let tank = Kind.of(1), sneak = Kind.of(2), wall = Kind.ward
+        check(Kind.all.map { [$0.life, $0.damage, $0.bullets] } == [[100, 17, 12], [120, 13, 14], [80, 28, 7]] && wall == 40, "the classes have the numbers the council's judge chose")
         check(Kind.all.map(\.kills) == [0, 25, 75] && Kind.all.allSatisfy { $0.open(0) }, "the menu says 0, 25 and 75 kills, and all are open")
         check(await until(30) { !g.others.isEmpty }, "the guest is in the lobby"); await pause(1)
         // Tank against Assassin.
         g.choose(1); check(g.me.kind == 1, "Tank is picked"); await push("classes"); await picture("classes-lobby"); await push("close"); await picture("lobby-class")
         g.begin(); check(await until(15) { g.table.ph == .play }, "the match began"); g.hurry(600); await pause(0.5)          // no circle in the way of the first shots
-        check(life() == 120 && g.kindOf(1).name == "Assassin" && g.others[1]?.life == 80, "Tank has \(life()) life, their Assassin \(g.others[1]?.life ?? 0)")
+        check(life() == tank.life && g.full == tank.bullets && g.kindOf(1).name == "Assassin" && g.others[1]?.life == sneak.life, "Tank has \(life()) life, their Assassin \(g.others[1]?.life ?? 0)")
         let kills = g.kills
-        q.hit(1); check(await until(3) { life() == 92 }, "their hit took 28: \(life()) life")
+        var left = tank.life - sneak.damage; q.hit(1); check(await until(3) { life() == left }, "their hit took \(sneak.damage): \(life()) life")
         check(await until(15) { on() }, "a circle is on them, in the middle"); var had = g.shots.count
-        g.tap(radius: r); await pause(0.15); g.tap(radius: r); check(g.shots.count == had + 1, "a second tap after 0.15 s is too early to fire")
-        check(await until(3) { q.life == 67 }, "the Tank's hit took 13: \(q.life) left")
+        for _ in 0..<3 { g.tap(radius: r); await pause(0.1) }; check(g.shots.count == had + 3, "three taps within 0.3 s are three shots: \(g.shots.count - had)")
+        check(await until(3) { g.me.hit > 0 && q.life == sneak.life - g.me.hit * tank.damage }, "\(g.me.hit) of the Tank's hits took \(tank.damage) each: \(q.life) left"); shoot("pieces")
         check(!g.held && g.bangSky == nil, "nothing in the pocket at the start"); g.useBang(); check(!g.moving, "and so no shield"); await find(g, "shield", r, "tank-find")
-        await picture("tank-button"); let raised = clockMs(); g.useBang(); check(g.moving && !g.held && g.me.ward == 40, "the shield is up, with 40"); await pause(0.4)
-        q.hit(1); check(await until(1) { g.me.ward == 12 }, "a hit goes into the shield: \(g.me.ward) left"); check(life() == 92, "and not into the life"); had = g.shots.count; g.tap(radius: r); check(g.shots.count == had + 1, "a shot leaves while it is up"); shoot("shield")
-        q.hit(1); check(await until(1) { !g.moving && g.me.ward == 0 }, "the second hit breaks it"); check(life() == 76, "and the rest of that hit takes 16: \(life()) life"); check(clockMs() - raised < 4000, "all before its time was over")
-        g.useBang(); check(!g.moving, "there is no second one before you find it"); await find(g, "shield", r, nil); g.useBang(); check(g.moving, "found again, up again"); await pause(3.4); check(g.moving, "still up after 3.4 s")
-        check(await until(1.5) { !g.moving && g.me.ward == 0 }, "it went down by itself after 4 s"); check(life() == 76, "with nothing lost")
-        await pause(0.3); q.hit(1); check(await until(3) { life() == 48 }, "without the shield a hit counts again: \(life()) life")
-        await pause(1); q.hide(); check(await until(1.5) { g.circles.isEmpty && g.hiding(1) }, "they went dark: no circle"); await pause(1.5); check(g.circles.isEmpty, "still none"); await pause(2); check(await until(4) { !g.circles.isEmpty }, "they are back, and so is the circle")
+        await picture("tank-button"); let raised = clockMs(); g.useBang(); check(g.moving && !g.held && g.me.ward == wall, "the shield is up, with \(g.me.ward)"); await pause(0.4); shoot("shield")
+        had = g.shots.count; g.tap(radius: r); check(g.shots.count == had + 1, "a shot leaves while it is up"); var stands = wall
+        while stands > 0 { let rest = max(0, sneak.damage - stands); stands = max(0, stands - sneak.damage); left -= rest; q.hit(1); check(await until(1) { g.me.ward == stands && life() == left }, "a hit goes into the shield first: \(g.me.ward) of it left, \(life()) life") }
+        check(!g.moving, "that broke it"); check(clockMs() - raised < Kind.wardLasts, "before its time was over")
+        g.useBang(); check(!g.moving, "there is no second one before you find it"); await find(g, "shield", r, nil); g.useBang(); check(g.moving, "found again, up again"); await pause(Kind.wardLasts / 1000 - 0.6); check(g.moving, "still up shortly before its time is over")
+        check(await until(1.5) { !g.moving && g.me.ward == 0 }, "it went down by itself"); check(life() == left, "with nothing lost")
+        await pause(0.3); left -= sneak.damage; q.hit(1); check(await until(3) { life() == left }, "without the shield a hit counts again: \(life()) life")
+        await pause(1); q.hide(); check(await until(1.5) { g.circles.isEmpty && g.hiding(1) }, "they went dark: no circle"); await pause(1.5); check(g.circles.isEmpty, "still none"); await pause(max(0.5, Kind.lasts / 1000 - 1)); check(await until(4) { !g.circles.isEmpty }, "they are back, and so is the circle")
         // Knock them out: it counts for the menu.
-        for _ in 0..<12 where g.kills == kills { _ = await until(3) { on() }; g.tap(radius: r); await pause(0.6) }
-        check(await until(3) { g.kills == kills + 1 }, "one kill more on the menu: \(g.kills)"); check(g.ammo > 0, "without reloading")
+        var pictured = false
+        for _ in 0..<40 where g.kills == kills { _ = await until(3) { on() }; if !pictured, q.life <= tank.damage, q.life > 0 { pictured = true; await pause(0.6); shoot("last-hit"); await pause(0.6); _ = await until(3) { on() } }; if g.ammo == 0 { _ = await until(4) { g.reloadSky?.spoken == true }; tilt = 1; _ = await until(6) { g.ammo > 0 }; tilt = 0 }; g.tap(radius: r); await pause(0.35) }
+        check(await until(3) { g.kills == kills + 1 }, "one kill more on the menu: \(g.kills)")
         g.leave(); await pause(1); partner = nil; q.leave(); await pause(3)
         // Assassin against Tank: dark once for 3 seconds, and the first shot afterwards counts double.
         g.choose(2); g.start(host: true); check(await until(20) { g.screen == .game }, "a new duel is open"); let p = Partner(id: 8); partner = p; p.calm = true; p.kind = 1
         check(await until(30) { !g.others.isEmpty }, "the guest joined"); await pause(1); g.begin(); check(await until(15) { g.table.ph == .play }, "the match began"); await pause(2)
-        check(life() == 80 && p.life == 120, "Assassin has \(life()) life, their Tank \(p.life)")
+        check(life() == sneak.life && g.full == sneak.bullets && p.life == tank.life, "Assassin has \(life()) life, their Tank \(p.life)")
         await find(g, "hide", r, "hide-find"); g.useBang(); await pause(0.8); let dark = changes.count, off = clockMs(); shoot("hidden")
         had = g.shots.count; g.tap(radius: r); check(g.shots.count == had, "no shot leaves while hidden")
-        await pause(1.7); check(changes.count == dark && changes.last?.on == false && g.moving, "the flash stayed dark")
+        await pause(Kind.lasts / 1000 - 1.3); check(changes.count == dark && changes.last?.on == false && g.moving, "the flash stayed dark")
         check(await until(2) { !g.moving && changes.last?.on == true }, String(format: "and came back after %.1f s", (clockMs() - off) / 1000 + 0.8))
-        check(await until(6) { on() }, "a circle is on them"); g.tap(radius: r); check(await until(3) { p.life == 120 - 56 }, "the first shot afterwards took 56: \(p.life) left")
-        await pause(0.8); _ = await until(4) { on() }; g.tap(radius: r); check(await until(3) { p.life == 120 - 84 }, "the next one 28: \(p.life) left")
-        await pause(0.7); p.shield(); check(await until(2) { g.shielded(1) }, "their shield is seen here"); if await until(2.5, { on() }) { had = p.life; g.tap(radius: r); check(await until(0.6) { p.ward == 12 }, "a shot at their shield: \(g.shots.last?.result ?? "none"), \(p.ward) of it left"); check(p.life == had, "and no life"); shoot("their-shield") } else { check(false, "no circle on them while their shield was up") }
+        check(await until(6) { on() }, "a circle is on them"); g.tap(radius: r); check(await until(3) { p.life == tank.life - 2 * sneak.damage }, "the first shot afterwards took double: \(p.life) left")
+        await pause(0.8); _ = await until(4) { on() }; g.tap(radius: r); check(await until(3) { p.life == tank.life - 3 * sneak.damage }, "the next one not: \(p.life) left")
+        await pause(0.7); p.shield(); check(await until(2) { g.shielded(1) }, "their shield is seen here"); if await until(2.5, { on() }) { had = p.life; g.tap(radius: r); check(await until(0.6) { p.ward == max(0, wall - sneak.damage) }, "a shot at their shield: \(g.shots.last?.result ?? "none"), \(p.ward) of it left"); check(p.life == had - max(0, sneak.damage - wall), "and only the rest from the life"); shoot("their-shield") } else { check(false, "no circle on them while their shield was up") }
         g.leave(); await pause(1); partner = nil; p.leave(); await pause(3)
         // Soldier: the flashbang.
         g.choose(0); g.start(host: true); check(await until(20) { g.screen == .game }, "a new duel is open"); let s = Partner(id: 9); partner = s; s.calm = true; s.kind = 0
         check(await until(30) { !g.others.isEmpty }, "the guest joined"); await pause(1); g.begin(); check(await until(15) { g.table.ph == .play }, "the match began"); await pause(1)
-        check(life() == 100 && !g.held, "Soldier has \(life()) life and no flashbang yet"); await find(g, "flashbang", r, "soldier-find"); had = s.blinded; g.useBang(); check(await until(3) { s.blinded == had + 1 }, "it went off, once"); check(!g.blind && !g.ready, "not for the one who used it"); await pause(1); shoot("soldier")
+        check(life() == Kind.of(0).life && !g.held, "Soldier has \(life()) life and no flashbang yet"); await find(g, "flashbang", r, "soldier-find"); had = s.blinded; g.useBang(); check(await until(3) { s.blinded == had + 1 }, "it went off, once"); check(!g.blind && !g.ready, "not for the one who used it"); await pause(1); shoot("soldier")
         await pause(1); g.leave(); check(await until(15) { g.saved != nil }, "leaving wrote a log")
         let log = g.saved.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "", head = log.split(separator: "\n").first.map(String.init) ?? ""
         try? log.write(toFile: "\(folder)/log-\(me).txt", atomically: true, encoding: .utf8)
         check(head.contains("\"kinds\":[0,0,-1,-1]") && !head.contains("Guest"), "the log has the classes, and no name")
         // Practice: another class at once.
-        await pause(1); partner = nil; s.leave(); await pause(1); g.choose(1); g.start(); check(await until(20) { g.practice && g.screen == .game }, "practice"); await pause(1.5); check(life() == 60, "Tank starts practice with half: \(life())")
-        g.choose(2); check(await until(2) { life() == 40 && !g.held }, "Assassin at once: \(life())"); await find(g, "hide", r, nil); g.useBang(); check(g.moving, "and hides"); check(await until(4) { !g.moving }, "3 seconds later that is over"); shoot("practice-class"); await pause(1); g.leave()
+        await pause(1); partner = nil; s.leave(); await pause(1); g.choose(1); g.start(); check(await until(20) { g.practice && g.screen == .game }, "practice"); await pause(1.5); check(life() == tank.life / 2, "Tank starts practice with half: \(life())")
+        g.choose(2); check(await until(2) { life() == sneak.life / 2 && !g.held }, "Assassin at once: \(life())"); await find(g, "hide", r, nil); g.useBang(); check(g.moving, "and hides"); check(await until(4) { !g.moving }, "3 seconds later that is over"); shoot("practice-class"); await pause(1); g.leave()
         check(most <= 3, "the flash never changed the same way more than \(most) times in one second")
         note("FLASH " + pattern); note("NUMBERS none"); note("NUMBERS none"); await pause(1)
     }

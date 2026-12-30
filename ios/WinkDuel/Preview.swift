@@ -195,7 +195,6 @@ extension Opt {
         case .more: return v == 1 ? "One tick for the others, once." : "Nobody is told."
         case .fall: return v == 1 ? "4 seconds before the result." : "The result comes after a second."
         case .kinds: return v == 1 ? "Everyone picks a class." : "Everyone is the same."
-        case .load: return v == 1 ? "Your thumb sets the speed. Hard hitters get few bullets." : "20 bullets for everyone."
         case .last: return v == 1 ? "50 life with the last bullet." : "Every bullet is the same."
         case .revenge: return v == 1 ? "Your first hit back: 50 life." : "Every hit is the same."
         case .steal: return v == 1 ? "You get 10 life for each hit." : "Hits don’t heal you."

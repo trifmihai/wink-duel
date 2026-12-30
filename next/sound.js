@@ -55,7 +55,7 @@ const Sound=(()=>{
   function bed(n){const s=ac.createBufferSource(),g=ac.createGain();s.buffer=buf[n];s.loop=true;if(n==='air')s.loopEnd=3.5;g.gain.value=0;s.connect(g).connect(dull);s.start();g.src=s;return beds[n]=g}
   const to=(p,v,s)=>{p.cancelScheduledValues(ac.currentTime);p.setTargetAtTime(v,ac.currentTime,s)};
   return{
-    raw:R,names:Object.keys(R),
+    raw:R,names:Object.keys(R),kit:{SR,rnd,make,band,noise,tone,punch,metal,part},      // kit: what the app's own sounds are made with
     // Must be called from a tap. "playback" is what keeps sound on when the iPhone's silent switch is set.
     start(){
       try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
