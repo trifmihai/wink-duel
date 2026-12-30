@@ -134,7 +134,7 @@ struct SetupView: View {
     var body: some View {
         VStack(spacing: 0) {
             if let c = game.call { Key(icon: "play.fill", text: c, main: true, lines: 2) { game.again(); close() }.padding(.horizontal, 20).padding(.top, 10) }          // "One more?" also reaches whoever is in here
-            Top(text: game.practice ? "Practice" : "Match", close: close)
+            Top(text: game.practice ? "Practice" : "Setup", close: close)
             ScrollView {
                 VStack(alignment: .leading, spacing: 9) {
                     if game.practice, game.classes { Head(text: "Your class"); KindPicker(game: game) } else if !game.practice {

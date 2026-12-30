@@ -14,7 +14,7 @@ ready(){ on "$1" "$2" || return 1; sim 240 install "$1" "$APP" || sim 240 instal
 play(){      # play <folder> <seconds> <minutes, 0: first to 3> <phone:role>...: runs the app on each phone, takes the pictures it asks for, and waits for the end
   O="$OUT/$1"; mkdir -p "$O"; T=$(mktemp -d /tmp/wink.XXXX); chmod 777 "$T"; SECS=$2; MIN=$3; PAGE=$4; LAB=$5; shift 5; seen=""; extra=""; [ $# = 1 ] && extra="-partner 1"
   for x in "$@"; do sim 60 terminate "${x%:*}" $ID 2>/dev/null; sim 120 launch "${x%:*}" $ID -rehearse "${x#*:}" -folder "$T" -minutes $MIN -page "$PAGE" ${LAB:+-lab $LAB} $extra $MORE; done
-  sleep 6; sim 20 io "${1%:*}" screenshot "$O/a-home.png" >/dev/null 2>&1; touch "$T/go"; say "$O: go, load $(sysctl -n vm.loadavg)"
+  sleep 6; for x in "$@"; do sim 20 io "${x%:*}" screenshot "$O/${x#*:}-home.png" >/dev/null 2>&1; done; touch "$T/go"; say "$O: go, load $(sysctl -n vm.loadavg)"
   END=$(( $(date +%s) + SECS )); while [ $(date +%s) -lt $END ]; do
     for x in "$@"; do w=${x#*:}; while read -r line; do k="$w $line"; case "$seen" in *"|$k|"*) continue;; esac; seen="$seen|$k|"
       case "$line" in SHOT*) sim 20 io "${x%:*}" screenshot "$O/$w-${line#SHOT }.png" >/dev/null 2>&1; touch "$T/got-$w-${line#SHOT }";; esac; say "$w: $line"; done < <(cat "$T/notes-$w" 2>/dev/null); done
@@ -46,7 +46,7 @@ if [ "$3" = one ]; then
   MORE="-story classes -kinds 1,2"; play classes 330 0 Classes "" "$A:a"; C=$?; say "one phone, the classes: $([ $C = 0 ] && echo PASSED || echo FAILED)"
   MORE=""
   # Every reason for a tap to fire nothing has to be on the screen within 0.1 seconds.
-  MORE="-story taps"; play taps 330 0 Settings fall=1 "$A:a"; K=$?; say "one phone, every reason a tap can do nothing: $([ $K = 0 ] && echo PASSED || echo FAILED)"
+  MORE="-story taps"; play taps 700 0 Settings fall=1,kinds=1 "$A:a"; K=$?; say "one phone, every reason a tap can do nothing: $([ $K = 0 ] && echo PASSED || echo FAILED)"
   MORE=""
   exit $(( R + Q + W + N + C + K ))
 elif [ "$3" = monsters ]; then      # the small phone alone on its own Mac, so that the five monsters get a fair match
@@ -67,7 +67,7 @@ else
   keep(){ [ -z "$KEEP" ] || "$HERE/keep.sh" "$KEEP" shots="$OUT" >/dev/null 2>&1 || echo "results not kept"; }
   MORE="-day 1"; play two 330 2 Match "" "$A:a" "$B:b"; Q=$?; say "two phones: $([ $Q = 0 ] && echo PASSED || echo FAILED)"; keep
   calm 300; MORE="-kinds 0,2"; play classes 330 2 Classes "" "$A:a" "$B:b"; C=$?; say "two phones, Soldier against Assassin: $([ $C = 0 ] && echo PASSED || echo FAILED)"; keep
-  calm 300; MORE="-partner 1 -story away"; play away 260 0 New end=6 "$A:a" "$B:b"; W=$?; say "three players, one loses the host and comes back: $([ $W = 0 ] && echo PASSED || echo FAILED)"; keep
+  calm 300; MORE="-partner 1 -story away"; play away 260 0 Home end=6 "$A:a" "$B:b"; W=$?; say "three players, one loses the host and comes back: $([ $W = 0 ] && echo PASSED || echo FAILED)"; keep
   calm 300; MORE="-try cat=1"; play moves 330 2 New loud=1,clear=1,cat=1 "$A:a" "$B:b"; N=$?
   # Both logs tell of the same uses, seen from both sides, and every hit has to follow from the rules.
   python3 "$HERE/tests/uses.py" "$OUT/moves/log-a.txt" "$OUT/moves/log-b.txt" > "$OUT/moves/uses.txt" 2>&1 || N=1; while read -r line; do say "$line"; done < "$OUT/moves/uses.txt"

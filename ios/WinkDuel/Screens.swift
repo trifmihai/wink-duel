@@ -313,7 +313,7 @@ struct Gate: View {
     private func say(_ a: String, _ b: String) -> some View { sign(.black.opacity(0.78), .ink) { VStack(spacing: 5) { Text(a).font(.mono(20 * k, "Bold")); line(b) } } }
     private func line(_ t: String, _ icon: String? = nil) -> some View { HStack(spacing: 7) { if let icon { Image(systemName: icon).font(.system(size: 13 * k, weight: .black)) }; Text(t).font(.mono(14 * k, "Bold")).lineLimit(1).minimumScaleFactor(0.7); if let icon { Image(systemName: icon).font(.system(size: 13 * k, weight: .black)) } } }
     private func sign<V: View>(_ fill: Color, _ edge: Color = .clear, @ViewBuilder _ v: () -> V) -> some View {
-        v().padding(.horizontal, 16).padding(.vertical, 10).background(fill, in: RoundedRectangle(cornerRadius: 3)).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(edge, lineWidth: 2)).offset(y: 122 * max(1, k * 0.95)).accessibilityElement(children: .combine)
+        v().padding(.horizontal, 16).padding(.vertical, 10).background(fill, in: RoundedRectangle(cornerRadius: 3)).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(edge, lineWidth: 2)).compositingGroup().offset(y: 122 * max(1, k * 0.95)).accessibilityElement(children: .combine)
     }
     /// For the automatic check: this reason is on the screen now.
     struct Seen: ViewModifier {

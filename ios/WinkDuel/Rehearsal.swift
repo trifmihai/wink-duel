@@ -39,7 +39,8 @@ enum Rehearsal {
     }
     /// Pictures are taken one at a time, from outside, and that can take seconds. `still`: the screen stands still until its picture is taken.
     private static var asked = "", askedAt = 0.0, standing = false
-    static var waiting: Bool { !asked.isEmpty && clockMs() - askedAt < 15000 && !FileManager.default.fileExists(atPath: "\(folder)/got-\(me)-\(asked)") }
+    private static var patience: Double { story == "taps" ? 60 : 15 }
+    static var waiting: Bool { !asked.isEmpty && clockMs() - askedAt < patience * 1000 && !FileManager.default.fileExists(atPath: "\(folder)/got-\(me)-\(asked)") }
     static var frozen: Bool { isOn && standing && waiting }
     static func shoot(_ name: String, after: Double = 0, still: Bool = false) {
         guard isOn, !waiting else { return }
@@ -138,7 +139,7 @@ enum Rehearsal {
     private static func check(_ ok: Bool, _ s: String) { if !ok { failed = true }; note((ok ? "CHECK " : "FAIL ") + s) }
     @MainActor private static func pause(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
     @MainActor private static func until(_ s: Double, _ f: () -> Bool) async -> Bool { let end = clockMs() + s * 1000; while clockMs() < end { if f() { return true }; await pause(0.05) }; return f() }
-    @MainActor private static func picture(_ n: String, still: Bool = false) async { shoot(n, still: still); await pause(0.2); _ = await until(15) { !waiting } }
+    @MainActor private static func picture(_ n: String, still: Bool = false) async { shoot(n, still: still); await pause(0.2); _ = await until(patience) { !waiting } }
     @MainActor private static func push(_ s: String) async { NotificationCenter.default.post(name: press, object: s); await pause(0.8) }
     private static func numbers(_ g: Game) -> String { "NUMBERS " + g.table.stats.enumerated().map { "\($0.offset):" + $0.element.map(String.init).joined(separator: "/") }.joined(separator: " ") }
     /// Waits for the deciding knockout, then checks the 4 seconds after it.
@@ -339,7 +340,7 @@ enum Rehearsal {
             check(mid <= 100, "the reason \(s.rawValue) is on the screen after \(Int(mid)) ms (\(took.map { "\(Int($0))" }.joined(separator: ", ")))")
             await picture("stop-" + s.rawValue)
         }
-        calm = true; let q = Partner(); partner = q; q.calm = true; q.kind = 0; g.choose(2)
+        calm = true; let q = Partner(); partner = q; q.calm = true; q.told = true; q.kind = 0; g.choose(2)
         check(await until(30) { !g.others.isEmpty }, "the guest is in the lobby"); await pause(1); g.begin()
         check(await until(10) { g.table.ph == .count }, "the countdown runs"); await refused(.count)
         check(await until(15) { g.table.ph == .play }, "the match began"); g.hurry(600); await pause(1)
@@ -446,8 +447,9 @@ final class Partner {
     var calm = false
     var deaf: Bool { get { link.deaf } set { link.deaf = newValue; Rehearsal.note("PARTNER connection " + (newValue ? "broken" : "back")) } }
     func again() { p.again = table.rd; link.tell(p) }
-    private var p = Player(), table = Table(), host = Player(), taken = 0, k = 0, flashing = false, told = false, firedAt = 0.0, blindTo = 0.0, seenBang = 0, bangAt = 0.0, deafAt = 0.0, timer: Timer?
+    private var p = Player(), table = Table(), host = Player(), taken = 0, k = 0, flashing = false, firedAt = 0.0, blindTo = 0.0, seenBang = 0, bangAt = 0.0, deafAt = 0.0, timer: Timer?
     private let ident: Int
+    var told = false          // the numbers of this match are written down
     /// Three hits on the host, and once knocked out by the host.
     private var one: Int { classed ? Kind.of(kind).damage : table.rules.damage }
     func score() { p.dmg[0] += 3 * one; p.kod[0] += 1; link.tell(p) }

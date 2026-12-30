@@ -989,6 +989,7 @@ final class Game: ObservableObject {
     func give(_ copycat: Bool) { bangSky = nil; held = true; cat = copycat; ready = true }
     /// So many bullets left. The phone too hot for its flash, or not. A white that lasts.
     func leave(bullets n: Int) { ammo = n; if n == 0 { empty() } }
+    private var stoodAt = 0.0
     func mend() { me.life = fullLife(slot); publish() }
     func heat(_ hot: Bool) { trouble(hot ? 1 : 0) }
     func whiten(_ s: Double) { dazzled(); whiteTo = clockMs() + s * 1000; whiteMost = whiteTo; field?.dazzle(whiteTo) }
@@ -1072,6 +1073,10 @@ final class Game: ObservableObject {
         let t = clockMs()
         #if targetEnvironment(simulator)
         if falling, Rehearsal.frozen { fallTo += 100; Rehearsal.held += 100 }          // a picture is being taken
+        if Rehearsal.story == "taps" {          // and there everything that ends by itself waits for its picture, however slow the Mac is
+            let d = min(3000, t - stoodAt); stoodAt = t
+            if Rehearsal.waiting { if loading { loadTo += d }; if me.moveTo > 0 { me.moveTo += d }; if me.dead > 0 { me.dead += d }; if blind { whiteTo += d; whiteMost += d; field?.dazzle(whiteTo) }; if falling { fallTo += d }; if table.ph == .count { table.at += d } }
+        }
         #endif
         if falling, t >= fallTo, table.ph != .play || t > fallTo + 4000 { falling = false; if table.ph == .end { curtain() } }          // the numbers can be late
         if call != nil, calledRd != table.rd { calledRd = table.rd; calls += 1; sound.play("tick", 1.4); haptics.play(.tick) }          // once for each result, and never again
