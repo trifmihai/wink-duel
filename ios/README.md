@@ -70,9 +70,9 @@ All numbers are in `WinkDuel/Classes.swift`. Every phone in the match needs this
 
 Only in the version from the branch `replay`.
 
-- **The result** says one true thing you did well, also when you lost, and from the second match on how the evening stands: "Tonight: you 2, Sam 1." It never calls a match close that wasn't.
+- **The result** says one true thing you did well, also when you lost, and from the second match on how the evening stands: "Tonight: you 2, Sam 1." It never calls a match close that wasn't. When you meet a friend again, the lobby says how it stands between you: "You and Sam so far: 7 to 5." That goes by their name and stays on your phone.
 - **One more?** is on. When someone taps **Play again**, everyone else is asked once.
-- **Ads are only a picture of one.** Nothing is loaded and nothing is earned. One may come after **Play again**, never in a match and never over the result. It counts minutes played, not matches: about one for 3 minutes of play, never two in a row, none in your first two matches, and none after a match under a minute until 5 minutes have been played. The next match waits for whoever has one.
+- **Ads are only a picture of one.** Nothing is loaded and nothing is earned. One may come after **Play again**, never in a match and never over the result. It counts minutes played, not matches: about one for 3 minutes of play, always with a match between two of them, none in your first two matches, and none after a match under a minute until 5 minutes have been played. The next match waits for whoever has one.
 - **Settings, Developer: licence and ads** compares three phones: everything open, a new player, and someone who has bought the game. Nothing can be bought yet.
 - **Share the match diary**, in the same place, is a table of this phone's matches: how long, who won, and whether people played on. No names. It never leaves the phone unless you share it.
 

@@ -319,24 +319,35 @@ final class Game: ObservableObject {
     func breaking(_ s: Int) -> Bool { others[s].map { $0.again == -1 && !silent.contains(s) } ?? false }
     /// "Tonight: you 2, Sam 1."
     var evening: String? {
-        tonight.words(seats.map { (s: Int) -> (id: Int, name: String) in
-            if s == slot { return (id: me.id, name: "you") }
-            let n = nameOf(s); return (id: others[s]?.id ?? 0, name: n == "Them" ? "they" : n)
+        tonight.words(seats.map { (s: Int) -> (key: String, name: String) in
+            if s == slot { return (key: tally(s), name: "you") }
+            let n = nameOf(s); return (key: tally(s), name: n == "Them" ? "they" : n)
         })
     }
+    /// What a player's wins are kept under: the name, or the place if there is none or two have the same.
+    private func tally(_ s: Int) -> String {
+        if s == slot { return "me" }
+        let n = Rival.id(others[s]?.name ?? "")
+        return n.isEmpty || others.values.filter({ Rival.id($0.name) == n }).count > 1 ? "place \(s)" : "name " + n
+    }
+    /// The only opponent, if they have a name.
+    private var friend: String? { others.count == 1 ? others.values.first.map(\.name).flatMap { $0.isEmpty ? nil : $0 } : nil }
+    /// "You and Sam so far: 7 to 5." In the lobby, and on the result once there is more than this evening.
+    var rivalry: String? { friend.flatMap { Rival.words($0) } }
     /// The match is over and the numbers are final.
     private func finished(_ t: Table) {
         guard !t.rules.range else { return }
         let seconds = max(0, t.stop - t.at) / 1000, won = t.win == slot
-        tonight.add(winner: t.win < 0 ? nil : won ? me.id : others[t.win]?.id)
-        let kinds: [String: Bool] = ["hit": true, "miss": false, "light not confirmed": false]
+        tonight.add(winner: t.win < 0 ? nil : tally(t.win))
+        if t.win >= 0, seats.count == 2, let friend { Rival.add(friend, won: won) }
+        let kinds: [String: Bool] = ["hit": true, "miss": false, "light not confirmed": false, "someone else after all": false]
         let told: [Bool?] = shots.dropFirst(shotsFrom).map { kinds[$0.result] }
         let run = Moment.run(told), d = UserDefaults.standard, best = "run\(kindOf(slot).id)", rate = "rate\(kindOf(slot).id)"
         let left: Double? = t.rules.kos > 0 && t.win >= 0 && !won ? others[t.win].map { Double($0.life) / Double(max(1, fullLife(t.win))) } : nil
-        moment = Moment.say(run: run, record: d.integer(forKey: best), hits: me.hit, misses: me.miss, before: d.object(forKey: rate) as? Double, left: left, winner: nameOf(t.win) == "Them" ? "They" : nameOf(t.win), dodged: others.values.map { $0.near[slot] }.reduce(0, +))
+        moment = Moment.say(run: run, record: d.integer(forKey: best), hits: me.hit, misses: me.miss, before: d.object(forKey: rate) as? Double, left: left, winner: t.win < 0 ? "" : nameOf(t.win) == "Them" ? "They" : nameOf(t.win), role: classes ? " as \(kindOf(slot).name)" : "")
         d.set(max(run, d.integer(forKey: best)), forKey: best); if me.hit + me.miss >= 10 { d.set(Double(me.hit) / Double(me.hit + me.miss), forKey: rate) }
         adDue = pass != .bought && clock.played(seconds)
-        diary.append(Entry(at: Date(), seconds: seconds, players: t.stats.filter { $0.count == 3 }.count, kind: classes ? kindOf(slot).id : -1, end: t.win < 0 ? .draw : won ? .won : .lost, mine: t.ko[slot], best: t.ko.indices.filter { $0 != slot }.map { t.ko[$0] }.max() ?? 0, build: Game.build))
+        diary.append(Entry(at: Date(), seconds: seconds, players: t.stats.filter { $0.count == 3 }.count, kind: classes ? kindOf(slot).id : -1, end: t.win < 0 ? .draw : won ? .won : .lost, mine: t.ko[slot], best: t.ko.indices.filter { $0 != slot }.map { t.ko[$0] }.max() ?? 0, due: adDue, build: Game.build))
         noted = t.rd; endedAt = clockMs(); Diary.save(diary)
     }
     /// The next match begins: people played on.
@@ -344,10 +355,11 @@ final class Game: ObservableObject {
         guard noted >= 0, noted == table.rd - 1, !diary.isEmpty else { return }
         diary[diary.count - 1].again = true; diary[diary.count - 1].wait = (clockMs() - endedAt) / 1000; noted = -1; Diary.save(diary)
     }
+    private func mark(_ f: (inout Entry) -> Void) { guard noted == table.rd, !diary.isEmpty else { return }; f(&diary[diary.count - 1]); Diary.save(diary) }
     /// The break is over, and this phone is in for the next match.
     func adOver() {
         guard ad else { return }
-        ad = false; adDue = false; clock.shown(); if noted == table.rd, !diary.isEmpty { diary[diary.count - 1].ad = true; Diary.save(diary) }
+        ad = false; mark { $0.ad = 2 }
         if link != nil, table.ph == .end { again() }
     }
     #if targetEnvironment(simulator)
@@ -1241,6 +1253,7 @@ final class Game: ObservableObject {
     }
     private func heard(_ s: Int, _ p: Player) {
         let was = others[s]; others[s] = p; called[s] = p.name
+        if p.again == -1, was?.again != -1, table.ph == .end { mark { $0.theirs = true } }
         if known[s] != p.id {                                             // someone new in this place: their totals start from nothing
             known[s] = p.id; taken[s] = 0; for k in ["s", "n", "k", "b", "c", "g"] { fed[k + "\(s)"] = nil }
             for a in 0..<4 { kod[s * 4 + a] = 0 }
@@ -1336,7 +1349,7 @@ final class Game: ObservableObject {
         guard !ad else { return }
         if noted == table.rd, !diary.isEmpty, me.again == 0, !others.values.contains(where: { $0.again == table.rd || $0.again == -1 }) { diary[diary.count - 1].first = true }
         // Whoever has a break says so: the others are asked at once, and nothing begins without this phone.
-        if adDue, !others.isEmpty { ad = true; me.again = -1; return publish() }
+        if adDue, !others.isEmpty { ad = true; adDue = false; clock.shown(); mark { $0.ad = 1 }; me.again = -1; return publish() }          // it counts from the moment it is on the screen, however it ends
         waiting = true; me.again = table.rd; publish()
     }
 

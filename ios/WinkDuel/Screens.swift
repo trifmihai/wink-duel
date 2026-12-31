@@ -137,6 +137,7 @@ struct Play: View {
     @State private var asking = false
     @State private var awake = false
     @State private var patient = false
+    @State private var overdue = false
     var body: some View {
         ZStack {
             FieldView(game: game).ignoresSafeArea()
@@ -201,6 +202,7 @@ struct Play: View {
     private var people: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !game.table.note.isEmpty { Text(game.table.note) }
+            if let r = game.rivalry { Text(r).font(.mono(15, "SemiBold")).foregroundStyle(Color.bang) }          // you have met before
             if game.classes { Roster(game: game) } else if !game.others.isEmpty { Text(crew).lineSpacing(5) }
             if host, game.others.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
@@ -226,7 +228,7 @@ struct Play: View {
             Text(game.winner.uppercased()).font(.mono(38, "Bold")).tracking(-1).leaning().padding(.leading, 7).lineLimit(1).minimumScaleFactor(0.5)
             // What you did well, and how the evening stands: something to talk about before the next one.
             if let m = game.moment { Text(m).font(.mono(14, "SemiBold")).foregroundStyle(Color.bang).lineSpacing(4).fixedSize(horizontal: false, vertical: true) }
-            if let e = game.evening { Text(e).font(.mono(14, "SemiBold")).lineSpacing(4).fixedSize(horizontal: false, vertical: true) }
+            if let e = [game.evening, game.diary.count > 1 && game.tonight.matches < 2 ? game.rivalry : nil].compactMap({ $0 }).first { Text(e).font(.mono(14, "SemiBold")).lineSpacing(4).fixedSize(horizontal: false, vertical: true) }
             if game.classes, let a = game.ahead { Text("\(a.kills) more \(a.kills == 1 ? "kill opens" : "kills open") the \(a.kind.name).").font(.mono(12)).foregroundStyle(Color.dim) }
             HStack { Spacer(); numbers("KILLS", "HITS", .mono(10.5, "SemiBold"), .dim) }.padding(.horizontal, 12)
             ForEach(Array(game.rows.enumerated()), id: \.1.id) { i, r in
@@ -252,13 +254,17 @@ struct Play: View {
             else if host, game.others.isEmpty { Text("Everyone else left."); Key(icon: "chevron.left", text: "Back to the lobby", main: true) { game.again() } }
             else if let c = game.call { Key(icon: "play.fill", text: c, main: true, lines: 2) { game.again() } }
             else if host, game.waiting, patient, game.deserted { Key(icon: "chevron.left", text: "Back to the lobby", main: true) { game.again() } }
-            else if host, game.waiting, patient { Key(icon: "play.fill", text: "Start without " + missing, main: true, lines: 2) { game.begin() } }
-            else { Key(icon: "arrow.clockwise", text: game.waiting ? "Waiting for " + missing : "Play again", main: true, lines: 2) { game.again() }.disabled(game.waiting) }
+            else if host, game.waiting, patient, !paused || overdue { Key(icon: "play.fill", text: "Start without " + missing, main: true, lines: 2) { game.begin() } }
+            else { Key(icon: "arrow.clockwise", text: game.waiting ? (paused ? "One ad, then it starts" : "Waiting for " + missing) : "Play again", main: true, lines: 2) { game.again() }.disabled(game.waiting) }
         }, full: true)
         // A thumb that is still tapping to fire must not choose anything here.
         .allowsHitTesting(awake).task { awake = false; patient = false; try? await Task.sleep(for: .seconds(0.8)); awake = true }
-        .task(id: game.waiting) { patient = false; if game.waiting { try? await Task.sleep(for: .seconds(3)); for _ in 0..<40 where !Task.isCancelled && game.others.keys.contains(where: game.breaking) { try? await Task.sleep(for: .seconds(1)) }; if !Task.isCancelled { patient = true } } }          // someone with an ad on the screen isn't left behind, but nobody waits for ever either
+        .task(id: game.waiting) { patient = false; if game.waiting { try? await Task.sleep(for: .seconds(3)); if !Task.isCancelled { patient = true } } }
+        // Someone with an ad on the screen isn't left behind, but nobody waits for ever either.
+        .task(id: paused) { overdue = false; if paused { try? await Task.sleep(for: .seconds(40)); if !Task.isCancelled { overdue = true } } }
     }
+    /// Somebody else has an ad on the screen, and is in.
+    private var paused: Bool { game.others.keys.contains { game.breaking($0) } }
     /// Who hasn't chosen to play again yet.
     private var missing: String { let m = game.others.filter { $0.value.again != game.table.rd || game.silent.contains($0.key) }.keys.sorted(); if m.count > 1, game.on(.more) { return game.list(m) }; return m.count == 1 && game.nameOf(m[0]) != "Them" ? game.nameOf(m[0]) : "the others" }
 }

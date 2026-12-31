@@ -84,7 +84,7 @@ struct BreakView: View {
             Color(red: 0.09, green: 0.1, blue: 0.13).ignoresSafeArea()
             VStack(spacing: 16) {
                 Text("TEST AD").font(.mono(34, "Bold"))
-                Text("A real ad would be here. It comes after about 3 minutes of play, only between matches, and never twice in a row.").multilineTextAlignment(.center).foregroundStyle(Color.dim).lineSpacing(5)
+                Text("A real ad would be here. It comes after about 3 minutes of play, and there is always a match between two of them.").multilineTextAlignment(.center).foregroundStyle(Color.dim).lineSpacing(5)
                 Text("Your place in the next match is kept.").multilineTextAlignment(.center).lineSpacing(5)
             }.font(.mono(14)).padding(.horizontal, 32).frame(maxWidth: 480)
             Button { game.adOver() } label: { Text(left > 0 ? "\(left)" : "CLOSE").font(.mono(16, "Bold")).frame(minWidth: 76, minHeight: 48).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(left > 0 ? Color.edge : .ink, lineWidth: 2)).contentShape(Rectangle()) }

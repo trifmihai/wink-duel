@@ -25,8 +25,10 @@ struct Entry: Codable, Equatable {
     var at: Date, seconds: Double, players: Int, kind: Int, end: End
     /// Knockouts: yours, and the most anybody else had.
     var mine: Int, best: Int
-    /// An ad came between this result and the next match.
-    var ad = false
+    /// An ad was allowed at this result, whether or not anybody played on. Compare these results with the others: only then does it show if ads make people stop.
+    var due = false
+    /// What became of it: 0 it never came, 1 it was on the screen, 2 it was closed. theirs: somebody else had one, and this phone waited.
+    var ad = 0, theirs = false
     /// The next match began in the same duel, and how many seconds after the result.
     var again = false, wait = 0.0
     /// This phone was the first one to ask for another match.
@@ -47,8 +49,8 @@ enum Diary {
     /// A table for a spreadsheet.
     static func table(_ e: [Entry]) -> String {
         let f = ISO8601DateFormatter()
-        return (["time,seconds,players,class,result,kills,best_other,ad,played_on,wait_seconds,asked_first,build"] + e.map { x in
-            [f.string(from: x.at), "\(Int(x.seconds.rounded()))", "\(x.players)", "\(x.kind)", "\(x.end)", "\(x.mine)", "\(x.best)", x.ad ? "1" : "0", x.again ? "1" : "0", x.again ? "\(Int(x.wait.rounded()))" : "", x.first ? "1" : "0", x.build].joined(separator: ",")
+        return (["time,seconds,players,class,result,kills,best_other,ad_due,ad,ad_theirs,played_on,wait_seconds,asked_first,build"] + e.map { x in
+            [f.string(from: x.at), "\(Int(x.seconds.rounded()))", "\(x.players)", "\(x.kind)", "\(x.end)", "\(x.mine)", "\(x.best)", x.due ? "1" : "0", "\(x.ad)", x.theirs ? "1" : "0", x.again ? "1" : "0", x.again ? "\(Int(x.wait.rounded()))" : "", x.first ? "1" : "0", x.build].joined(separator: ",")
         }).joined(separator: "\n") + "\n"
     }
 }
@@ -57,23 +59,38 @@ enum Diary {
 enum Moment {
     /// The most hits in a row. nil in the list: a shot that neither hit nor missed, for example at a life circle.
     static func run(_ shots: [Bool?]) -> Int { var n = 0, top = 0; for s in shots { if let s { n = s ? n + 1 : 0; top = max(top, n) } }; return top }
-    /// run: your longest one in this match. record: the longest one before it. left: how much of their life the winner still had, 0 to 1, if you lost by knockouts. dodged: shots that went just past you.
-    static func say(run: Int, record: Int, hits: Int, misses: Int, before: Double?, left: Double?, winner: String, dodged: Int) -> String? {
+    /// run: your longest one in this match. record: the longest one before it. left: how much of their life the winner still had, 0 to 1, if you lost by knockouts. role: " as Tank", because the longest run and the last match are counted for each class.
+    static func say(run: Int, record: Int, hits: Int, misses: Int, before: Double?, left: Double?, winner: String, role: String) -> String? {
         if let left, left > 0, left <= 0.34 { return "\(winner) had only \(max(1, Int((left * 100).rounded())))% life left at the end." }
-        if run >= 4, run > record { return "\(run) hits in a row. Your longest run so far." }
+        if run >= 4, run > record { return "\(run) hits in a row. Your longest run so far\(role)." }
         let shots = hits + misses, rate = shots > 0 ? Double(hits) / Double(shots) : 0
-        if shots >= 10, let before, rate >= before + 0.05 { return "\(Int((rate * 100).rounded()))% of your shots hit. Last match: \(Int((before * 100).rounded()))%." }
+        if shots >= 10, let before, rate >= before + 0.05 { return "\(Int((rate * 100).rounded()))% of your shots hit. Last time\(role): \(Int((before * 100).rounded()))%." }
         if run >= 3 { return "\(run) hits in a row." }
-        if dodged >= 3 { return "\(dodged) shots went just past you." }
         if hits > 0 { return "\(hits) \(hits == 1 ? "hit" : "hits") landed." }
         return nil
     }
 }
 
-/// Who has won how often since these phones found each other. Gone as soon as the duel is left.
+/// Who has won how often since these phones found each other. Gone as soon as the duel is left. Players are told apart by their names, so somebody who drops out and comes back keeps their wins.
 struct Tonight: Equatable {
-    private(set) var wins: [Int: Int] = [:], matches = 0
-    mutating func add(winner: Int?) { matches += 1; if let winner { wins[winner, default: 0] += 1 } }
+    private(set) var wins: [String: Int] = [:], matches = 0
+    mutating func add(winner: String?) { matches += 1; if let winner { wins[winner, default: 0] += 1 } }
     /// "Tonight: you 2, Sam 1." Only from the second match on, because the first one says nothing new.
-    func words(_ who: [(id: Int, name: String)]) -> String? { matches < 2 ? nil : "Tonight: " + who.map { "\($0.name) \(wins[$0.id] ?? 0)" }.joined(separator: ", ") + "." }
+    func words(_ who: [(key: String, name: String)]) -> String? { matches < 2 ? nil : "Tonight: " + who.map { "\($0.name) \(wins[$0.key] ?? 0)" }.joined(separator: ", ") + "." }
+}
+
+/// The score against one friend that lasts from one day to the next. Only matches of two, only on this phone, and only for somebody with a name. It is never in the diary or in a log.
+struct Rival: Codable, Equatable {
+    var mine = 0, theirs = 0
+    static let key = "rivals", most = 200
+    static func id(_ name: String) -> String { name.trimmingCharacters(in: .whitespaces).lowercased() }
+    static func load(_ d: UserDefaults = .standard) -> [String: Rival] { d.data(forKey: key).flatMap { try? JSONDecoder().decode([String: Rival].self, from: $0) } ?? [:] }
+    static func add(_ name: String, won: Bool, _ d: UserDefaults = .standard) {
+        let n = id(name); guard !n.isEmpty else { return }
+        var all = load(d); guard all[n] != nil || all.count < most else { return }
+        var r = all[n] ?? Rival(); if won { r.mine += 1 } else { r.theirs += 1 }; all[n] = r
+        if let x = try? JSONEncoder().encode(all) { d.set(x, forKey: key) }
+    }
+    /// "You and Sam so far: 7 to 5."
+    static func words(_ name: String, _ d: UserDefaults = .standard) -> String? { load(d)[id(name)].map { "You and \(name) so far: \($0.mine) to \($0.theirs)." } }
 }
