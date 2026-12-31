@@ -1,7 +1,7 @@
 name: iPhone app
 on:
   push:
-    branches: [main, iphone, classes-dev]
+    branches: [main, iphone, classes-dev, replay]
     paths: ["ios/**", "next/sound.js", ".github/workflows/app.yml"]
   workflow_dispatch:
 permissions:
@@ -21,6 +21,8 @@ jobs:
           for i in 0 1 2 3; do RUNS=24 /tmp/beacon $i/4 > /tmp/part$i & done; wait; cat /tmp/part*
           # These three have never met their limit. Any other one that fails, or a missing result, stops here.
           [ "$(cat /tmp/part* | grep -c "circle after")" -ge 30 ] && ! grep -h FAIL /tmp/part* | grep -vE "30 pictures a second|fast swings, lamps|flash without any delay"
+      - name: When an ad may come, and what the result says
+        run: swiftc -parse-as-library -o /tmp/evening ios/WinkDuel/Evening.swift ios/tests/evening.swift && /tmp/evening
       - name: No flash more than 3 times in any second
         run: cd ios/tests && cc -O2 -o /tmp/flash flash.c ../WinkDuel/Core/beacon.c -lm && /tmp/flash && cc -O2 -o /tmp/day day.c ../WinkDuel/Core/beacon.c -lm && /tmp/day
   # Free Macs are sometimes scarce, so two kinds are asked at once. One success of each part is enough.
@@ -36,7 +38,7 @@ jobs:
     timeout-minutes: 90
     env:
       # The test version with classes keeps its results, and its app file, in branches of its own.
-      KEEP: ${{ github.ref_name == 'classes-dev' && 'classes-' || '' }}checks-${{ matrix.mac }}${{ matrix.part != 'one' && format('-{0}', matrix.part) || '' }}
+      KEEP: ${{ github.ref_name == 'classes-dev' && 'classes-' || github.ref_name == 'replay' && 'replay-' || '' }}checks-${{ matrix.mac }}${{ matrix.part != 'one' && format('-{0}', matrix.part) || '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Start the simulated iPhones

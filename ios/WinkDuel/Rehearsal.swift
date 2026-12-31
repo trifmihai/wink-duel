@@ -77,7 +77,7 @@ enum Rehearsal {
     static func begin(_ g: Game, _ finder: Finder) {
         guard isOn, !began else { return }
         began = true; flash(false); note("READY")
-        g.name = me == "a" ? "Host" : "Guest"
+        g.name = me == "a" ? "Host" : "Guest"; g.pass = story == "evening" ? .none : .bought          // no ads in the older checks
         // "-lab hits=1,view=2" tries the choices of the Lab.
         var picks = Int(value("-minutes") ?? "") == 2 ? ["end": 4] : [:]
         for p in (value("-lab") ?? "").split(separator: ",") { let q = p.split(separator: "="); if q.count == 2, let n = Int(q[1]) { picks[String(q[0])] = n } }
@@ -97,7 +97,7 @@ enum Rehearsal {
                 if let d = finder.duels.first { once("in") { note("SHOT join"); note("CHECK found nearby: \(d.name)"); DispatchQueue.main.asyncAfter(deadline: .now() + 2) { g.start(join: d) } } } else if searching > 30 { once("in") { note("NOTE nearby search found nothing here, connecting directly"); g.start(here: true) } }
             }
             guard g.screen == .game else { return }
-            if let s = story { once("story") { Task { @MainActor in if s == "result" { await result(g) } else if s == "new" { await moves(g) } else if s == "classes" { await classes(g) } else if s == "taps" { await taps(g) } else if me == "a" { await kept(g) } else { await away(g) }; note(failed ? "FAIL see above" : "PASS"); note("DONE") } }; return }
+            if let s = story { once("story") { Task { @MainActor in if s == "result" { await result(g) } else if s == "evening" { await evening(g) } else if s == "new" { await moves(g) } else if s == "classes" { await classes(g) } else if s == "taps" { await taps(g) } else if me == "a" { await kept(g) } else { await away(g) }; note(failed ? "FAIL see above" : "PASS"); note("DONE") } }; return }
             if g.me.dead > 0, g.table.ph == .play { for _ in 0..<2 { g.radar.onShake?() }; if g.shaken >= 0.3 { shoot("revive") } }
             if g.table.ph == .lobby, me == "a" {
                 once("lobby") { note("SHOT lobby"); if hasPartner { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { partner = Partner() } } }
@@ -270,7 +270,7 @@ enum Rehearsal {
         let on: () -> Bool = { g.circles.contains { $0.d < $0.r * 0.6 && $0.light.state == 2 } }          // the light wanders: tap when it is in the middle
         let tank = Kind.of(1), sneak = Kind.of(2), wall = Kind.ward
         check(Kind.all.map { [$0.life, $0.damage, $0.bullets] } == [[156, 19, 15], [240, 10, 49], [55, 110, 3]] && Kind.quick.map { [$0.life, $0.damage, $0.bullets, Int($0.load)] } == [[156, 19, 10, 0], [240, 10, 49, 0], [38, 110, 3, 0]] && Kind.all.map(\.load) == [2600, 4800, 2200] && wall == 50 && tank.bite(1000 / 3) == 10 && tank.bite(1000 / 6) == 6 && tank.bite(1000 / 9) == 4 && Kind.of(0).bite(100) < 14 && sneak.bite(1) == 110 && Set(Opt.Group.allCases.flatMap { g in Opt.parts(g).flatMap(\.opts).filter { $0.group == g } }) == Set(Opt.allCases), "the classes have the numbers the council's judge chose")
-        check(Kind.all.map(\.kills) == [0, 25, 75] && Kind.all.allSatisfy { $0.open(0) }, "the menu says 0, 25 and 75 kills, and all are open")
+        check(Kind.all.map(\.kills) == [0, 25, 75] && Kind.all.allSatisfy { g.opens($0) }, "the menu says 0, 25 and 75 kills, and all are open")
         check(await until(30) { !g.others.isEmpty }, "the guest is in the lobby"); await pause(1)
         // Tank against Assassin.
         g.choose(1); check(g.me.kind == 1, "Tank is picked"); await push("classes"); await picture("classes-lobby"); await push("close"); await picture("lobby-class"); await push("setup"); await picture("setup-lobby"); await push("close")
@@ -328,6 +328,36 @@ enum Rehearsal {
         g.choose(2); check(await until(2) { life() == sneak.life / 2 && !g.held }, "Assassin at once: \(life())"); await find(g, "hide", r, nil); g.useBang(); check(g.moving, "and hides"); check(await until(4) { !g.moving }, "3 seconds later that is over"); shoot("practice-class"); await pause(1); g.leave()
         check(most <= 3, "the flash never changed the same way more than \(most) times in one second")
         note("FLASH " + pattern); note("NUMBERS none"); note("NUMBERS none"); await pause(1)
+    }
+    /// Three matches in a row: the licence, what the result says, "One more?", and an ad that keeps nobody out.
+    @MainActor private static func evening(_ g: Game) async {
+        let d = UserDefaults.standard; for k in ["diary", "clock"] { d.removeObject(forKey: k) }
+        g.pass = .none; let kills = g.kills
+        check(kills >= 25 || !g.opens(Kind.of(1)) && !g.opens(Kind.of(2)), "not bought, \(kills) kills: Tank and Assassin are closed"); g.choose(1); check(kills >= 25 || g.kind == 0, "and can't be picked"); check(kills >= 25 || g.ahead?.kills == 25 - kills, "\(g.ahead?.kills ?? 0) kills to go")
+        g.pass = .bought; g.choose(1); check(g.kind == 1, "bought: Tank can be picked"); g.pass = .none; check(kills >= 25 || g.kind == 0, "without the licence it is closed again"); g.choose(0)
+        g.wind(PlayClock()); let had = g.diary.count
+        check(await until(20) { g.screen == .game }, "a duel is open"); let q = Partner(); partner = q
+        check(await until(30) { !g.others.isEmpty }, "the guest is in the lobby"); await pause(1); await push("classes"); await picture("classes-closed"); await push("close")
+        /// Plays until the result. lost: the guest gets the one knockout it needs.
+        func play(_ lost: Bool) async {
+            check(await until(20) { g.table.ph == .play }, "the match began"); calm = true; q.calm = true; await pause(2)
+            if lost { q.score() } else { let r = g.aimRadius(UIScreen.main.bounds.width, UIScreen.main.bounds.height); for _ in 0..<90 where g.table.ph == .play && g.table.ko[0] == 0 { if g.ammo == 0 { g.leave(bullets: g.full) }; if g.circles.contains(where: { $0.d < $0.r * 0.6 && $0.light.state == 2 }) { g.tap(radius: r) }; await pause(0.35) } }
+            check(await until(15) { g.table.ph == .end }, "it ended"); await pause(1.2)
+        }
+        g.begin(); await play(true)
+        check(g.winner == "Guest wins" && g.evening == nil && !g.adDue, "first match: no score of the evening yet, and no ad"); check(g.diary.count == had + 1 && g.diary.last?.end == .lost && g.diary.last?.again == false, "one line in the diary: \(Diary.words(g.diary))"); note(numbers(g)); await picture("result-first")
+        check(await until(3) { g.call == nil }, "nobody has asked yet"); q.again(); check(await until(5) { g.call != nil }, "“One more?” is on without the Lab: \(g.call ?? "nothing")"); g.again()
+        await play(false)
+        check(g.winner == "You win" && g.evening == "Tonight: you 1, Guest 1.", "second match: \(g.evening ?? "nothing")"); check(g.moment != nil, "a true sentence: \(g.moment ?? "nothing")"); check(g.diary.suffix(2).first?.again == true && g.diary.suffix(2).first?.first == false, "the diary knows that they played on, and who asked"); check(!g.adDue, "no ad after the first two matches"); await picture("result-tonight")
+        // From here on 6 minutes have been played.
+        g.wind(PlayClock(bank: 360, matches: 5)); g.again(); q.again(); await play(true); check(g.adDue, "now an ad may come"); check(!g.ad, "but not over the result"); let rd = g.table.rd
+        g.again(); check(g.ad && g.me.again == -1 && !g.waiting, "it comes after Play again"); q.again(); await pause(2); check(g.table.rd == rd && g.table.ph == .end, "the guest is ready, but nothing begins without this phone"); await picture("ad"); check(g.call == nil, "and nobody asks over it")
+        g.adOver(); check(!g.ad && g.clock.bank < PlayClock.every, "closed, and no second one can follow"); check(await until(10) { g.table.rd == rd + 1 && g.table.ph != .end }, "the next match began at once"); check(g.diary.last?.ad == true && g.diary.last?.again == true && g.diary.last?.first == true, "the diary has the ad")
+        // The other way round: this phone is ready, and the guest has the ad.
+        await play(true); let r2 = g.table.rd; check(!g.adDue, "no ad after this one"); q.rest(); check(await until(5) { g.breaking(1) && g.call != nil }, "the guest has an ad, and this phone is asked already"); g.again(); await pause(5); check(g.table.rd == r2 && g.table.ph == .end, "the match waits for them"); await picture("ad-theirs"); q.again(); check(await until(10) { g.table.rd == r2 + 1 }, "and begins when it is over")
+        await play(true); g.wind(PlayClock(bank: 500, matches: 9)); g.pass = .bought; g.again(); q.again(); await play(true); check(!g.adDue, "bought: never an ad"); let n = g.diary.count
+        check(!Diary.table(g.diary).contains("Guest") && Diary.load().count == n, "the diary is kept, without names"); g.leave(); g.pass = .open; note("FLASH " + pattern); await pause(1)
+        FileManager.default.createFile(atPath: "\(folder)/log-\(me).txt", contents: Data(Diary.table(g.diary).utf8))
     }
     /// Every reason for a tap to fire nothing: the screen has to say it within 0.1 seconds, and each gets its picture.
     @MainActor private static func taps(_ g: Game) async {
@@ -466,6 +496,7 @@ final class Partner {
     var calm = false
     var deaf: Bool { get { link.deaf } set { link.deaf = newValue; Rehearsal.note("PARTNER connection " + (newValue ? "broken" : "back")) } }
     func again() { p.again = table.rd; link.tell(p) }
+    func rest() { p.again = -1; link.tell(p) }          // it has an ad on the screen
     private var p = Player(), table = Table(), host = Player(), taken = 0, k = 0, flashing = false, firedAt = 0.0, blindTo = 0.0, seenBang = 0, bangAt = 0.0, deafAt = 0.0, timer: Timer?
     private let ident: Int
     var told = false          // the numbers of this match are written down

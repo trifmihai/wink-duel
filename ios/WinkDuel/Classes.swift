@@ -41,9 +41,8 @@ struct Kind: Identifiable {
     static let lasts = 3000.0, wardLasts = 3500.0
     /// ms: until the first circle with your ability comes, and from using one (or missing it) to the next. You have to find it and shoot it, like the flashbang.
     static let first = 8000.0...15000.0, every = 30000.0...45000.0
-    /// This is the version for trying them out: the kills are shown, and nothing is locked.
-    static let allOpen = true
-    func open(_ kills: Int) -> Bool { Kind.allOpen || kills >= self.kills }
+    /// Earned with kills. The licence opens all of them as well, see Game.opens.
+    func open(_ kills: Int) -> Bool { kills >= self.kills }
     /// How many hits of this class knock the other one out.
     func hits(_ other: Kind) -> Int { (other.life + damage - 1) / damage }
 }
@@ -65,24 +64,27 @@ struct ClassesView: View {
                             TextField("", text: Binding(get: { game.name }, set: { game.name = String($0.prefix(10)) }), prompt: Text("YOUR NAME").foregroundStyle(Color.dim)).font(.mono(18, "Bold")).textInputAutocapitalization(.characters).autocorrectionDisabled().submitLabel(.done).padding(.horizontal, 12).frame(minHeight: 48).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.edge)).accessibilityLabel("Your name").padding(.bottom, 8)
                         }
                         Text("CLASS, TAP ONE TO PLAY IT").font(.mono(12, "SemiBold")).foregroundStyle(Color.dim)
-                        Text("You have \(game.kills) \(game.kills == 1 ? "kill" : "kills"). In this test version every class is open.").foregroundStyle(Color.dim).lineSpacing(4)
+                        Text("You have \(game.kills) \(game.kills == 1 ? "kill" : "kills"). \(game.pass == .open ? "In this test version every class is open." : game.pass == .bought ? "The full game is yours, so every class is open." : "Kills open classes. No class is stronger than another.")").foregroundStyle(Color.dim).lineSpacing(4)
                         if !game.classes { Text("Classes are switched off in the Lab, page New.").foregroundStyle(Color.hot).lineSpacing(4) }
                     }.fixedSize(horizontal: false, vertical: true)
                     ForEach(game.kinds) { k in card(k) }
+                    if game.pass == .none {
+                        VStack(alignment: .leading, spacing: 8) { Text("FULL GAME").font(.mono(15, "Bold")); Text("One payment, no subscription. Opens every class at once and removes all ads. It isn’t on sale in this test version.").foregroundStyle(Color.dim).lineSpacing(4).fixedSize(horizontal: false, vertical: true) }.plate().accessibilityElement(children: .combine)
+                    }
                 }.padding(.horizontal, 20).padding(.vertical, 14).frame(maxWidth: 560, alignment: .leading).frame(maxWidth: .infinity)
             }
         }
         .font(.mono(13)).foregroundStyle(Color.ink).background(Color(red: 0.03, green: 0.03, blue: 0.036).ignoresSafeArea()).preferredColorScheme(.dark)
     }
     private func card(_ k: Kind) -> some View {
-        let mine = game.kind == k.id, open = k.open(game.kills)
+        let mine = game.kind == k.id, open = game.opens(k)
         return Button { game.choose(k.id) } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
                     Badge(kind: k, lit: mine, size: 36)
                     VStack(alignment: .leading, spacing: 3) { Text(k.name.uppercased()).font(.mono(19, "Bold")); Text(k.role).font(.mono(12)).foregroundStyle(Color.dim).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
                     Spacer(minLength: 4)
-                    Text(k.kills == 0 ? "FROM THE START" : "\(k.kills) KILLS").font(.mono(12, "SemiBold")).foregroundStyle(k.kills == 0 ? Color.dim : .bang)
+                    Text(k.kills == 0 ? "FROM THE START" : !open ? "\(k.kills - game.kills) MORE" : "\(k.kills) KILLS").font(.mono(12, "SemiBold")).foregroundStyle(k.kills == 0 ? Color.dim : .bang)
                 }
                 Stats(kind: k)
                 // The details only of the one you play: three times all of it is too much to read.

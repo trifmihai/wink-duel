@@ -180,7 +180,7 @@ final class Game: ObservableObject {
     /// "Sam", or "Sam (Tank)" when everyone plays a class.
     func titled(_ s: Int, _ you: String) -> String { let n = s == slot ? you : nameOf(s); return classes ? "\(n) (\(kindOf(s).name))" : n }
     func choose(_ k: Int) {
-        guard Kind.of(k).open(kills) else { return }
+        guard opens(Kind.of(k)) else { return }
         kind = Kind.of(k).id; UserDefaults.standard.set(kind, forKey: "kind"); haptics.play(.tick)
         if practice { drop(); me.kind = kind; loadTo = 0; me.life = fullLife(slot) / 2; me.prot = 0; bangSky = nil; bangAt = 0; ammo = full } else if link != nil, table.ph == .lobby { me.kind = kind; publish() } else if link != nil, table.ph == .end { me.want = kind + 1; publish() }
     }
@@ -295,6 +295,65 @@ final class Game: ObservableObject {
     func listen(_ on: Bool) { if on { sound.start(); haptics.start() } else { sound.hush(); if screen != .game { sound.stop(); haptics.stop() } } }
     private(set) var changes: [String] = []                           // what differed from normal in the last match
 
+    // ---- around the matches, see Evening.swift
+    /// For trying it out: what this phone pretends about the licence. There is nothing to buy yet.
+    enum Pass: Int, CaseIterable { case open, none, bought
+        var name: String { ["All open", "Not bought", "Bought"][rawValue] }
+        var says: String { ["Every class is open, and test ads come after matches.", "As a new player: classes open with kills, and test ads come after matches.", "Every class is open, and there are never any ads."][rawValue] }
+    }
+    @Published var pass = Pass(rawValue: UserDefaults.standard.integer(forKey: "pass")) ?? .open { didSet { UserDefaults.standard.set(pass.rawValue, forKey: "pass"); if !opens(Kind.of(kind)) { choose(0) } } }
+    /// Whether this phone's player may play a class: bought, or earned with kills. What was earned stays, whatever happens to the licence.
+    func opens(_ k: Kind) -> Bool { pass != .none || k.open(kills) }
+    /// The class that opens next, and how many kills are missing.
+    var ahead: (kind: Kind, kills: Int)? { pass != .none ? nil : Kind.all.filter { !opens($0) }.min { $0.kills < $1.kills }.map { ($0, $0.kills - kills) } }
+    /// A break is on the screen of this phone. The match can't begin until it is over.
+    @Published private(set) var ad = false
+    /// One may come before the next match.
+    private(set) var adDue = false
+    private(set) var clock = UserDefaults.standard.data(forKey: "clock").flatMap { try? JSONDecoder().decode(PlayClock.self, from: $0) } ?? PlayClock() { didSet { if let d = try? JSONEncoder().encode(clock) { UserDefaults.standard.set(d, forKey: "clock") } } }
+    @Published private(set) var tonight = Tonight()
+    @Published private(set) var moment: String?
+    @Published private(set) var diary = Diary.load()
+    private var shotsFrom = 0, endedAt = 0.0, noted = -1          // noted: the round the newest line of the diary is about, -1: none in this duel
+    /// Someone else is in, and has a break on the screen.
+    func breaking(_ s: Int) -> Bool { others[s].map { $0.again == -1 && !silent.contains(s) } ?? false }
+    /// "Tonight: you 2, Sam 1."
+    var evening: String? {
+        tonight.words(seats.map { (s: Int) -> (id: Int, name: String) in
+            if s == slot { return (id: me.id, name: "you") }
+            let n = nameOf(s); return (id: others[s]?.id ?? 0, name: n == "Them" ? "they" : n)
+        })
+    }
+    /// The match is over and the numbers are final.
+    private func finished(_ t: Table) {
+        guard !t.rules.range else { return }
+        let seconds = max(0, t.stop - t.at) / 1000, won = t.win == slot
+        tonight.add(winner: t.win < 0 ? nil : won ? me.id : others[t.win]?.id)
+        let kinds: [String: Bool] = ["hit": true, "miss": false, "light not confirmed": false]
+        let told: [Bool?] = shots.dropFirst(shotsFrom).map { kinds[$0.result] }
+        let run = Moment.run(told), d = UserDefaults.standard, best = "run\(kindOf(slot).id)", rate = "rate\(kindOf(slot).id)"
+        let left: Double? = t.rules.kos > 0 && t.win >= 0 && !won ? others[t.win].map { Double($0.life) / Double(max(1, fullLife(t.win))) } : nil
+        moment = Moment.say(run: run, record: d.integer(forKey: best), hits: me.hit, misses: me.miss, before: d.object(forKey: rate) as? Double, left: left, winner: nameOf(t.win) == "Them" ? "They" : nameOf(t.win), dodged: others.values.map { $0.near[slot] }.reduce(0, +))
+        d.set(max(run, d.integer(forKey: best)), forKey: best); if me.hit + me.miss >= 10 { d.set(Double(me.hit) / Double(me.hit + me.miss), forKey: rate) }
+        adDue = pass != .bought && clock.played(seconds)
+        diary.append(Entry(at: Date(), seconds: seconds, players: t.stats.filter { $0.count == 3 }.count, kind: classes ? kindOf(slot).id : -1, end: t.win < 0 ? .draw : won ? .won : .lost, mine: t.ko[slot], best: t.ko.indices.filter { $0 != slot }.map { t.ko[$0] }.max() ?? 0, build: Game.build))
+        noted = t.rd; endedAt = clockMs(); Diary.save(diary)
+    }
+    /// The next match begins: people played on.
+    private func playedOn() {
+        guard noted >= 0, noted == table.rd - 1, !diary.isEmpty else { return }
+        diary[diary.count - 1].again = true; diary[diary.count - 1].wait = (clockMs() - endedAt) / 1000; noted = -1; Diary.save(diary)
+    }
+    /// The break is over, and this phone is in for the next match.
+    func adOver() {
+        guard ad else { return }
+        ad = false; adDue = false; clock.shown(); if noted == table.rd, !diary.isEmpty { diary[diary.count - 1].ad = true; Diary.save(diary) }
+        if link != nil, table.ph == .end { again() }
+    }
+    #if targetEnvironment(simulator)
+    func wind(_ c: PlayClock) { clock = c }
+    #endif
+
     init() {
         let d = UserDefaults.standard
         name = d.string(forKey: "name") ?? ""
@@ -336,7 +395,7 @@ final class Game: ObservableObject {
             }
             torch.device = camera.device; refused = false
             name = Player.tidy(name)
-            ident = .random(in: 1...99_999); known = [0, 0, 0, 0]; late4 = []; called = [:]; over = ""; quiet = false; away = false; falling = false; mayEnd = 0; fallRd = -1; calledRd = -1; calls = 0; drops = []; logged = 0; hidden = false; silent = []; blinds = []; downs = 0; firedAt = 0; me = Player(); me = fresh(); others = [:]; slot = 0; round = -1; shots = []; uses = []; watched = []; quick = []; waiting = false
+            ident = .random(in: 1...99_999); known = [0, 0, 0, 0]; late4 = []; called = [:]; over = ""; quiet = false; away = false; falling = false; mayEnd = 0; fallRd = -1; calledRd = -1; calls = 0; drops = []; logged = 0; hidden = false; silent = []; blinds = []; downs = 0; firedAt = 0; me = Player(); me = fresh(); others = [:]; slot = 0; round = -1; shots = []; uses = []; watched = []; quick = []; waiting = false; tonight = Tonight(); moment = nil; noted = -1; ad = false; adDue = false; shotsFrom = 0
             if host || join != nil || here {
                 practice = false
                 let l = Link(host: host); link = l
@@ -397,7 +456,7 @@ final class Game: ObservableObject {
         torch.stop(); camera.stop(); radar.stop(); haptics.stop(); sound.muffle(16000); sound.stop(); lens.show(nil, 0); lens.crack(0)
         field?.calmDown()
         UIApplication.shared.isIdleTimerDisabled = false
-        busy = false; practice = false; over = ""; quiet = false; away = false; falling = false; hidden = false; silent = []; blind = false; drop(); test = nil; table = Table(); me = Player(); others = [:]; say = ""; big = ""; tag = nil; circles = []; glass = []; maybe = nil; target = nil; left = -1; shaken = 0; clearSky()
+        ad = false; busy = false; practice = false; over = ""; quiet = false; away = false; falling = false; hidden = false; silent = []; blind = false; drop(); test = nil; table = Table(); me = Player(); others = [:]; say = ""; big = ""; tag = nil; circles = []; glass = []; maybe = nil; target = nil; left = -1; shaken = 0; clearSky()
         screen = .home; message = why
     }
     func awake(_ on: Bool) {
@@ -420,7 +479,7 @@ final class Game: ObservableObject {
     /// The Lab's idea "One more?": someone tapped Play again and you haven't yet. The words on your key.
     var call: String? {
         guard table.ph == .end, !falling, !waiting, over.isEmpty, on(.more) else { return nil }
-        let s = others.filter { $0.value.again == table.rd }.keys.sorted(); guard let f = s.first else { return nil }
+        let s = others.filter { $0.value.again == table.rd || $0.value.again == -1 }.keys.sorted(); guard !ad, let f = s.first else { return nil }
         return (s.count > 1 ? list(s) + " want" : nameOf(f) == "Them" ? "They want" : nameOf(f) + " wants") + " one more. I’m in"
     }
     private func theyAre(_ s: Int, _ them: String, _ named: String) -> String { let n = nameOf(s); return n == "Them" ? them : n + " " + named }
@@ -1170,6 +1229,7 @@ final class Game: ObservableObject {
 
     // ---- the match
     private func newRound() {
+        playedOn(); ad = false; adDue = false; shotsFrom = shots.count
         me = fresh(); me.rd = table.rd; round = table.rd; quick = []; ringAt = [:]; there = 0; lost = 0; losses = 0; fellAt = [:]; grudge = nil; hurtAt = 0; firedAt = 0; over = ""; falling = false; stops = [:]; toLoad = []; unhint()
         // Joining a match that is already going: hits from before were meant for someone else.
         late4 = table.ph == .play ? Set(0..<4) : []; if table.ph == .play { me.prot = time + Game.safe }
@@ -1249,7 +1309,7 @@ final class Game: ObservableObject {
         if t.ph == .end, before.ph != .end {
             fall(t); torch.stop(); link?.clearChanges(); if !falling { me.dead = 0 }; clearSky(); drop(); blind = false; big = ""; say = ""; sound.muffle(16000)
             guard me.rd == t.rd else { return }                               // you only just came in: this was not your match
-            if !falling { curtain() }; write()
+            if !falling { curtain() }; finished(t); write()
             changes = Lab.words(Lab.shared(t.rules.lab)) + Lab.words(lab.filter { Opt(rawValue: $0.key)?.shared == false })
             let s = quick.sorted(); Lab.add(Lab.Match(changes: changes, shots: me.hit + me.miss, hits: me.hit, circle: s.isEmpty ? -1 : s[s.count / 2], result: winner))
         }
@@ -1273,6 +1333,10 @@ final class Game: ObservableObject {
     var deserted: Bool { others.keys.allSatisfy { silent.contains($0) } }
     func again() {
         if link?.host == true, others.isEmpty || deserted && waiting { var t = table; t.ph = .lobby; t.note = "Everyone else left."; waiting = false; return decide(t) }
+        guard !ad else { return }
+        if noted == table.rd, !diary.isEmpty, me.again == 0, !others.values.contains(where: { $0.again == table.rd || $0.again == -1 }) { diary[diary.count - 1].first = true }
+        // Whoever has a break says so: the others are asked at once, and nothing begins without this phone.
+        if adDue, !others.isEmpty { ad = true; me.again = -1; return publish() }
         waiting = true; me.again = table.rd; publish()
     }
 

@@ -45,10 +45,12 @@ if [ "$3" = one ]; then
   # Tank, Assassin and Soldier, each rule with a known right answer.
   MORE="-story classes -kinds 1,2"; play classes 330 0 Classes "" "$A:a"; C=$?; say "one phone, the classes: $([ $C = 0 ] && echo PASSED || echo FAILED)"
   MORE=""
+  # The licence, three results in a row, "One more?" and an ad between two matches.
+  MORE="-story evening -kinds 0,0"; play evening 420 0 Home end=0 "$A:a"; E=$?; say "one phone, a whole evening: $([ $E = 0 ] && echo PASSED || echo FAILED)"
   # Every reason for a tap to fire nothing has to be on the screen within 0.1 seconds.
   MORE="-story taps"; play taps 700 0 Settings fall=1,kinds=1 "$A:a"; K=$?; say "one phone, every reason a tap can do nothing: $([ $K = 0 ] && echo PASSED || echo FAILED)"
   MORE=""
-  exit $(( R + Q + W + N + C + K ))
+  exit $(( R + Q + W + N + C + K + E ))
 elif [ "$3" = monsters ]; then      # the small phone alone on its own Mac, so that the five monsters get a fair match
   ready "$B" a || exit 1; sim 240 launch "$B" $ID >/dev/null 2>&1; sleep 8; sim 60 terminate "$B" $ID >/dev/null 2>&1
   MORE="-dark 1 -hide 1"      # as dark as a home in the evening, and nobody in sight for a while

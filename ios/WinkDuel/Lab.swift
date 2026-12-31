@@ -62,7 +62,7 @@ enum Opt: String, CaseIterable, Identifiable {
         case .loud: return box("Loud means close", false, "When someone fires, you hear how near they are: loud and sharp in your room, softer from the next one, faint and dull from far away. Fun because every shot gives away where you are. The iPhones measure it by radio: 11 or later on both sides, but not SE or 16e. When they can’t, shots sound as always.")
         case .clear: return box("Flashbang: the white only clears while you hold your phone up", false, "Fun because hiding your light no longer saves you. After 6 seconds it clears in any case. Flashbangs also come after 1 kill or death, not 2.")
         case .cat: return box("Copycat", false, "A blue circle comes in the first 20 seconds. Shoot it, then press its button whenever you like. Every phone fizzes for 1.5 seconds. Whoever then holds their phone like you is hit: pointed ahead goes white, pointed at the floor loses 50 life, but never the last 25. Fun because you have to guess their arm, and they yours.")
-        case .more: return box("One more? Ask everyone once", false, "When someone taps Play again, every other phone ticks once and its key says who wants another round. Fun because the next one starts while everyone is still laughing. Doing nothing means no.")
+        case .more: return box("One more? Ask everyone once", true, "When someone taps Play again, every other phone ticks once and its key says who wants another round. Fun because the next one starts while everyone is still laughing. Doing nothing means no.")
         case .fall: return box("Last fall", false, "After the deciding knockout: 4 seconds of red for whoever fell, and a clear view of it for everyone else. Then the result. Fun because the end is a moment, not a list. Only when the match ends by kills.")
         case .last: return box("The last bullet counts double", false, "Fun because an almost empty gun becomes a choice: reload now, or risk the big one.")
         case .revenge: return box("Revenge: the first hit on whoever knocked you out counts double", false, "Fun because being knocked out gives you someone to hunt.")
@@ -170,7 +170,7 @@ struct LabView: View {
             }.padding(.horizontal, 20)
             ScrollView {
                 VStack(alignment: .leading, spacing: 9) {
-                    if group == .match { top } else if group == .new { Text(locked ? "The host chooses these for everyone, except the soft tick." : "Ideas to try. In this test version Classes are on, everything else is off until you want it.").foregroundStyle(Color.dim) } else { EmptyView() }
+                    if group == .match { top } else if group == .new { Text(locked ? "The host chooses these for everyone, except the soft tick." : "Ideas to try. In this test version Classes and “One more?” are on, everything else is off until you want it.").foregroundStyle(Color.dim) } else { EmptyView() }
                     ForEach(Opt.parts(group)) { p in fold(p.title, p.note, p.icon, p.opts.filter { game.pick($0) != $0.normal }.count) { ForEach(p.opts) { o in row(o) }; if group == .match, p.opts.contains(.end) { history } } }
                 }.padding(.horizontal, 20).padding(.vertical, 16).frame(maxWidth: 560, alignment: .leading).frame(maxWidth: .infinity)
             }.id(group)

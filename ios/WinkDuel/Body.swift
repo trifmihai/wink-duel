@@ -52,6 +52,47 @@ struct LoadPicker: View {
         }
     }
 }
+/// Only for developers: what the game is like for a new player, and for someone who has bought it.
+struct PassPicker: View {
+    @ObservedObject var game: Game
+    @State private var share: URL?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Head(text: "Developer: licence and ads")
+            HStack(spacing: 0) {
+                ForEach(Game.Pass.allCases, id: \.self) { p in
+                    let on = game.pass == p
+                    Button { game.pass = p; game.haptics.play(.tick) } label: { Text(p.name.uppercased()).font(.mono(12.5, "SemiBold")).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(on ? Color.black : .ink).padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 46).background(on ? Color.ink : .clear).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).accessibilityLabel("Licence: \(p.name)").accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }.overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.edge)).clipShape(RoundedRectangle(cornerRadius: 3))
+            Text(game.pass.says + " No real ad is loaded, and nothing can be bought yet.").font(.mono(12)).foregroundStyle(Color.dim).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+            Row(icon: "square.and.arrow.up", title: "Share the match diary", note: Diary.words(game.diary)) {
+                let u = FileManager.default.temporaryDirectory.appendingPathComponent("wink-duel-diary.csv")
+                if (try? Diary.table(game.diary).write(to: u, atomically: true, encoding: .utf8)) != nil { share = u }
+            }.disabled(game.diary.isEmpty)
+        }.sheet(item: $share) { u in ShareSheet(url: u) }
+    }
+}
+/// Where an ad will be. It is only a picture of one: it loads nothing, and it can be closed after 5 seconds. Nothing moves or flashes.
+struct BreakView: View {
+    @ObservedObject var game: Game
+    static let wait = 5
+    @State private var left = BreakView.wait
+    var body: some View {
+        ZStack {
+            Color(red: 0.09, green: 0.1, blue: 0.13).ignoresSafeArea()
+            VStack(spacing: 16) {
+                Text("TEST AD").font(.mono(34, "Bold"))
+                Text("A real ad would be here. It comes after about 3 minutes of play, only between matches, and never twice in a row.").multilineTextAlignment(.center).foregroundStyle(Color.dim).lineSpacing(5)
+                Text("Your place in the next match is kept.").multilineTextAlignment(.center).lineSpacing(5)
+            }.font(.mono(14)).padding(.horizontal, 32).frame(maxWidth: 480)
+            Button { game.adOver() } label: { Text(left > 0 ? "\(left)" : "CLOSE").font(.mono(16, "Bold")).frame(minWidth: 76, minHeight: 48).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(left > 0 ? Color.edge : .ink, lineWidth: 2)).contentShape(Rectangle()) }
+                .buttonStyle(.plain).disabled(left > 0).accessibilityLabel(left > 0 ? "You can close this in \(left) seconds" : "Close the ad")
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.trailing, 16).padding(.top, 10)
+        }.foregroundStyle(Color.ink).task { while left > 0 { try? await Task.sleep(for: .seconds(1)); if Task.isCancelled { return }; left -= 1 } }
+    }
+}
 /// Soldier, Tank or Assassin with one tap.
 struct KindPicker: View {
     @ObservedObject var game: Game
@@ -60,7 +101,7 @@ struct KindPicker: View {
             ForEach(Kind.all) { k in
                 let on = game.kind == k.id
                 Button { game.choose(k.id) } label: { HStack(spacing: 6) { Image(systemName: k.icon).font(.system(size: 12, weight: .bold)); Text(k.name.uppercased()).font(.mono(12.5, "SemiBold")).lineLimit(1).minimumScaleFactor(0.75) }.foregroundStyle(on ? Color.black : .ink).padding(.horizontal, 3).frame(maxWidth: .infinity, minHeight: 46).background(on ? Color.ink : .clear).contentShape(Rectangle()) }
-                    .buttonStyle(.plain).disabled(!k.open(game.kills)).accessibilityLabel("Play as \(k.name)").accessibilityAddTraits(on ? .isSelected : [])
+                    .buttonStyle(.plain).disabled(!game.opens(k)).opacity(game.opens(k) ? 1 : 0.4).accessibilityLabel("Play as \(k.name)").accessibilityAddTraits(on ? .isSelected : [])
             }
         }.overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.edge)).clipShape(RoundedRectangle(cornerRadius: 3))
     }
@@ -138,6 +179,7 @@ struct SettingsView: View {
                     if !Sounds.slots.isEmpty { Row(icon: "speaker.wave.2.fill", title: "Sounds", note: "Hear every gun and voice, and pick the one you like.") { page = .sounds } }
                     Row(icon: "slider.horizontal.3", title: "Lab", note: n == 0 ? "All rules, ideas to try, look and feel. Everything is normal." : "All rules, ideas to try, look and feel. \(n) changed.") { page = .lab }
                     LoadPicker(game: game).padding(.top, 14)
+                    PassPicker(game: game).padding(.top, 14)
                     Head(text: "Good to know").padding(.top, 14)
                     Row(icon: "exclamationmark.triangle.fill", title: "Safety", note: "Flashing lights, distance, the monster.") { page = .safety }
                     if let u = game.saved { Row(icon: "square.and.arrow.up", title: "Share the last match log", note: "Numbers only, no pictures and no names.") { share = u } }

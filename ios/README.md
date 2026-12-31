@@ -66,6 +66,18 @@ Nobody starts with an ability. Its circle comes somewhere in the room 8 to 15 se
 
 All numbers are in `WinkDuel/Classes.swift`. Every phone in the match needs this version.
 
+## Playing again, ads and the licence (test version, build 32)
+
+Only in the version from the branch `replay`.
+
+- **The result** says one true thing you did well, also when you lost, and from the second match on how the evening stands: "Tonight: you 2, Sam 1." It never calls a match close that wasn't.
+- **One more?** is on. When someone taps **Play again**, everyone else is asked once.
+- **Ads are only a picture of one.** Nothing is loaded and nothing is earned. One may come after **Play again**, never in a match and never over the result. It counts minutes played, not matches: about one for 3 minutes of play, never two in a row, none in your first two matches, and none after a match under a minute until 5 minutes have been played. The next match waits for whoever has one.
+- **Settings, Developer: licence and ads** compares three phones: everything open, a new player, and someone who has bought the game. Nothing can be bought yet.
+- **Share the match diary**, in the same place, is a table of this phone's matches: how long, who won, and whether people played on. No names. It never leaves the phone unless you share it.
+
+The rules are in `WinkDuel/Evening.swift`, and `tests/evening.swift` checks them.
+
 ## When a tap fires nothing
 
 The screen says why, and there is no reason it doesn't show: `Game.stop` is the only place that can hold back a shot, and the screen reads the same place.

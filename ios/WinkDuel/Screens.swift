@@ -156,6 +156,7 @@ struct Play: View {
                 Button { cross() } label: { symbol("xmark") }.accessibilityLabel("Leave the duel")
                 if game.practice { Button { page = .setup } label: { symbol("gearshape.fill") }.accessibilityLabel("Class, sounds and settings") }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.trailing, 10).padding(.top, 4)
+            if game.ad { BreakView(game: game) }
         }
         .sheet(item: $share) { u in ShareSheet(url: u) }
         .fullScreenCover(item: $page) { p in PageView(game: game, page: p) { page = nil } }
@@ -223,6 +224,10 @@ struct Play: View {
         panel(Group {
             Bar(text: "Result")
             Text(game.winner.uppercased()).font(.mono(38, "Bold")).tracking(-1).leaning().padding(.leading, 7).lineLimit(1).minimumScaleFactor(0.5)
+            // What you did well, and how the evening stands: something to talk about before the next one.
+            if let m = game.moment { Text(m).font(.mono(14, "SemiBold")).foregroundStyle(Color.bang).lineSpacing(4).fixedSize(horizontal: false, vertical: true) }
+            if let e = game.evening { Text(e).font(.mono(14, "SemiBold")).lineSpacing(4).fixedSize(horizontal: false, vertical: true) }
+            if game.classes, let a = game.ahead { Text("\(a.kills) more \(a.kills == 1 ? "kill opens" : "kills open") the \(a.kind.name).").font(.mono(12)).foregroundStyle(Color.dim) }
             HStack { Spacer(); numbers("KILLS", "HITS", .mono(10.5, "SemiBold"), .dim) }.padding(.horizontal, 12)
             ForEach(Array(game.rows.enumerated()), id: \.1.id) { i, r in
                 HStack {
@@ -252,7 +257,7 @@ struct Play: View {
         }, full: true)
         // A thumb that is still tapping to fire must not choose anything here.
         .allowsHitTesting(awake).task { awake = false; patient = false; try? await Task.sleep(for: .seconds(0.8)); awake = true }
-        .task(id: game.waiting) { patient = false; if game.waiting { try? await Task.sleep(for: .seconds(3)); if !Task.isCancelled { patient = true } } }
+        .task(id: game.waiting) { patient = false; if game.waiting { try? await Task.sleep(for: .seconds(3)); for _ in 0..<40 where !Task.isCancelled && game.others.keys.contains(where: game.breaking) { try? await Task.sleep(for: .seconds(1)) }; if !Task.isCancelled { patient = true } } }          // someone with an ad on the screen isn't left behind, but nobody waits for ever either
     }
     /// Who hasn't chosen to play again yet.
     private var missing: String { let m = game.others.filter { $0.value.again != game.table.rd || game.silent.contains($0.key) }.keys.sorted(); if m.count > 1, game.on(.more) { return game.list(m) }; return m.count == 1 && game.nameOf(m[0]) != "Them" ? game.nameOf(m[0]) : "the others" }
