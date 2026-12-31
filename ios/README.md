@@ -82,7 +82,7 @@ The rules are in `WinkDuel/Evening.swift`, and `tests/evening.swift` checks them
 
 From the branch `testers`: build 32 without its developer options. The reload version (it is always **Ring**), the pretend licence and the match diary can't be reached, and what an older build had stored for them is ignored. Every class is open and the test ads stay. To have the options back, build with `SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEVELOPER`.
 
-Before the first match on a phone, a page says plainly how much the game flashes. Everyone decides for themselves.
+Before the first match on a phone, a page says plainly how much the game flashes. Everyone decides for themselves. It is `WarningView` in `WinkDuel/Screens.swift`, and `rehearse.sh` tries it at the start of the evening check.
 
 ## When a tap fires nothing
 
