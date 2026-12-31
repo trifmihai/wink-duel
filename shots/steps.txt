@@ -1,0 +1,6 @@
+18:03:56 com.apple.CoreSimulator.SimRuntime.iOS-26-5, starting the more phone
+18:04:02 asked it to start
+18:34:03 a is on
+18:34:37 a has the app
+18:49:49 b did not start in 15 minutes
+18:49:49 FAIL no second phone, so the small phone and the two-phone match were not tested
