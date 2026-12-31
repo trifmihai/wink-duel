@@ -1,0 +1,163 @@
+06:10:37 com.apple.CoreSimulator.SimRuntime.iOS-26-5, starting the more phone
+06:10:40 asked it to start
+06:15:51 a is on
+06:16:06 a has the app
+06:18:57 b is on
+06:19:20 b has the app
+06:31:30 the Mac's load is 368 on 3 processors
+06:34:53 the Mac's load is 151 on 3 processors
+06:35:45 /Users/runner/work/wink-duel/wink-duel/shots/away1: go, load { 280.93 267.19 228.92 }
+06:35:45 a: READY
+06:35:45 a: LAB Classes: off. The match ends: 5 minutes
+06:35:45 b: READY
+06:35:46 b: LAB Classes: off. The match ends: 5 minutes
+06:36:26 b: SHOT join
+06:36:28 b: CHECK found nearby: Host
+06:36:36 a: CHECK two others are in the lobby
+06:36:36 a: CHECK the match began
+06:36:38 a: CHECK one place was given up after a long silence
+06:36:43 b: SAYS Connecting…
+06:36:45 b: CHECK the match began
+06:36:47 b: CHECK the host can't be reached
+06:37:50 b: SHOT away
+06:39:17 a, read at the end: CHECK that player is back
+06:39:26 a, read at the end: CHECK the same match is still going
+06:39:34 a, read at the end: NUMBERS none
+06:39:48 a, read at the end: PASS
+06:40:00 a, read at the end: DONE
+06:40:14 b, read at the end: CHECK still in the match, still trying
+06:40:17 b, read at the end: CHECK its flash stays dark meanwhile, so nobody is taken for someone else
+06:40:19 b, read at the end: CHECK back in
+06:40:22 b, read at the end: CHECK it flashes again
+06:40:23 b, read at the end: SHOT back
+06:40:24 b, read at the end: CHECK it is the same match
+06:40:25 b, read at the end: NUMBERS none
+06:40:26 b, read at the end: PASS
+06:40:27 b, read at the end: DONE
+06:40:54 final numbers, knockouts/hits/misses: NUMBERS none NUMBERS none 
+06:40:54 away, try 60: PASSED
+06:44:18 the Mac's load is 182 on 3 processors
+06:44:52 /Users/runner/work/wink-duel/wink-duel/shots/away2: go, load { 145.72 279.49 274.22 }
+06:44:52 a: READY
+06:44:52 a: LAB Classes: off. The match ends: 5 minutes
+06:44:52 b: READY
+06:44:52 b: LAB Classes: off. The match ends: 5 minutes
+06:45:06 b: SHOT join
+06:45:06 b: CHECK found nearby: Host
+06:45:08 a: CHECK two others are in the lobby
+06:45:08 b: SAYS Connecting…
+06:45:16 a: CHECK the match began
+06:45:16 b: CHECK the match began
+06:45:49 a: CHECK one place was given up after a long silence
+06:45:55 b: CHECK the host can't be reached
+06:46:26 b: SHOT away
+06:47:39 a, read at the end: CHECK that player is back
+06:47:39 a, read at the end: CHECK the same match is still going
+06:47:39 a, read at the end: NUMBERS none
+06:47:39 a, read at the end: PASS
+06:47:39 a, read at the end: DONE
+06:47:40 b, read at the end: CHECK still in the match, still trying
+06:47:40 b, read at the end: CHECK its flash stays dark meanwhile, so nobody is taken for someone else
+06:47:40 b, read at the end: CHECK back in
+06:47:42 b, read at the end: CHECK it flashes again
+06:47:44 b, read at the end: SHOT back
+06:47:47 b, read at the end: CHECK it is the same match
+06:47:48 b, read at the end: NUMBERS none
+06:47:49 b, read at the end: PASS
+06:47:50 b, read at the end: DONE
+06:50:30 final numbers, knockouts/hits/misses: NUMBERS none NUMBERS 0:0/0/0 1:0/0/0 2:0/0/0 3: NUMBERS none 
+06:50:30 FAIL the numbers differ
+06:50:30 away, try 60: FAILED
+06:53:55 the Mac's load is 327 on 3 processors
+06:54:16 /Users/runner/work/wink-duel/wink-duel/shots/away3: go, load { 314.29 319.36 303.96 }
+06:54:16 a: READY
+06:54:16 a: LAB Classes: off. The match ends: 5 minutes
+06:54:16 b: READY
+06:54:16 b: LAB Classes: off. The match ends: 5 minutes
+06:54:19 b: SHOT join
+06:54:19 b: CHECK found nearby: Host
+06:54:21 a: CHECK two others are in the lobby
+06:54:21 b: SAYS Connecting…
+06:54:26 a: CHECK the match began
+06:54:26 b: CHECK the match began
+06:54:53 b: CHECK the host can't be reached
+06:55:19 b: SHOT away
+06:55:27 a: CHECK one place was given up after a long silence
+06:55:30 a: CHECK that player is back
+06:55:31 a: CHECK the same match is still going
+06:55:34 a: NUMBERS none
+06:55:36 a: PASS
+06:55:36 a: DONE
+06:55:36 b: CHECK still in the match, still trying
+06:55:37 b: CHECK its flash stays dark meanwhile, so nobody is taken for someone else
+06:55:39 b: CHECK back in
+06:55:40 b: CHECK it flashes again
+06:56:16 b: SHOT back
+06:56:18 b: CHECK it is the same match
+06:56:19 b: NUMBERS none
+06:56:20 b: PASS
+06:56:21 b: DONE
+06:57:39 final numbers, knockouts/hits/misses: NUMBERS none NUMBERS none 
+06:57:39 away, try 60: PASSED
+07:01:03 the Mac's load is 212 on 3 processors
+07:01:39 /Users/runner/work/wink-duel/wink-duel/shots/away4: go, load { 274.89 305.43 310.16 }
+07:01:42 a: READY
+07:01:42 a: LAB Classes: off. The match ends: 5 minutes
+07:01:49 b: READY
+07:01:53 b: LAB Classes: off. The match ends: 5 minutes
+07:02:21 b: SHOT join
+07:02:21 b: CHECK found nearby: Host
+07:02:22 b: SAYS Connecting…
+07:02:24 a: CHECK two others are in the lobby
+07:02:24 a: CHECK the match began
+07:02:24 a: CHECK one place was given up after a long silence
+07:02:24 b: CHECK the match began
+07:02:24 b: CHECK the host can't be reached
+07:02:32 b: SHOT away
+07:02:34 b: CHECK still in the match, still trying
+07:02:37 a: CHECK that player is back
+07:02:39 b: CHECK its flash stays dark meanwhile, so nobody is taken for someone else
+07:02:40 b: CHECK back in
+07:02:41 b: CHECK it flashes again
+07:03:09 b: SHOT back
+07:03:22 a, read at the end: CHECK the same match is still going
+07:03:22 a, read at the end: NUMBERS none
+07:03:22 a, read at the end: PASS
+07:03:22 a, read at the end: DONE
+07:03:22 b, read at the end: CHECK it is the same match
+07:03:22 b, read at the end: NUMBERS none
+07:03:22 b, read at the end: PASS
+07:03:22 b, read at the end: DONE
+07:03:32 final numbers, knockouts/hits/misses: NUMBERS none NUMBERS none 
+07:03:32 away, try 60: PASSED
+07:06:55 the Mac's load is 151 on 3 processors
+07:07:34 /Users/runner/work/wink-duel/wink-duel/shots/away5: go, load { 260.18 268.85 295.49 }
+07:07:35 a: READY
+07:07:35 a: LAB Classes: off. The match ends: 5 minutes
+07:07:35 b: READY
+07:07:35 b: LAB Classes: off. The match ends: 5 minutes
+07:07:38 b: SHOT join
+07:07:38 b: CHECK found nearby: Host
+07:07:40 a: CHECK two others are in the lobby
+07:07:40 b: SAYS Connecting…
+07:07:46 a: CHECK the match began
+07:07:46 b: CHECK the match began
+07:08:10 b: CHECK the host can't be reached
+07:08:21 b: SHOT away
+07:08:21 a: CHECK one place was given up after a long silence
+07:08:26 b: CHECK still in the match, still trying
+07:08:29 a: CHECK that player is back
+07:08:29 b: CHECK its flash stays dark meanwhile, so nobody is taken for someone else
+07:08:29 b: CHECK back in
+07:08:31 b: CHECK it flashes again
+07:08:35 b: SHOT back
+07:08:36 a: CHECK the same match is still going
+07:08:36 a: NUMBERS none
+07:08:36 b: CHECK it is the same match
+07:08:36 b: NUMBERS none
+07:08:36 b: PASS
+07:08:36 b: DONE
+07:09:12 a, read at the end: PASS
+07:09:12 a, read at the end: DONE
+07:09:37 final numbers, knockouts/hits/misses: NUMBERS none NUMBERS none 
+07:09:37 away, try 60: PASSED
