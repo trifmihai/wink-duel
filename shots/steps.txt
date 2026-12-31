@@ -1,0 +1,183 @@
+05:09:43 com.apple.CoreSimulator.SimRuntime.iOS-26-5, starting the more phone
+05:09:45 asked it to start
+05:16:18 a is on
+05:16:29 a has the app
+05:20:24 b is on
+05:23:06 b has the app
+05:34:56 the Mac's load is 141 on 3 processors
+05:37:05 /Users/runner/work/wink-duel/wink-duel/shots/two: go, load { 465.49 309.62 247.34 }
+05:37:05 a: READY
+05:37:05 a: LAB Classes: off. The match ends: 2 minutes
+05:37:05 b: READY
+05:37:05 b: LAB Classes: off. The match ends: 2 minutes
+05:37:59 a: SHOT lobby
+05:38:43 b: SHOT join
+05:38:53 b: CHECK found nearby: Host
+05:38:54 b: SAYS Connecting…
+05:39:15 b: SHOT count
+05:39:41 b: SHOT miss
+05:40:15 b: SHOT circle
+05:40:16 b: CHECK sound back after 323, 313, 322, 300, 352 ms
+05:41:17 a, read at the end: CHECK joined: Guest
+05:41:17 a, read at the end: SHOT count
+05:41:18 a, read at the end: SHOT circle
+05:41:18 a, read at the end: SHOT hit
+05:41:18 a, read at the end: CHECK sound back after 314, 319, 304, 313, 299 ms
+05:41:19 a, read at the end: SHOT hurt
+05:41:19 a, read at the end: SHOT miss
+05:41:19 a, read at the end: SHOT revive
+05:41:19 a, read at the end: SHOT dead
+05:41:19 a, read at the end: CHECK kept a flashbang 3 s, then used it
+05:41:20 a, read at the end: SHOT life
+05:41:20 a, read at the end: SHOT result
+05:41:20 a, read at the end: NUMBERS 0:3/14/17 1:5/20/32 2: 3:
+05:41:20 a, read at the end: FLASH 300 flashes, lit 175 ms, dark 175 ms, most in one second: 3. camera at its darkest 0.5
+05:41:20 a, read at the end: CHECK Guest wins. shots 35, landed 14. Circle after 0.00 s, middle of 3. frames 4186, sound: ok
+05:41:20 a, read at the end: CHECK daylight, seen as day
+05:41:20 a, read at the end: CHECK flashbangs: taken 1, set off 1, blinded by 1. reloads 1
+05:41:20 a, read at the end: PASS
+05:41:20 a, read at the end: DONE
+05:41:21 b, read at the end: SHOT dead
+05:41:21 b, read at the end: SHOT hurt
+05:41:21 b, read at the end: CHECK kept a flashbang 5 s, then used it
+05:41:21 b, read at the end: SHOT revive
+05:41:21 b, read at the end: SHOT hit
+05:41:22 b, read at the end: SHOT result
+05:41:22 b, read at the end: NUMBERS 0:3/14/17 1:5/20/32 2: 3:
+05:41:22 b, read at the end: FLASH 321 flashes, lit 175 ms, dark 175 ms, most in one second: 3. camera at its darkest 0.5
+05:41:22 b, read at the end: CHECK You win. shots 57, landed 20. Circle after 0.33 s, middle of 4. frames 3868, sound: ok
+05:41:22 b, read at the end: CHECK daylight, seen as day
+05:41:22 b, read at the end: CHECK flashbangs: taken 1, set off 1, blinded by 1. reloads 3
+05:41:22 b, read at the end: PASS
+05:41:22 b, read at the end: DONE
+05:41:51 final numbers, knockouts/hits/misses: NUMBERS 0:3/14/17 1:5/20/32 2: 3: NUMBERS 0:3/14/17 1:5/20/32 2: 3: 
+05:41:51 two phones: PASSED
+05:47:05 the Mac's load is 115 on 3 processors
+05:47:37 /Users/runner/work/wink-duel/wink-duel/shots/classes: go, load { 182.63 291.36 300.61 }
+05:47:55 a: READY
+05:47:56 a: LAB The match ends: 2 minutes
+05:48:04 a: SHOT lobby
+05:48:04 a: CHECK joined: Guest
+05:48:07 a: SHOT count
+05:48:07 b: READY
+05:48:07 b: LAB The match ends: 2 minutes
+05:48:08 b: SHOT join
+05:48:08 b: CHECK found nearby: Host
+05:48:08 b: SAYS Connecting…
+05:48:09 b: SHOT count
+05:48:10 b: SHOT circle
+05:48:28 a: SHOT circle
+05:48:30 a: SHOT miss
+05:48:31 b: SHOT miss
+05:48:31 b: CHECK sound back after 328, 310, 309, 310, 309 ms
+05:48:31 b: SHOT find-flashbang
+05:48:32 a: CHECK sound back after 327, 329, 308, 316, 317 ms
+05:48:33 a: SHOT find-flashbang
+05:48:34 b: SHOT have-button
+05:48:35 a: SHOT have-button
+05:48:37 b: SHOT reload
+05:48:43 a: SHOT hit
+05:48:53 b: SHOT revive
+05:48:55 a: SHOT revive
+05:48:55 b: SHOT move
+05:49:01 b: SHOT hurt
+05:49:21 a: SHOT dead
+05:49:41 b: SHOT life
+05:49:46 b: SHOT hit
+05:49:48 a: SHOT hurt
+05:49:48 a: SHOT life
+05:49:50 a: SHOT result
+05:49:50 a: NUMBERS 0:5/17/20 1:4/8/9 2: 3:
+05:49:50 a: FLASH 308 flashes, lit 175 ms, dark 175 ms, most in one second: 3. camera at its darkest 1.0
+05:49:50 a: CHECK You win. shots 43, landed 17. Circle after 0.53 s, middle of 6. frames 3982, sound: ok
+05:49:50 a: CHECK no daylight, seen as dark
+05:49:50 a: CHECK as Soldier against Assassin: used flashbang by me, hide, flashbang by me
+05:49:50 a: CHECK the flash never changed the same way more than 3 times in one second
+05:49:50 a: CHECK flashbangs: taken 2, set off 2, blinded by 0. reloads 2
+05:49:50 a: PASS
+05:49:51 b: SHOT result
+05:49:51 b: NUMBERS 0:5/17/20 1:4/8/9 2: 3:
+05:49:51 b: FLASH 290 flashes, lit 175 ms, dark 175 ms, most in one second: 3. camera at its darkest 1.0
+05:49:51 b: CHECK Host wins. shots 20, landed 8. Circle after 0.26 s, middle of 4. frames 3860, sound: ok
+05:49:51 b: CHECK no daylight, seen as dark
+05:49:51 b: CHECK as Assassin against Soldier: used flashbang, hide by me, flashbang
+05:49:51 b: CHECK the flash never changed the same way more than 3 times in one second
+05:49:51 b: CHECK flashbangs: taken 0, set off 0, blinded by 2. reloads 5
+05:49:51 b: PASS
+05:49:51 b: DONE
+05:49:53 a, read at the end: DONE
+05:49:58 final numbers, knockouts/hits/misses: NUMBERS 0:5/17/20 1:4/8/9 2: 3: NUMBERS 0:5/17/20 1:4/8/9 2: 3: 
+05:49:58 two phones, Soldier against Assassin: PASSED
+05:55:16 the Mac's load is 155 on 3 processors
+05:56:20 /Users/runner/work/wink-duel/wink-duel/shots/away: go, load { 289.11 248.86 279.23 }
+05:56:20 a: READY
+05:56:20 a: LAB Classes: off. The match ends: 5 minutes
+05:56:20 b: READY
+05:56:20 b: LAB Classes: off. The match ends: 5 minutes
+05:56:27 b: SHOT join
+05:56:28 b: CHECK found nearby: Host
+05:56:28 a: CHECK two others are in the lobby
+05:56:28 b: SAYS Connecting…
+05:56:33 a: CHECK the match began
+05:58:32 a: FAIL one place was given up after a long silence
+05:58:32 a: CHECK that player is back
+05:58:41 a: CHECK the same match is still going
+05:58:41 a: NUMBERS none
+05:58:43 a: FAIL see above
+05:58:43 a: DONE
+06:01:14 final numbers, knockouts/hits/misses: NUMBERS none 
+06:01:14 FAIL the numbers differ
+06:01:14 three players, one loses the host and comes back: FAILED
+06:06:39 the Mac's load is 162 on 3 processors
+06:08:11 /Users/runner/work/wink-duel/wink-duel/shots/moves: go, load { 310.55 277.11 294.15 }
+06:08:14 a: READY
+06:08:14 a: LAB Classes: off. Loud means close: on. Flashbang: the white only clears while you hold your phone up: on. Copycat: on. The match ends: 2 minutes
+06:08:36 a: SHOT lobby
+06:08:37 b: READY
+06:08:38 b: LAB Classes: off. Loud means close: on. Flashbang: the white only clears while you hold your phone up: on. Copycat: on. The match ends: 2 minutes
+06:09:08 b: SHOT join
+06:09:08 b: CHECK found nearby: Host
+06:09:08 b: SAYS Connecting…
+06:09:27 b: SHOT count
+06:09:29 b: SHOT hurt
+06:09:29 a: CHECK joined: Guest
+06:09:30 a: SHOT count
+06:09:31 a: SHOT circle
+06:09:31 a: CHECK sound back after 337, 322, 320, 326, 318 ms
+06:09:31 a: SHOT revive
+06:09:31 a: CHECK kept a flashbang 3 s, then used it
+06:09:34 a: SHOT miss
+06:09:35 a: SHOT hit
+06:09:35 b: CHECK kept a flashbang 3 s, then used it
+06:09:35 b: CHECK sound back after 299, 309, 312, 312, 314 ms
+06:09:49 b: SHOT circle
+06:10:10 b: SHOT revive
+06:10:12 b: SHOT miss
+06:10:14 a: SHOT flashbang
+06:10:15 a: SHOT life
+06:10:18 b: SHOT find-flashbang
+06:10:19 b: SHOT dead
+06:10:20 b: SHOT life
+06:10:23 a: SHOT find-flashbang
+06:10:24 b: SHOT hit
+06:10:25 b: SHOT result
+06:10:25 b: NUMBERS 0:4/16/14 1:4/19/25 2: 3:
+06:10:25 b: FLASH 308 flashes, lit 175 ms, dark 175 ms, most in one second: 3. camera at its darkest 1.0
+06:10:25 b: CHECK You win. shots 50, landed 19. Circle after 0.26 s, middle of 4. frames 3861, sound: ok
+06:10:25 b: CHECK no daylight, seen as dark
+06:10:25 b: CHECK used: 1x copycat by me; 1x copycat, out; 1x flashbang by me; 7x shot heard
+06:10:25 b: CHECK flashbangs: taken 2, set off 2, blinded by 0. reloads 3
+06:10:25 b: PASS
+06:10:28 a: SHOT result
+06:10:28 a: NUMBERS 0:4/16/14 1:4/19/25 2: 3:
+06:10:28 a: FLASH 309 flashes, lit 175 ms, dark 175 ms, most in one second: 3. camera at its darkest 1.0
+06:10:28 a: CHECK Guest wins. shots 33, landed 16. Circle after 0.11 s, middle of 3. frames 3980, sound: ok
+06:10:28 a: CHECK no daylight, seen as dark
+06:10:28 a: CHECK used: 1x copycat by me; 1x copycat, other way; 1x flashbang, white; 8x shot heard
+06:10:28 a: CHECK flashbangs: taken 2, set off 1, blinded by 1. reloads 2
+06:10:28 a: PASS
+06:10:28 b: DONE
+06:10:42 a, read at the end: DONE
+06:10:48 final numbers, knockouts/hits/misses: NUMBERS 0:4/16/14 1:4/19/25 2: 3: NUMBERS 0:4/16/14 1:4/19/25 2: 3: 
+06:10:50 CHECK 1 Copycats were decided, the same in both logs. 1 x copycat: other way, 1 x copycat: out, 1 x flashbang: white
+06:10:50 two phones, the new moves on: PASSED
