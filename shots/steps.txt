@@ -1,0 +1,411 @@
+17:30:47 com.apple.CoreSimulator.SimRuntime.iOS-26-5, starting the one phone
+17:30:52 asked it to start
+17:39:41 app is ready, waiting for the first phone
+17:39:42 a is on
+17:40:01 a has the app
+17:40:34 /Users/runner/work/wink-duel/wink-duel/shots/one: go, load { 96.52 164.18 113.52 }
+17:40:34 a: READY
+17:40:34 a: LAB Classes: off. The match ends: 2 minutes
+17:40:40 a: SHOT lobby
+17:40:41 a: CHECK joined: Guest
+17:40:43 a: SHOT count
+17:40:46 a: SHOT circle
+17:40:56 a: SHOT hurt
+17:40:57 a: SHOT miss
+17:40:59 a: SHOT hit
+17:41:04 a: SHOT dead
+17:41:15 a: SHOT flashbang
+17:41:16 a: CHECK sound back after 332, 328, 325, 311, 312 ms
+17:41:18 a: SHOT life
+17:41:21 a: SHOT revive
+17:41:34 a: SHOT find-flashbang
+17:41:35 a: SHOT have-flashbang
+17:41:42 a: CHECK kept a flashbang 7 s, then used it
+17:41:42 a: PARTNER blinded
+17:41:53 a: PARTNER connection broken
+17:42:02 a: PARTNER connection back
+17:42:46 a: NUMBERS 0:5/20/25 1:6/25/8 2: 3:
+17:42:46 a: PARTNER counted the same itself
+17:42:49 a: SHOT result
+17:42:49 a: FLASH 290 flashes, lit 175 ms, dark 175 ms, most in one second: 3. camera at its darkest 1.0
+17:42:49 a: CHECK Guest wins. shots 48, landed 20. Circle after 0.20 s, middle of 6. frames 3986, sound: ok
+17:42:49 a: CHECK no daylight, seen as dark
+17:42:49 a: CHECK flashbangs: taken 2, set off 1, blinded by 3. reloads 2
+17:42:49 a: PASS
+17:42:51 a: DONE
+17:42:53 final numbers, knockouts/hits/misses: NUMBERS 0:5/20/25 1:6/25/8 2: 3: NUMBERS 0:5/20/25 1:6/25/8 2: 3: 
+17:42:53 one phone, a 2-minute match with a simulated opponent: PASSED
+17:43:18 /Users/runner/work/wink-duel/wink-duel/shots/lab: go, load { 164.34 157.43 119.12 }
+17:43:18 a: READY
+17:43:18 a: LAB Classes: off. The match ends: 1 minute. Hits to knock someone out: 2. Bullets: 10. Reload: by itself, 3 s. Shots just beside the circle: count if close. The middle of the circle counts double: on. Life circles: often. Life slowly returns if nobody hits you: on. A knockout gives you: full bullets. Proof before a circle shows: careful. A circle that isn’t proven yet: same as proven. Camera facing bright light: always dark. Pictures a second: 120. How the circle moves: smoother. Show what the game sees: on. Hold your finger down to keep firing: on. Circle: corners. Aim mark: cross. Camera picture: clear. While you’re out: dark red camera. Text during a match: large. Voice: more
+17:43:20 a: SHOT lobby
+17:43:24 a: CHECK joined: Guest
+17:43:26 a: SHOT count
+17:43:29 a: SHOT circle
+17:43:38 a: SHOT miss
+17:43:39 a: SHOT hit
+17:43:42 a: SHOT hurt
+17:43:43 a: SHOT life
+17:43:49 a: SHOT dead
+17:43:51 a: SHOT revive
+17:43:56 a: CHECK sound back after 322, 313, 322, 324, 319 ms
+17:44:05 a: SHOT flashbang
+17:44:20 a: SHOT find-flashbang
+17:44:29 a: NUMBERS 0:4/5/2 1:3/7/2 2: 3:
+17:44:29 a: PARTNER counted the same itself
+17:44:31 a: SHOT result
+17:44:31 a: FLASH 151 flashes, lit 175 ms, dark 175 ms, most in one second: 3. camera at its darkest 1.0
+17:44:31 a: CHECK You win. shots 11, landed 5. Circle after 0.33 s, middle of 3. frames 2181, sound: ok
+17:44:31 a: CHECK no daylight, seen as dark
+17:44:31 a: CHECK flashbangs: taken 0, set off 0, blinded by 1. reloads 0
+17:44:31 a: PASS
+17:44:34 a: DONE
+17:44:37 final numbers, knockouts/hits/misses: NUMBERS 0:4/5/2 1:3/7/2 2: 3: NUMBERS 0:4/5/2 1:3/7/2 2: 3: 
+17:44:37 one phone with many choices changed: PASSED
+17:44:47 /Users/runner/work/wink-duel/wink-duel/shots/story: go, load { 181.54 164.52 125.73 }
+17:44:47 a: READY
+17:44:47 a: LAB Classes: off. Last fall: on. The match ends: first to 1
+17:44:49 a: CHECK the guest is in the lobby
+17:44:50 a: PARTNER connection broken
+17:44:52 a: CHECK the lobby says: Guest’s phone can’t be heard right now.
+17:44:54 a: SHOT lobby-silent
+17:44:54 a: PARTNER connection back
+17:44:55 a: CHECK the guest can be heard again
+17:45:00 a: CHECK the match began
+17:45:08 a: CHECK the deciding knockout was followed by the last fall
+17:45:09 a: CHECK whoever fell sees only red
+17:45:09 a: CHECK taps and shaking did nothing
+17:45:09 a: NUMBERS 0:0/0/0 1:1/4/1 2: 3:
+17:45:09 a: PARTNER counted the same itself
+17:45:11 a: SHOT fall-lost
+17:45:14 a: CHECK the last fall ended
+17:45:14 a: CHECK then came the result, 4055 ms after the knockout
+17:45:14 a: CHECK the result says: Guest wins
+17:45:30 a: SHOT result-silent
+17:45:30 a: CHECK a phone that was silent for 14 s kept its place, and nothing began without it
+17:45:30 a: CHECK it is back
+17:45:30 a: CHECK the key says: Guest wants one more. I’m in
+17:45:33 a: CHECK asked 1 time, not again and again
+17:45:34 a: SHOT one-more
+17:45:35 a: CHECK the X asks before it ends the duel
+17:45:36 a: SHOT leave-result
+17:45:37 a: CHECK staying keeps the duel
+17:45:39 a: SHOT lab-one-more
+17:45:42 a: CHECK nothing began by itself
+17:45:44 a: SHOT setup-result
+17:45:50 a: CHECK one tap, and the next match began
+17:46:00 a: CHECK the winner sees the room, not red
+17:46:02 a: SHOT fall-won
+17:46:05 a: CHECK then came the result, 4061 ms after the knockout
+17:46:05 a: CHECK the result says: You win
+17:46:09 a: SHOT result-new
+17:46:09 a: PARTNER The host ended the duel.
+17:46:14 a: SHOT join
+17:46:16 a: SAYS Starting the camera…
+17:46:16 a: CHECK a new duel is open
+17:46:16 a: CHECK the guest joined it
+17:46:27 a: CHECK the connection broke for 5 s
+17:46:27 a: CHECK nobody fired
+17:46:27 a: CHECK leaving wrote a log
+17:46:27 a: CHECK the log has the lost connection, and no name
+17:46:34 a: CHECK a match of four
+17:46:37 a: CHECK hits and a knockout of the third arrived
+17:47:03 a: CHECK its place was given up
+17:47:03 a: CHECK someone new came in
+17:47:03 a: CHECK the lost phone is back
+17:47:05 a: CHECK nothing was counted twice: life 25, knockouts [1, 0, 0, 0]
+17:47:06 a: FLASH 193 flashes, lit 175 ms, dark 175 ms, most in one second: 3
+17:47:06 a: PASS
+17:47:06 a: DONE
+17:47:18 final numbers, knockouts/hits/misses: NUMBERS 0:0/0/0 1:1/4/1 2: 3: NUMBERS 0:0/0/0 1:1/4/1 2: 3: 
+17:47:19 one phone, the ends of two matches: PASSED
+17:47:28 /Users/runner/work/wink-duel/wink-duel/shots/new: go, load { 143.50 155.76 128.86 }
+17:47:28 a: READY
+17:47:28 a: LAB Classes: off. Loud means close: on. Flashbang: the white only clears while you hold your phone up: on. Copycat: on. The match ends: 5 minutes. Life circles: never
+17:47:30 a: CHECK the guest is in the lobby
+17:47:34 a: CHECK the match began
+17:47:34 a: CHECK nobody has earned a flashbang yet
+17:47:49 a: CHECK a circle came
+17:47:49 a: CHECK the first one is a Copycat, after 15.2 s
+17:47:50 a: SHOT find-copycat
+17:47:51 a: CHECK it is in the pocket
+17:47:52 a: CHECK its button listens
+17:47:53 a: SHOT have-copycat
+17:47:55 a: SHOT fizz-up
+17:47:56 a: SHOT fizz-down
+17:47:57 a: CHECK pressed
+17:47:58 a: CHECK nothing happens while it fizzes
+17:47:58 a: PARTNER held it the same way
+17:47:58 a: CHECK both up: it got them
+17:47:58 a: CHECK and says so: They’re blind. Go!
+17:47:58 a: CHECK never the one who threw it
+17:48:01 a: CHECK up against down: They held it the other way.
+17:48:01 a: CHECK nobody was hit
+17:48:02 a: CHECK both down: 50 life
+17:48:02 a: CHECK and it says why
+17:48:05 a: CHECK again: 25 is left
+17:48:06 a: CHECK again: the bullets instead
+17:48:06 a: CHECK nobody is knocked out by it
+17:48:08 a: CHECK reloaded
+17:48:11 a: CHECK the other way: nothing
+17:48:11 a: CHECK and the log says so
+17:48:12 a: CHECK both up: white
+17:48:13 a: CHECK it cleared
+17:48:13 a: CHECK the phone stays up: white for 1.0 s
+17:48:18 a: CHECK it waits for the phone
+17:48:18 a: CHECK down for 2 seconds: white for 3.1 s
+17:48:23 a: SHOT white-down
+17:48:27 a: CHECK down all the time: white for 6.0 s
+17:48:28 a: CHECK 3 flashbangs, and the screen turned white 3 times
+17:48:31 a: CHECK safe is safe
+17:48:32 a: CHECK no hit without a warning
+17:48:35 a: CHECK they were knocked out first: nothing happens
+17:48:38 a: CHECK this phone is knocked out while it fizzes
+17:48:38 a: CHECK so it is put out
+17:48:40 a: CHECK and hits nobody
+17:48:42 a: CHECK up again
+17:48:42 a: CHECK one time out is enough for a flashbang
+17:48:45 a: CHECK a circle
+17:48:45 a: CHECK now a flashbang
+17:48:46 a: PARTNER blinded
+17:48:46 a: CHECK used
+17:48:47 a: CHECK then a Copycat again
+17:48:52 a: CHECK shots from 1.8, 5 and 12 metres and one that can't be measured: [1, 2, 3, 0]
+17:49:03 a: CHECK the log has what this phone threw
+17:49:03 a: CHECK 16 of 16 uses were followed for 10 seconds
+17:49:03 a: PARTNER The host ended the duel.
+17:49:03 a: CHECK leaving wrote a log
+17:49:03 a: CHECK all of it is in the log, and no name
+17:49:03 a: FLASH 253 flashes, lit 175 ms, dark 175 ms, most in one second: 3
+17:49:03 a: NUMBERS none
+17:49:04 a: PASS
+17:49:04 a: DONE
+17:49:07 final numbers, knockouts/hits/misses: NUMBERS none NUMBERS none 
+17:49:07 one phone, the new moves: PASSED
+17:49:17 /Users/runner/work/wink-duel/wink-duel/shots/classes: go, load { 130.86 146.69 128.52 }
+17:49:17 a: READY
+17:49:17 a: LAB
+17:49:19 a: FAIL the classes have the numbers the council's judge chose
+17:49:19 a: CHECK the menu says 0, 25 and 75 kills, and all are open
+17:49:19 a: CHECK the guest is in the lobby
+17:49:20 a: CHECK Tank is picked
+17:49:21 a: SHOT classes-lobby
+17:49:23 a: SHOT lobby-class
+17:49:25 a: SHOT setup-lobby
+17:49:30 a: CHECK the match began
+17:49:30 a: CHECK Tank has 240 life, their Assassin 55
+17:49:31 a: CHECK their hit took 110: 130 life
+17:49:32 a: CHECK a circle is on them, in the middle
+17:49:32 a: CHECK three taps within 0.3 s are three shots: 3
+17:49:32 a: CHECK the Tank's hits took 10, 4, 4: 37 left
+17:49:32 a: CHECK nothing in the pocket at the start
+17:49:32 a: CHECK and so no shield
+17:49:36 a: SHOT pieces
+17:49:36 a: CHECK a circle with the shield came: Shield! Shoot it.
+17:49:37 a: CHECK a shot takes it: shield
+17:49:38 a: CHECK its button works
+17:49:51 a: SHOT tank-button
+17:49:52 a: CHECK the shield is up, with 50
+17:49:52 a: CHECK a shot leaves while it is up
+17:50:04 a: SHOT shield
+17:50:04 a: CHECK a hit goes into the shield first: 0 of it left, 70 life
+17:50:04 a: CHECK that broke it
+17:50:04 a: CHECK before its time was over
+17:50:04 a: CHECK there is no second one before you find it
+17:50:05 a: CHECK found again, up again
+17:50:05 a: CHECK still up shortly before its time is over
+17:50:05 a: CHECK it went down by itself
+17:50:05 a: CHECK with nothing lost
+17:50:05 a: CHECK without the shield a hit counts again: 130 life
+17:50:05 a: CHECK they went dark: no circle
+17:50:05 a: CHECK still none
+17:50:05 a: CHECK they are back, and so is the circle
+17:50:08 a: SHOT last-hit
+17:50:09 a: CHECK one kill more on the menu: 13
+17:50:09 a: PARTNER The host ended the duel.
+17:50:12 a: CHECK a new duel is open
+17:50:12 a: CHECK the guest joined
+17:50:18 a: CHECK Assassin has 55 life, their Tank 240
+17:50:18 a: CHECK a circle with the hide came: Hide! Shoot it.
+17:50:22 a: SHOT hide-find
+17:50:23 a: CHECK a shot takes it: hide
+17:50:26 a: SHOT hidden
+17:50:27 a: CHECK the flash stayed dark
+17:50:27 a: CHECK and came back after 3.1 s
+17:50:27 a: CHECK a circle is on them
+17:50:27 a: CHECK the first shot afterwards took double: 20 left
+17:50:29 a: CHECK the next one not: 130 left
+17:50:31 a: CHECK hidden again
+17:50:32 a: CHECK and dark
+17:50:33 a: CHECK a shot leaves while hidden, and ends it
+17:50:33 a: CHECK the flash is back after 1 ms
+17:50:33 a: CHECK that shot counted once: 130 left
+17:50:35 a: SHOT revealed
+17:50:36 a: CHECK their shield is seen here
+17:50:38 a: CHECK a shot at their shield: hit, 0 of it left
+17:50:38 a: CHECK and only the rest from the life
+17:50:39 a: SHOT their-shield
+17:50:42 a: SAYS Starting the camera…
+17:50:48 a: CHECK Soldier has 156 life and no flashbang yet
+17:50:48 a: CHECK a circle with the flashbang came: Flashbang! Shoot it.
+17:50:51 a: SHOT soldier-find
+17:50:52 a: CHECK a shot takes it: flashbang
+17:50:53 a: PARTNER blinded
+17:50:53 a: CHECK it went off, once
+17:50:53 a: CHECK not for the one who used it
+17:50:55 a: SHOT soldier
+17:50:55 a: CHECK leaving wrote a log
+17:50:55 a: CHECK the log has the classes, and no name
+17:50:57 a: CHECK practice
+17:50:59 a: CHECK Tank starts practice with half: 120
+17:51:01 a: CHECK after 30 shots the reload began
+17:51:02 a: CHECK no shot leaves while it loads
+17:51:03 a: SHOT loading
+17:51:06 a: CHECK loaded after 4.9 s
+17:51:06 a: CHECK and not sooner
+17:51:06 a: CHECK Assassin at once: 27
+17:51:07 a: CHECK and hides
+17:51:11 a: CHECK 3 seconds later that is over
+17:51:12 a: SHOT practice-class
+17:51:13 a: CHECK the flash never changed the same way more than 3 times in one second
+17:51:13 a: FLASH 206 flashes, lit 175 ms, dark 175 ms, most in one second: 3
+17:51:13 a: NUMBERS none
+17:51:13 a: FAIL see above
+17:51:13 a: DONE
+17:51:14 final numbers, knockouts/hits/misses: NUMBERS none NUMBERS none 
+17:51:15 one phone, the classes: FAILED
+17:51:24 /Users/runner/work/wink-duel/wink-duel/shots/evening: go, load { 160.48 155.25 134.53 }
+17:51:24 a: READY
+17:51:24 a: LAB The match ends: first to 1
+17:51:25 a: CHECK the warning about flashing lights comes before the first match
+17:51:26 a: SHOT warning
+17:51:27 a: CHECK Not now: nothing starts
+17:51:29 a: CHECK it asks again
+17:51:29 a: CHECK I understand: what was tapped goes on
+17:51:31 a: CHECK and the warning doesn't come a second time
+17:51:31 a: CHECK no developer options
+17:51:32 a: CHECK not bought, 13 kills: Tank and Assassin are closed
+17:51:32 a: CHECK and can't be picked
+17:51:32 a: CHECK 12 kills to go
+17:51:32 a: CHECK bought: Tank can be picked
+17:51:32 a: CHECK without the licence it is closed again
+17:51:32 a: CHECK a duel is open
+17:51:32 a: CHECK the guest is in the lobby
+17:51:35 a: SHOT classes-closed
+17:51:39 a: CHECK the match began
+17:51:43 a: NUMBERS 0:0/0/0 1:1/9/0 2: 3:
+17:51:43 a: PARTNER counted the same itself
+17:51:43 a: CHECK it ended
+17:51:44 a: CHECK first match: no score of the evening yet, and no ad
+17:51:44 a: CHECK one line in the diary: 5 matches on 1 day. Played on after 1 of 5 results.
+17:51:46 a: SHOT result-first
+17:51:47 a: CHECK nobody has asked yet
+17:51:47 a: CHECK “One more?” is on without the Lab: Guest wants one more. I’m in
+17:52:15 a: CHECK second match: Tonight: you 1, Guest 1.
+17:52:15 a: CHECK a true sentence: 9 hits in a row. Your longest run so far as Soldier.
+17:52:15 a: CHECK the diary knows that they played on, and who asked
+17:52:15 a: CHECK no ad after the first two matches
+17:52:18 a: SHOT result-tonight
+17:52:27 a: CHECK now an ad may come
+17:52:27 a: CHECK but not over the result
+17:52:27 a: CHECK it comes after Play again, and is counted at once
+17:52:29 a: CHECK the guest is ready, but nothing begins without this phone
+17:52:38 a: SHOT ad
+17:52:38 a: CHECK and nobody asks over it
+17:52:38 a: CHECK closed, and no second one can follow
+17:52:38 a: CHECK the next match began at once
+17:52:38 a: CHECK the diary has the ad
+17:52:47 a: CHECK no ad after this one
+17:52:47 a: CHECK the guest has an ad, and this phone is asked already
+17:52:51 a: CHECK the match waits for them
+17:52:54 a: SHOT ad-theirs
+17:52:55 a: CHECK and begins when it is over
+17:52:55 a: CHECK the diary knows whose ad it was
+17:53:11 a: CHECK bought: never an ad
+17:53:11 a: CHECK the diary is kept, without names
+17:53:11 a: CHECK the score that stays: You and Guest so far: 1 to 5.
+17:53:12 a: PARTNER The host ended the duel.
+17:53:16 a: CHECK and the lobby says it when they meet again
+17:53:17 a: SHOT lobby-again
+17:53:18 a: FLASH 157 flashes, lit 175 ms, dark 175 ms, most in one second: 3
+17:53:19 a: PASS
+17:53:19 a: DONE
+17:53:21 final numbers, knockouts/hits/misses: NUMBERS 0:0/0/0 1:1/9/0 2: 3: NUMBERS 0:0/0/0 1:1/9/0 2: 3: 
+17:53:21 one phone, a whole evening: PASSED
+17:53:30 /Users/runner/work/wink-duel/wink-duel/shots/taps: go, load { 152.96 153.17 136.33 }
+17:53:30 a: READY
+17:53:30 a: LAB Last fall: on
+17:53:31 a: CHECK the guest is in the lobby
+17:53:33 a: CHECK the countdown runs
+17:53:33 a: CHECK the reason count is on the screen after 3 ms (45, 4, 3, 2, 3)
+17:53:35 a: SHOT stop-count
+17:53:38 a: CHECK the match began
+17:53:39 a: CHECK the last bullet is gone
+17:53:39 a: CHECK the ring turned red by itself, 28 ms after the last shot
+17:53:39 a: CHECK the ring and the dot have the same centre: 0.0 apart
+17:53:41 a: SHOT empty-0
+17:53:42 a: CHECK only the ring at first
+17:53:42 a: CHECK one tap: only the ring
+17:53:42 a: CHECK the second tap: the red arrow
+17:53:43 a: SHOT empty-1
+17:53:45 a: CHECK words only for whoever still taps after a second: 1, then 2
+17:53:46 a: CHECK the reason empty is on the screen after 14 ms (14, 8, 16, 13, 21)
+17:53:49 a: SHOT stop-empty
+17:53:55 a: CHECK empty and not one tap: the arrow turns red by itself after 6069 ms
+17:53:58 a: CHECK raising the phone reloaded it
+17:53:58 a: CHECK the reason raised is on the screen after 5 ms (5)
+17:54:03 a: SHOT stop-raised
+17:54:05 a: CHECK and then it fires again
+17:54:05 a: CHECK hidden
+17:54:10 a: SHOT hidden
+17:54:13 a: CHECK the reason hot is on the screen after 3 ms (3, 3, 1, 4, 3)
+17:54:14 a: SHOT stop-hot
+17:54:15 a: CHECK the reason blind is on the screen after 2 ms (1, 1, 2, 2, 2)
+17:54:16 a: SHOT stop-blind
+17:54:22 a: CHECK the white cleared
+17:54:23 a: CHECK knocked out
+17:54:23 a: CHECK the reason out is on the screen after 5 ms (6, 2, 8, 3, 5)
+17:54:24 a: SHOT stop-out
+17:54:33 a: CHECK the deciding knockout
+17:54:33 a: CHECK the reason over is on the screen after 2 ms (4, 2, 2, 1, 3)
+17:54:34 a: SHOT stop-over
+17:54:35 a: CHECK the log counts them, and names the sounds that were played: shot=shot heavy=heavy sniper=sniper cloak=cloak ward=ward
+17:54:35 a: PARTNER The host ended the duel.
+17:54:39 a: CHECK practice as Tank
+17:54:40 a: CHECK it reloads
+17:54:40 a: CHECK only the ring and its number at first
+17:54:43 a: SHOT loading-0
+17:54:44 a: CHECK the reason loading is on the screen after 13 ms (13, 13, 10, 17, 16)
+17:54:45 a: SHOT stop-loading
+17:54:46 a: CHECK words after many taps: 2
+17:54:46 a: CHECK the ring began with 4.8 s
+17:54:49 a: CHECK loaded: 49 bullets
+17:54:51 a: SHOT loaded
+17:54:59 a: CHECK 118 quick taps: 25 shots, 92 with a reason, 1 reloads, none lost
+17:55:00 a: CHECK the reason empty is on the screen after 5 ms (8, 7, 5, 4, 5)
+17:55:04 a: SHOT stop-box-empty
+17:55:05 a: CHECK the reason loading is on the screen after 6 ms (4, 4, 6, 7, 6)
+17:55:06 a: SHOT stop-box-loading
+17:55:11 a: CHECK loaded
+17:55:13 a: SHOT box-loaded
+17:55:15 a: CHECK instant: the Assassin has 38 life
+17:55:16 a: CHECK level, so nothing is loaded
+17:55:20 a: CHECK raised and loaded after 311 ms, without a wait
+17:55:21 a: CHECK no ring that fills
+17:55:22 a: SAYS Starting the camera…
+17:55:22 a: CHECK practice with slow fire
+17:55:22 a: CHECK the reason slow is on the screen after 4 ms (9, 3, 4)
+17:55:25 a: SHOT stop-slow
+17:55:26 a: CHECK the accuracy test
+17:55:27 a: CHECK the guest joined
+17:55:31 a: CHECK it began
+17:55:33 a: CHECK the reason test is on the screen after 5 ms (5)
+17:55:37 a: SHOT stop-test
+17:55:38 a: CHECK all 10 reasons were tried: []
+17:55:38 a: CHECK the flash never changed the same way more than 3 times in one second
+17:55:38 a: FLASH 149 flashes, lit 175 ms, dark 175 ms, most in one second: 3
+17:55:38 a: NUMBERS none
+17:55:39 a: PASS
+17:55:39 a: DONE
+17:55:42 final numbers, knockouts/hits/misses: NUMBERS none NUMBERS none 
+17:55:42 one phone, every reason a tap can do nothing: PASSED
