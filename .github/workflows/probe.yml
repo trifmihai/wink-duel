@@ -1,0 +1,24 @@
+name: Three players, again and again
+on: {push: {branches: [replay-probe]}}
+permissions: {contents: write}
+jobs:
+  away:
+    strategy: {fail-fast: false, matrix: {build: [b7ea9915e2fd6bffe6e03401c3c6de96bcb4dc0c, 29e709e93f7792821929b83530eb62befc383f96], copy: [1, 2]}}
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp ios/rehearse.sh ios/keep.sh $RUNNER_TEMP/
+      - uses: actions/checkout@v4
+        with: {ref: "${{ matrix.build }}"}
+      - run: cp $RUNNER_TEMP/rehearse.sh $RUNNER_TEMP/keep.sh ios/; mkdir -p shots; ios/rehearse.sh boot shots more > boot.txt 2>&1 &
+      - run: |
+          set -o pipefail
+          curl -sSfL --retry 6 --retry-all-errors --retry-delay 5 -o $RUNNER_TEMP/x.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip && unzip -qo $RUNNER_TEMP/x.zip -d $RUNNER_TEMP
+          cd ios && node sounds.js build/sounds && $RUNNER_TEMP/xcodegen/bin/xcodegen
+          xcodebuild -project WinkDuel.xcodeproj -scheme WinkDuel -configuration Release -sdk iphonesimulator -derivedDataPath build/dd ARCHS=$(uname -m) CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD"
+      - timeout-minutes: 55
+        run: ios/rehearse.sh ios/build/dd/Build/Products/Release-iphonesimulator/WinkDuel.app shots more
+      - if: always() && !cancelled()
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: ios/keep.sh "probe-$(cat ios/version.txt)-${{ matrix.copy }}" shots=shots

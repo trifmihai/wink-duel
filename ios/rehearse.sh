@@ -20,6 +20,7 @@ play(){      # play <folder> <seconds> <minutes, 0: first to 3> <phone:role>...:
       case "$line" in SHOT*) sim 20 io "${x%:*}" screenshot "$O/$w-${line#SHOT }.png" >/dev/null 2>&1; touch "$T/got-$w-${line#SHOT }";; esac; say "$w: $line"; done < <(cat "$T/notes-$w" 2>/dev/null); done
     [ "$(cat "$T"/notes-* 2>/dev/null | grep -c '^DONE')" = $# ] && break; sleep 0.3; done
   for x in "$@"; do sim 20 io "${x%:*}" screenshot "$O/${x#*:}-last.png" >/dev/null 2>&1; done
+  [ "$(cat "$T"/notes-* 2>/dev/null | grep -c '^DONE')" = $# ] || for p in $(pgrep -f 'WinkDuel.app/WinkDuel'); do sudo sample $p 3 -file "$O/sample-$p.txt" >/dev/null 2>&1; ps -o pid,stat,time,command -p $p >> "$O/samples.txt"; done
   for x in "$@"; do w=${x#*:}; while read -r line; do case "$seen" in *"|$w $line|"*) ;; *) say "$w, read at the end: $line";; esac; done < <(cat "$T/notes-$w" 2>/dev/null); done
   for x in "$@"; do sim 60 terminate "${x%:*}" $ID 2>/dev/null; done      # all simulated phones share one network: an app left open would still offer its old match
   cp "$T"/log-* "$O"/ 2>/dev/null
@@ -65,14 +66,5 @@ else
   # Both phones share one Mac: open the app once on each, then wait for calm.
   for x in "$A" "$B"; do sim 240 launch "$x" $ID >/dev/null 2>&1; sleep 8; sim 60 terminate "$x" $ID >/dev/null 2>&1; done
   calm 600
-  # The most important match first, and results are kept after each, because a slow Mac may not get to the end.
-  keep(){ [ -z "$KEEP" ] || "$HERE/keep.sh" "$KEEP" shots="$OUT" >/dev/null 2>&1 || echo "results not kept"; }
-  MORE="-day 1"; play two 330 2 Match "" "$A:a" "$B:b"; Q=$?; say "two phones: $([ $Q = 0 ] && echo PASSED || echo FAILED)"; keep
-  calm 300; MORE="-kinds 0,2"; play classes 330 2 Classes "" "$A:a" "$B:b"; C=$?; say "two phones, Soldier against Assassin: $([ $C = 0 ] && echo PASSED || echo FAILED)"; keep
-  calm 300; MORE="-partner 1 -story away"; play away 260 0 Home end=6 "$A:a" "$B:b"; W=$?; say "three players, one loses the host and comes back: $([ $W = 0 ] && echo PASSED || echo FAILED)"; keep
-  calm 300; MORE="-try cat=1"; play moves 330 2 New loud=1,clear=1,cat=1 "$A:a" "$B:b"; N=$?
-  # Both logs tell of the same uses, seen from both sides, and every hit has to follow from the rules.
-  python3 "$HERE/tests/uses.py" "$OUT/moves/log-a.txt" "$OUT/moves/log-b.txt" > "$OUT/moves/uses.txt" 2>&1 || N=1; while read -r line; do say "$line"; done < "$OUT/moves/uses.txt"
-  say "two phones, the new moves on: $([ $N = 0 ] && echo PASSED || echo FAILED)"; keep
-  exit $(( Q + W + N + C ))
+  F=0; for n in 1 2 3 4 5 6; do calm 200; MORE="-partner 1 -story away"; play away$n 260 0 Home end=6 "$A:a" "$B:b"; W=$?; F=$((F+W)); say "away, try $n: $([ $W = 0 ] && echo PASSED || echo FAILED)"; done; exit $F
 fi
