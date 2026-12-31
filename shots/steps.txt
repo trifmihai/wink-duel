@@ -1,0 +1,134 @@
+06:10:38 com.apple.CoreSimulator.SimRuntime.iOS-26-5, starting the more phone
+06:10:44 asked it to start
+06:18:29 a is on
+06:18:49 a has the app
+06:25:49 b is on
+06:26:33 b has the app
+06:43:35 the Mac's load is 209 on 3 processors
+06:47:00 the Mac's load is 149 on 3 processors
+06:47:30 /Users/runner/work/wink-duel/wink-duel/shots/away1: go, load { 174.71 204.06 236.00 }
+06:47:34 a: READY
+06:47:37 a: LAB Classes: off. The match ends: 5 minutes
+06:47:38 b: READY
+06:47:38 b: LAB Classes: off. The match ends: 5 minutes
+06:47:51 b: SHOT join
+06:47:51 b: CHECK found nearby: Host
+06:47:51 b: SAYS Connecting…
+06:47:52 a: CHECK two others are in the lobby
+06:47:52 a: CHECK the match began
+06:47:52 b: CHECK the match began
+06:48:06 b: CHECK the host can't be reached
+06:48:11 b: SHOT away
+06:48:11 a: CHECK one place was given up after a long silence
+06:48:17 b: CHECK still in the match, still trying
+06:48:19 a: CHECK that player is back
+06:48:19 b: CHECK its flash stays dark meanwhile, so nobody is taken for someone else
+06:48:20 b: CHECK back in
+06:48:21 b: CHECK it flashes again
+06:48:31 b: SHOT back
+06:48:40 a, read at the end: CHECK the same match is still going
+06:48:40 a, read at the end: NUMBERS none
+06:48:40 a, read at the end: PASS
+06:48:40 a, read at the end: DONE
+06:48:41 b, read at the end: CHECK it is the same match
+06:48:41 b, read at the end: NUMBERS none
+06:48:41 b, read at the end: PASS
+06:48:41 b, read at the end: DONE
+06:48:49 final numbers, knockouts/hits/misses: NUMBERS none NUMBERS none 
+06:48:49 away, try 60: PASSED
+06:52:16 the Mac's load is 137 on 3 processors
+06:53:05 /Users/runner/work/wink-duel/wink-duel/shots/away2: go, load { 220.69 193.96 221.52 }
+06:53:06 a: READY
+06:53:06 a: LAB Classes: off. The match ends: 5 minutes
+06:53:06 b: READY
+06:53:07 b: LAB Classes: off. The match ends: 5 minutes
+06:53:23 b: SHOT join
+06:53:24 b: CHECK found nearby: Host
+06:53:24 a: CHECK two others are in the lobby
+06:53:25 a: CHECK the match began
+06:53:25 b: SAYS Connecting…
+06:53:25 b: CHECK the match began
+06:53:39 b: CHECK the host can't be reached
+06:53:47 b: SHOT away
+06:53:48 a: CHECK one place was given up after a long silence
+06:53:53 b: CHECK still in the match, still trying
+06:53:56 a: CHECK that player is back
+06:53:56 b: CHECK its flash stays dark meanwhile, so nobody is taken for someone else
+06:53:56 b: CHECK back in
+06:53:57 b: CHECK it flashes again
+06:54:02 b: SHOT back
+06:54:03 a: CHECK the same match is still going
+06:54:03 a: NUMBERS none
+06:54:03 b: CHECK it is the same match
+06:54:03 b: NUMBERS none
+06:54:04 b: PASS
+06:54:04 b: DONE
+06:54:05 a: PASS
+06:54:05 a: DONE
+06:54:23 final numbers, knockouts/hits/misses: NUMBERS none NUMBERS none 
+06:54:23 away, try 60: PASSED
+06:57:47 the Mac's load is 77 on 3 processors
+06:58:08 /Users/runner/work/wink-duel/wink-duel/shots/away3: go, load { 85.55 150.02 197.27 }
+06:58:08 a: READY
+06:58:08 a: LAB Classes: off. The match ends: 5 minutes
+06:58:08 b: READY
+06:58:08 b: LAB Classes: off. The match ends: 5 minutes
+06:58:13 b: SHOT join
+06:58:14 b: CHECK found nearby: Host
+06:58:14 a: CHECK two others are in the lobby
+06:58:15 b: SAYS Connecting…
+06:58:19 a: CHECK the match began
+06:58:19 b: CHECK the match began
+06:58:44 b: CHECK the host can't be reached
+06:58:58 b: SHOT away
+06:58:58 a: CHECK one place was given up after a long silence
+06:59:06 b: CHECK still in the match, still trying
+06:59:10 a: CHECK that player is back
+06:59:13 b: CHECK its flash stays dark meanwhile, so nobody is taken for someone else
+06:59:14 b: CHECK back in
+06:59:14 b: CHECK it flashes again
+06:59:44 b: SHOT back
+07:00:16 a, read at the end: CHECK the same match is still going
+07:00:16 a, read at the end: NUMBERS none
+07:00:16 a, read at the end: PASS
+07:00:16 a, read at the end: DONE
+07:00:16 b, read at the end: CHECK it is the same match
+07:00:16 b, read at the end: NUMBERS none
+07:00:16 b, read at the end: PASS
+07:00:16 b, read at the end: DONE
+07:00:23 final numbers, knockouts/hits/misses: NUMBERS none NUMBERS none 
+07:00:23 away, try 60: PASSED
+07:03:50 the Mac's load is 249 on 3 processors
+07:06:12 /Users/runner/work/wink-duel/wink-duel/shots/away4: go, load { 332.39 266.54 237.80 }
+07:07:07 a: READY
+07:07:18 a: LAB Classes: off. The match ends: 5 minutes
+07:07:23 a: CHECK two others are in the lobby
+07:07:30 a: CHECK the match began
+07:07:34 a: CHECK one place was given up after a long silence
+07:07:42 a: CHECK that player is back
+07:07:49 a: CHECK the same match is still going
+07:07:54 a: NUMBERS none
+07:07:59 a: PASS
+07:08:03 a: DONE
+07:08:08 b: READY
+07:08:11 b: LAB Classes: off. The match ends: 5 minutes
+07:08:52 b: SHOT join
+07:08:53 b: CHECK found nearby: Host
+07:08:53 b: SAYS Connecting…
+07:08:53 b: CHECK the match began
+07:08:54 b: CHECK the host can't be reached
+07:09:02 b: SHOT away
+07:09:02 b: CHECK still in the match, still trying
+07:09:02 b: CHECK its flash stays dark meanwhile, so nobody is taken for someone else
+07:09:02 b: CHECK back in
+07:09:02 b: CHECK it flashes again
+07:09:23 b: SHOT back
+07:09:24 b: CHECK it is the same match
+07:09:24 b: NUMBERS none
+07:09:25 b: PASS
+07:09:25 b: DONE
+07:10:43 a, read at the end: NUMBERS 0:0/0/0 1:0/0/0 2:0/0/0 3:
+07:10:46 a, read at the end: PARTNER counted the same itself
+07:11:50 final numbers, knockouts/hits/misses: NUMBERS none NUMBERS 0:0/0/0 1:0/0/0 2:0/0/0 3: NUMBERS none 
+07:11:50 FAIL the numbers differ
+07:11:50 away, try 60: FAILED
