@@ -338,10 +338,10 @@ enum Rehearsal {
         g.wind(PlayClock()); let had = g.diary.count
         check(await until(20) { g.screen == .game }, "a duel is open"); let q = Partner(); partner = q
         check(await until(30) { !g.others.isEmpty }, "the guest is in the lobby"); await pause(1); await push("classes"); await picture("classes-closed"); await push("close")
-        /// Plays until the result. lost: the guest gets the one knockout it needs.
+        /// Plays until the result. lost: the guest hits until this phone is out.
         func play(_ lost: Bool) async {
             check(await until(20) { g.table.ph == .play }, "the match began"); calm = true; q.calm = true; await pause(2)
-            if lost { q.score() } else { let r = g.aimRadius(UIScreen.main.bounds.width, UIScreen.main.bounds.height); for _ in 0..<90 where g.table.ph == .play && g.table.ko[0] == 0 { if g.ammo == 0 { g.leave(bullets: g.full) }; if g.circles.contains(where: { $0.d < $0.r * 0.6 && $0.light.state == 2 }) { g.tap(radius: r) }; await pause(0.35) } }
+            if lost { q.hit(Kind.of(0).hits(Kind.of(0))) } else { let r = g.aimRadius(UIScreen.main.bounds.width, UIScreen.main.bounds.height); for _ in 0..<90 where g.table.ph == .play && g.table.ko[0] == 0 { if g.ammo == 0 { g.leave(bullets: g.full) }; if g.circles.contains(where: { $0.d < $0.r * 0.6 && $0.light.state == 2 }) { g.tap(radius: r) }; await pause(0.35) } }
             check(await until(15) { g.table.ph == .end }, "it ended"); await pause(1.2)
         }
         g.begin(); await play(true)

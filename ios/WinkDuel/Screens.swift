@@ -228,7 +228,7 @@ struct Play: View {
             Text(game.winner.uppercased()).font(.mono(38, "Bold")).tracking(-1).leaning().padding(.leading, 7).lineLimit(1).minimumScaleFactor(0.5)
             // What you did well, and how the evening stands: something to talk about before the next one.
             if let m = game.moment { Text(m).font(.mono(14, "SemiBold")).foregroundStyle(Color.bang).lineSpacing(4).fixedSize(horizontal: false, vertical: true) }
-            if let e = [game.evening, game.diary.count > 1 && game.tonight.matches < 2 ? game.rivalry : nil].compactMap({ $0 }).first { Text(e).font(.mono(14, "SemiBold")).lineSpacing(4).fixedSize(horizontal: false, vertical: true) }
+            if let e = [game.evening, game.metBefore && game.tonight.matches < 2 ? game.rivalry : nil].compactMap({ $0 }).first { Text(e).font(.mono(14, "SemiBold")).lineSpacing(4).fixedSize(horizontal: false, vertical: true) }
             if game.classes, let a = game.ahead { Text("\(a.kills) more \(a.kills == 1 ? "kill opens" : "kills open") the \(a.kind.name).").font(.mono(12)).foregroundStyle(Color.dim) }
             HStack { Spacer(); numbers("KILLS", "HITS", .mono(10.5, "SemiBold"), .dim) }.padding(.horizontal, 12)
             ForEach(Array(game.rows.enumerated()), id: \.1.id) { i, r in

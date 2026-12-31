@@ -333,6 +333,7 @@ final class Game: ObservableObject {
     /// The only opponent, if they have a name.
     private var friend: String? { others.count == 1 ? others.values.first.map(\.name).flatMap { $0.isEmpty ? nil : $0 } : nil }
     /// "You and Sam so far: 7 to 5." In the lobby, and on the result once there is more than this evening.
+    var metBefore: Bool { friend.flatMap { Rival.load()[Rival.id($0)] }.map { $0.mine + $0.theirs > 1 } ?? false }
     var rivalry: String? { friend.flatMap { Rival.words($0) } }
     /// The match is over and the numbers are final.
     private func finished(_ t: Table) {
