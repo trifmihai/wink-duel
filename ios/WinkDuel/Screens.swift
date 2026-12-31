@@ -64,6 +64,13 @@ struct Home: View {
     @ObservedObject var game: Game
     @ObservedObject var finder: Finder
     @State private var page: Page?
+    /// The warning about flashing lights, once on every phone, before anything can flash. next: what was tapped, it goes on after "I understand".
+    @AppStorage("warned") private var warned = false
+    @State private var warning = false
+    @State private var agreed = false
+    @State private var next: (() -> Void)?
+    private func enter(_ go: @escaping () -> Void) { if warned { go() } else { next = go; agreed = false; warning = true } }
+    private func answer(_ yes: Bool) { agreed = yes; if yes { warned = true }; warning = false }
     var body: some View {
         ZStack {
             Scene().ignoresSafeArea()
@@ -75,9 +82,10 @@ struct Home: View {
                 if !game.message.isEmpty { Text(game.message).lineSpacing(5).padding(.leading, 12).padding(.vertical, 3).frame(maxWidth: .infinity, alignment: .leading).background(LinearGradient(colors: [.black.opacity(0.75), .clear], startPoint: .leading, endPoint: .trailing)).overlay(alignment: .leading) { Rectangle().fill(Color.hot).frame(width: 3) } }
                 if game.screen == .seek { seek } else { menu }
             }.padding(.horizontal, 20).padding(.bottom, 12).frame(maxWidth: 540)
+                .fullScreenCover(isPresented: $warning, onDismiss: { let go = next; next = nil; if agreed { go?() } }) { WarningView(answer: answer) }
         }.fullScreenCover(item: $page) { p in PageView(game: game, page: p) { page = nil } }
         #if targetEnvironment(simulator)
-        .task { if Rehearsal.value("-page") != nil, !Rehearsal.labShown { Rehearsal.labShown = true; let p = Rehearsal.value("-page"); page = p == "Sounds" ? .sounds : p == "Classes" ? .you : p == "Settings" ? .settings : p == "Safety" ? .safety : p == "Home" ? nil : .lab; if p == "Sounds" { try? await Task.sleep(for: .seconds(1.5)); await Rehearsal.trySounds(game) }; while !Rehearsal.go { try? await Task.sleep(for: .seconds(0.2)) }; page = nil } }
+        .task { if Rehearsal.value("-page") != nil, !Rehearsal.labShown { Rehearsal.labShown = true; let p = Rehearsal.value("-page"); page = p == "Sounds" ? .sounds : p == "Classes" ? .you : p == "Settings" ? .settings : p == "Safety" ? .safety : p == "Home" ? nil : .lab; if p == "Sounds" { try? await Task.sleep(for: .seconds(1.5)); await Rehearsal.trySounds(game) }; while !Rehearsal.go { try? await Task.sleep(for: .seconds(0.2)) }; page = nil; if p == "Home", Rehearsal.story == "evening" { await Rehearsal.warning(enter, answer) { warning } } } }
         #endif
     }
     private var seek: some View {
@@ -102,23 +110,44 @@ struct Home: View {
                 }.contentShape(Rectangle()).plate()
             }.buttonStyle(.plain).accessibilityElement(children: .combine).padding(.bottom, 6)
             if game.refused, let u = URL(string: UIApplication.openSettingsURLString) { Key(icon: "gearshape.fill", text: "Open iPhone Settings") { UIApplication.shared.open(u) } }
-            Row(icon: "play.fill", title: "Start a duel", note: "You are the host. Your friends join you.", main: true) { game.start(host: true) }
-            Row(icon: "arrow.right", title: "Join a duel", note: "Find the friend who started one nearby.") { game.message = ""; game.screen = .seek; finder.start() }
-            Row(icon: "scope", title: "Practise alone", note: "Shoot at a light in your own room.") { game.start() }.padding(.bottom, 6)
+            Row(icon: "play.fill", title: "Start a duel", note: "You are the host. Your friends join you.", main: true) { enter { game.start(host: true) } }
+            Row(icon: "arrow.right", title: "Join a duel", note: "Find the friend who started one nearby.") { enter { game.message = ""; game.screen = .seek; finder.start() } }
+            Row(icon: "scope", title: "Practise alone", note: "Shoot at a light in your own room.") { enter { game.start() } }.padding(.bottom, 6)
             Row(icon: "gearshape.fill", title: "Settings", note: game.saved == nil ? "Sounds, rules, safety." : "Sounds, rules, safety, last match log.") { page = .settings }
             Button { page = .safety } label: { HStack(alignment: .top, spacing: 8) { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.bang); Text("This game uses flashing lights. If they can affect you, tap here first.").multilineTextAlignment(.leading).lineSpacing(3).fixedSize(horizontal: false, vertical: true) }.font(.mono(12)).foregroundStyle(Color.white.opacity(0.85)).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle()) }.buttonStyle(.plain)
         }.disabled(game.busy)
     }
 }
 
+/// Before the first match on this phone. It says what is known, and leaves the choice to the player.
+struct WarningView: View {
+    let answer: (Bool) -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(spacing: 12) { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.bang); Text("FLASHING LIGHTS").accessibilityAddTraits(.isHeader) }.font(.mono(24, "Bold")).padding(.top, 24)
+                    Text("Flashing lights can cause seizures in people with photosensitive epilepsy. Some people have it without knowing.")
+                    Text(SafetyView.flashes)
+                    Text("Keep the room lights on. Stop at once if anyone feels unwell.")
+                    Text("Everyone decides for themselves, and parents for their children. Tell the people around you before you start.")
+                }.lineSpacing(5).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Key(icon: "play.fill", text: "I understand, play", main: true) { answer(true) }
+            Key(icon: "xmark", text: "Not now") { answer(false) }
+        }.padding(.horizontal, 20).padding(.bottom, 12).frame(maxWidth: 560).frame(maxWidth: .infinity)
+            .font(.mono(14)).foregroundStyle(Color.ink).background(Color(red: 0.03, green: 0.03, blue: 0.036).ignoresSafeArea()).preferredColorScheme(.dark)
+    }
+}
 struct SafetyView: View {
+    static let flashes = "Each phone flashes just under 3 times a second. Two phones together can reach about 4 a second, three or four phones about 10. The usual safety limit is 3."
     let close: () -> Void
     var body: some View {
         VStack(spacing: 0) {
             Top(text: "Safety", close: close)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("Each phone flashes just under 3 times a second. With three or four players the flashes add up to many more in the room, most of all in the dark: then keep the room lights on. Don’t play if flashing lights can affect you or anyone near you.")
+                    Text(Self.flashes + " Keep the room lights on. Don’t play if flashing lights can affect you or anyone near you.")
                     Text("Stay at least a metre apart, and don’t stare into a flash up close.")
                     Text("A flashbang turns your screen white once, for a second. Reduce Motion makes it softer, and the Lab can switch it off. One idea in the Lab keeps it white, without blinking, until you hold the phone up: 6 seconds at most.")
                     Text("With the Monster switched on, something can appear and scream at you. Stand still when it comes. Leave it off for anyone who is easily frightened or has a weak heart.")

@@ -31,7 +31,7 @@ enum Opt: String, CaseIterable, Identifiable {
             Part(title: "Sound and vibration", note: "Shaking, voice, heartbeat.", icon: "speaker.wave.2.fill", opts: [.recoil, .touch, .voice, .heart]),
             Part(title: "Firing and practice", note: "Hold to fire, how the target moves.", icon: "hand.tap.fill", opts: [.hold, .pace])]
         case .new: return [
-            Part(title: "Classes and reload", note: "Soldier, Tank, Assassin. Three ways to reload.", icon: "person.3.fill", opts: [.kinds, .load]),
+            Part(title: Lab.developer ? "Classes and reload" : "Classes", note: "Soldier, Tank, Assassin." + (Lab.developer ? " Three ways to reload." : ""), icon: "person.3.fill", opts: Lab.developer ? [.kinds, .load] : [.kinds]),
             Part(title: "Abilities", note: "A harder flashbang, the Copycat.", icon: "bolt.fill", opts: [.clear, .cat]),
             Part(title: "Shooting", note: "Three rules for bold shots.", icon: "scope", opts: [.last, .revenge, .steal]),
             Part(title: "How it ends", note: "One more, last fall, the last 30 seconds.", icon: "flag.checkered", opts: [.more, .fall, .finale]),
@@ -123,10 +123,16 @@ enum Opt: String, CaseIterable, Identifiable {
 }
 
 enum Lab {
+    /// The choices that are only for making the game: the reload version, the licence and the match diary. Testers don't get them. Build with SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEVELOPER to have them back.
+    #if DEVELOPER
+    static let developer = true
+    #else
+    static let developer = false
+    #endif
     typealias Picks = [String: Int]
     /// Only choices that exist and differ from normal. Also for what another phone sends.
     static func clean(_ p: Picks) -> Picks { p.filter { k, v in Opt(rawValue: k).map { v >= 0 && v < $0.info.names.count && v != $0.normal } ?? false } }
-    static func load() -> Picks { var p = clean(UserDefaults.standard.dictionary(forKey: "lab") as? Picks ?? [:]); p[Opt.range.rawValue] = nil; return p }
+    static func load() -> Picks { var p = clean(UserDefaults.standard.dictionary(forKey: "lab") as? Picks ?? [:]); p[Opt.range.rawValue] = nil; if !developer { p[Opt.load.rawValue] = nil }; return p }
     static func save(_ p: Picks) { UserDefaults.standard.set(clean(p), forKey: "lab") }
     static func shared(_ p: Picks) -> Picks { clean(p).filter { Opt(rawValue: $0.key)?.shared == true } }
     /// What differs from normal, in words.

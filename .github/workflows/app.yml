@@ -1,7 +1,7 @@
 name: iPhone app
 on:
   push:
-    branches: [main, iphone, classes-dev, replay]
+    branches: [main, iphone, classes-dev, replay, testers]
     paths: ["ios/**", "next/sound.js", ".github/workflows/app.yml"]
   workflow_dispatch:
 permissions:
@@ -38,7 +38,7 @@ jobs:
     timeout-minutes: 90
     env:
       # The test version with classes keeps its results, and its app file, in branches of its own.
-      KEEP: ${{ github.ref_name == 'classes-dev' && 'classes-' || github.ref_name == 'replay' && 'replay-' || '' }}checks-${{ matrix.mac }}${{ matrix.part != 'one' && format('-{0}', matrix.part) || '' }}
+      KEEP: ${{ github.ref_name == 'classes-dev' && 'classes-' || github.ref_name == 'replay' && 'replay-' || github.ref_name == 'testers' && 'testers-' || '' }}checks-${{ matrix.mac }}${{ matrix.part != 'one' && format('-{0}', matrix.part) || '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Start the simulated iPhones

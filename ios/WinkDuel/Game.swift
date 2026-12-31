@@ -301,7 +301,7 @@ final class Game: ObservableObject {
         var name: String { ["All open", "Not bought", "Bought"][rawValue] }
         var says: String { ["Every class is open, and test ads come after matches.", "As a new player: classes open with kills, and test ads come after matches.", "Every class is open, and there are never any ads."][rawValue] }
     }
-    @Published var pass = Pass(rawValue: UserDefaults.standard.integer(forKey: "pass")) ?? .open { didSet { UserDefaults.standard.set(pass.rawValue, forKey: "pass"); if !opens(Kind.of(kind)) { choose(0) } } }
+    @Published var pass = Lab.developer ? Pass(rawValue: UserDefaults.standard.integer(forKey: "pass")) ?? .open : Pass.open { didSet { UserDefaults.standard.set(pass.rawValue, forKey: "pass"); if !opens(Kind.of(kind)) { choose(0) } } }
     /// Whether this phone's player may play a class: bought, or earned with kills. What was earned stays, whatever happens to the licence.
     func opens(_ k: Kind) -> Bool { pass != .none || k.open(kills) }
     /// The class that opens next, and how many kills are missing.

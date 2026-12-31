@@ -10,6 +10,15 @@ enum Rehearsal {
     static let me = value("-rehearse") ?? "", isOn = !me.isEmpty, folder = value("-folder") ?? NSTemporaryDirectory()
     static var go: Bool { FileManager.default.fileExists(atPath: "\(folder)/go") }
     static var labShown = false
+    /// The warning about flashing lights is being tried, so no match starts yet.
+    private static var hold = value("-story") == "evening"
+    @MainActor static func warning(_ enter: (@escaping () -> Void) -> Void, _ answer: (Bool) -> Void, _ shown: () -> Bool) async {
+        UserDefaults.standard.removeObject(forKey: "warned"); await pause(0.5); var ran = 0
+        enter { ran += 1 }; await pause(1); check(shown() && ran == 0, "the warning about flashing lights comes before the first match"); await picture("warning")
+        answer(false); await pause(1.5); check(!shown() && ran == 0, "Not now: nothing starts")
+        enter { ran += 1 }; await pause(1); check(shown() && ran == 0, "it asks again"); answer(true); check(await until(8) { ran == 1 } && !shown(), "I understand: what was tapped goes on")
+        await pause(1); enter { ran += 1 }; await pause(0.5); check(ran == 2 && !shown(), "and the warning doesn't come a second time"); check(!Lab.developer && Opt.parts(.new).allSatisfy { !$0.opts.contains(.load) }, "no developer options"); hold = false
+    }
     /// With "-story result" or "-story away" a fixed sequence is played instead of an ordinary match.
     static let story = value("-story"), press = Notification.Name("rehearsal.press")
     /// How this phone is held, and how far away the others are, as if its sensors said so. nil: like a simulated phone, which has none.
@@ -89,7 +98,7 @@ enum Rehearsal {
         var searching = 0
         Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
             if g.screen != .game, !g.message.isEmpty { once("m" + g.message) { note("SAYS " + g.message) } }
-            if go, g.screen == .home, !did.contains("in") {
+            if go, !hold, g.screen == .home, !did.contains("in") {
                 if me == "a" { once("in") { g.start(host: true) } } else { g.screen = .seek; finder.start() }
             }
             if g.screen == .seek, !g.busy {

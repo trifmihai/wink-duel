@@ -78,13 +78,19 @@ Only in the version from the branch `replay`.
 
 The rules are in `WinkDuel/Evening.swift`, and `tests/evening.swift` checks them.
 
+## The version for testers (build 33)
+
+From the branch `testers`: build 32 without its developer options. The reload version (it is always **Ring**), the pretend licence and the match diary can't be reached, and what an older build had stored for them is ignored. Every class is open and the test ads stay. To have the options back, build with `SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEVELOPER`.
+
+Before the first match on a phone, a page says plainly how much the game flashes. Everyone decides for themselves.
+
 ## When a tap fires nothing
 
 The screen says why, and there is no reason it doesn't show: `Game.stop` is the only place that can hold back a shot, and the screen reads the same place.
 
 The ring around the aim mark says whether you can fire: **red** is empty, **yellow** fills up while it loads, with the seconds beside it, and **green** for a moment is loaded. Each tap in vain makes it jump. From the second tap on an empty weapon the arrow turns red and points at the reload. After 5 taps and at least a second there are words as well: whoever has just emptied a magazine is still tapping, and doesn't need them.
 
-Three versions of reloading can be compared, under **Developer** in the Settings and in the match setup: **Ring** (as above), **Instant** (no wait, with four other class numbers so that the pairings stay at 44 to 56 of 100) and **Text box** (the ring, and a small box that says it in words). The host's choice counts for everyone.
+In builds with developer options, three versions of reloading can be compared, under **Developer** in the Settings and in the match setup: **Ring** (as above), **Instant** (no wait, with four other class numbers so that the pairings stay at 44 to 56 of 100) and **Text box** (the ring, and a small box that says it in words). The host's choice counts for everyone.
 
 The other reasons have a small box below the aim mark: blinded, out, no flash, not started yet, over, phone still up after reloading, and two that only the Lab can switch on. `rehearse.sh` tries all of them and measures how long the words take. The match log counts them (`stops`, also how often the arrow and the words were needed), notes how long each empty weapon stayed empty (`toLoad`), and names the gun sounds that were really played (`guns`).
 

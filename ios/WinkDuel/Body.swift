@@ -35,6 +35,7 @@ struct Badge: View {
 struct Brackets: Shape {
     func path(in r: CGRect) -> Path { Path { p in let l = 9.0; for (x, y, a, b) in [(r.minX, r.minY, l, l), (r.maxX, r.minY, -l, l), (r.maxX, r.maxY, -l, -l), (r.minX, r.maxY, l, -l)] { p.move(to: CGPoint(x: x + a, y: y)); p.addLine(to: CGPoint(x: x, y: y)); p.addLine(to: CGPoint(x: x, y: y + b)) } } }
 }
+#if DEVELOPER
 /// Only for developers: the three ways of reloading, to compare them. The host's choice counts for everyone, in practice it is your own.
 struct LoadPicker: View {
     @ObservedObject var game: Game
@@ -74,6 +75,7 @@ struct PassPicker: View {
         }.sheet(item: $share) { u in ShareSheet(url: u) }
     }
 }
+#endif
 /// Where an ad will be. It is only a picture of one: it loads nothing, and it can be closed after 5 seconds. Nothing moves or flashes.
 struct BreakView: View {
     @ObservedObject var game: Game
@@ -178,8 +180,10 @@ struct SettingsView: View {
                     Head(text: "The game")
                     if !Sounds.slots.isEmpty { Row(icon: "speaker.wave.2.fill", title: "Sounds", note: "Hear every gun and voice, and pick the one you like.") { page = .sounds } }
                     Row(icon: "slider.horizontal.3", title: "Lab", note: n == 0 ? "All rules, ideas to try, look and feel. Everything is normal." : "All rules, ideas to try, look and feel. \(n) changed.") { page = .lab }
+                    #if DEVELOPER
                     LoadPicker(game: game).padding(.top, 14)
                     PassPicker(game: game).padding(.top, 14)
+                    #endif
                     Head(text: "Good to know").padding(.top, 14)
                     Row(icon: "exclamationmark.triangle.fill", title: "Safety", note: "Flashing lights, distance, the monster.") { page = .safety }
                     if let u = game.saved { Row(icon: "square.and.arrow.up", title: "Share the last match log", note: "Numbers only, no pictures and no names.") { share = u } }
@@ -215,7 +219,9 @@ struct SetupView: View {
                         let c = Lab.words(game.table.rules.lab)
                         if !c.isEmpty { Text("Changed: " + c.joined(separator: ". ")).font(.mono(12)).foregroundStyle(Color.dim).lineSpacing(3).fixedSize(horizontal: false, vertical: true) }
                     }
+                    #if DEVELOPER
                     LoadPicker(game: game).padding(.top, 14)
+                    #endif
                     Head(text: "More").padding(.top, 14)
                     if game.classes { Row(icon: "person.text.rectangle", title: "Compare the classes", note: "Life, damage, bullets and what each one can do.") { page = .classes } }
                     if !Sounds.slots.isEmpty { Row(icon: "speaker.wave.2.fill", title: "Sounds", note: "Only on this phone.") { page = .sounds } }
